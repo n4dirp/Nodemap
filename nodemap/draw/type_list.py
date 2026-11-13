@@ -1583,18 +1583,19 @@ def _draw_list_text(
         # decides there too: rows always fill the view when any exist.
         if not entries and not visible_rows and search_query:
             # Sit the message in the first row slot (scroll is always 0 with no
-            # rows), like a real row's text, so it stays at the top of the list.
+            # rows), aligned with the row label text, so it stays at the top
+            # of the list.
             no_match_y = round(view_top - row_h) + text_y_off
 
             blf.clipping(
                 font_id,
-                int(base_text_start_x),
+                content_left,
                 int(view_bottom - row_h),
                 int(count_right),
                 int(view_top + row_h),
             )
 
-            blf.position(font_id, base_text_start_x, no_match_y, 0)
+            blf.position(font_id, label_x, no_match_y, 0)
             blf.color(font_id, *count_color)
             blf.draw(font_id, "No results found")
 
