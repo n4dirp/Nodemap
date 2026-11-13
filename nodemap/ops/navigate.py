@@ -61,7 +61,7 @@ from ..geo.transforms import (
     _get_visible_rect,
     _map_duo_size,
 )
-from ..ui.menus import open_minimap_button_menu
+from ..ui.menus import open_minimap_button_menu, open_type_list_menu
 from . import resize, selection
 from .animations import AnimationController
 
@@ -1945,6 +1945,10 @@ class NODEMAP_OT_navigate(Operator):
             return
         if button_def.toggle_attr is not None:
             self._toggle_regular_button(settings, state, button_id)
+            return
+        if button_def.action == "LIST_MENU":
+            with self._override_ctx(context):
+                open_type_list_menu()
             return
         zoom_delta = _ZOOM_ACTIONS.get(button_def.action) if button_def.action else None
         if zoom_delta is not None:

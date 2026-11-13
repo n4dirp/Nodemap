@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- Added a Type List Menu button that opens the type-list options in a popup menu
+
 ## [2.3.0] - 2026-11-09
 
 ### Added

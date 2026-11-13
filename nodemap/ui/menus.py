@@ -8,6 +8,7 @@ from ..core.helpers import get_addon_preferences
 
 _BUTTON_MENU_ID = "NODEMAP_MT_minimap_button"
 _BUTTONS_MENU_ID = "NODEMAP_MT_minimap_buttons"
+_TYPE_LIST_MENU_ID = "NODEMAP_MT_minimap_type_list"
 
 _context_button_id: str | None = None
 
@@ -94,6 +95,38 @@ class NODEMAP_MT_minimap_buttons(Menu):
         layout.prop(settings, "use_auto_hide_buttons", text="Auto Hide")
 
 
+class NODEMAP_MT_minimap_type_list(Menu):
+    """Type-list options opened from the Type List Menu button."""
+
+    bl_idname = _TYPE_LIST_MENU_ID
+    bl_label = "Type List"
+
+    def draw(self, context):
+        """Draw the type-list option toggles."""
+        prefs = get_addon_preferences(context)
+        if prefs is None:
+            return
+        settings = prefs.settings
+        layout = self.layout
+        row = layout.row()
+        row.active = settings.show_node_colors
+        row.prop(settings, "show_type_colors", text="Type Colors")
+        layout.prop(settings, "use_follow_active")
+        layout.separator()
+        layout.prop(settings, "use_group_by_type", text="Group by Type")
+        # row = layout.row()
+        # row.active = settings.use_group_by_type
+        # row.prop(settings, "type_list_sort", text="Sort")
+
+
+def open_type_list_menu() -> None:
+    """Open the type-list options menu at the cursor."""
+    try:
+        bpy.ops.wm.call_menu(name=_TYPE_LIST_MENU_ID)
+    except RuntimeError:
+        pass
+
+
 def open_minimap_button_menu(context, button_id: str) -> None:
     """Open the toggle menu for the minimap button with *button_id*."""
     global _context_button_id
@@ -104,4 +137,4 @@ def open_minimap_button_menu(context, button_id: str) -> None:
         _context_button_id = None
 
 
-classes = (NODEMAP_MT_minimap_button, NODEMAP_MT_minimap_buttons)
+classes = (NODEMAP_MT_minimap_button, NODEMAP_MT_minimap_buttons, NODEMAP_MT_minimap_type_list)

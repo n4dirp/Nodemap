@@ -428,6 +428,13 @@ class NODEMAP_PG_settings(PropertyGroup):
         update=_update_invalidate_batches,
     )
 
+    show_type_list_menu_button: BoolProperty(
+        name="Type List Menu Button",
+        description="Show a button in the minimap that opens the type-list options menu",
+        default=True,
+        update=_update_invalidate_batches,
+    )
+
     show_follow_view_button: BoolProperty(
         name="Follow View Button",
         description="Show a button in the minimap to toggle Follow View",

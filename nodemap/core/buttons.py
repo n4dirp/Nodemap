@@ -36,6 +36,7 @@ class ButtonDef:
     menu_group: str = "frame"
     menu_label: str | None = None
     list_animation: bool = False
+    requires_attr: str | None = None
 
 
 BUTTONS: dict[str, ButtonDef] = {
@@ -103,6 +104,18 @@ BUTTONS: dict[str, ButtonDef] = {
         menu_group="list",
         list_animation=True,
     ),
+    "LIST_MENU": ButtonDef(
+        id="LIST_MENU",
+        label="Type List Menu",
+        kind=ButtonKind.REGULAR,
+        group="left",
+        press_style=PressStyle.CLICK,
+        pref_attr="show_type_list_menu_button",
+        icon="LIST_MENU",
+        action="LIST_MENU",
+        menu_label="Type List Menu",
+        requires_attr="show_type_list",
+    ),
     "FOLLOW": ButtonDef(
         id="FOLLOW",
         label="Follow View",
@@ -127,11 +140,31 @@ BUTTONS: dict[str, ButtonDef] = {
 
 # Order defines the paint order, the left-to-right order within the frame and
 # zoom rows, and the cull priority of those rows when space is tight.
-BUTTON_ORDER: tuple[str, ...] = ("SELECTED", "VIEW", "ALL", "ZOOM_IN", "ZOOM_OUT", "LIST", "FOLLOW", "DRAG")
+BUTTON_ORDER: tuple[str, ...] = (
+    "SELECTED",
+    "VIEW",
+    "ALL",
+    "ZOOM_IN",
+    "ZOOM_OUT",
+    "LIST",
+    "LIST_MENU",
+    "FOLLOW",
+    "DRAG",
+)
 
 # Display order for the Buttons visibility submenu (frame entries
 # most-used-first, unlike the draw row order above).
-MENU_ORDER: tuple[str, ...] = ("LIST", "FOLLOW", "ALL", "VIEW", "SELECTED", "ZOOM_IN", "ZOOM_OUT", "DRAG")
+MENU_ORDER: tuple[str, ...] = (
+    "LIST",
+    "LIST_MENU",
+    "FOLLOW",
+    "ALL",
+    "VIEW",
+    "SELECTED",
+    "ZOOM_IN",
+    "ZOOM_OUT",
+    "DRAG",
+)
 
 # Placement-zone order for grouped menus: left chrome, follow toggle, frame
 # row, zoom pair, move handle.
@@ -153,7 +186,15 @@ def _visible_button_ids(settings) -> list[str]:
     """
     if not bool(getattr(settings, "use_interactive", False)):
         return []
-    return [button_id for button_id in BUTTON_ORDER if getattr(settings, BUTTONS[button_id].pref_attr, True)]
+    return [
+        button_id
+        for button_id in BUTTON_ORDER
+        if getattr(settings, BUTTONS[button_id].pref_attr, True)
+        and (
+            BUTTONS[button_id].requires_attr is None
+            or getattr(settings, BUTTONS[button_id].requires_attr, True)
+        )
+    ]
 
 
 def _row_xs(row_right_x: float, count: int, size: int) -> list[int]:

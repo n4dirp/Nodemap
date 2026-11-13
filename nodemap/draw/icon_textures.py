@@ -21,6 +21,7 @@ BUTTON_FILES: dict[str, str] = {
     "VIEW": "nodemap_frame_view.png",
     "SELECTED": "nodemap_frame_sel.png",
     "LIST": "nodemap_type_list.png",
+    "LIST_MENU": "blender_icon_downarrow_hlt.png",
     "FOLLOW_VIEW": "nodemap_follow_view.png",
     "ZOOM_OUT": "blender_icon_zoom_out.png",
     "ZOOM_IN": "blender_icon_zoom_in.png",
