@@ -970,8 +970,9 @@ def _compute_zone_geometry(
         right_cursor -= toolbar_h
         toolbar_rects["DRAG"] = (right_cursor, toolbar_bottom, toolbar_h, toolbar_h)
     if show_options:
-        # Keep the shared toolbar gap between the grip and the options button.
-        right_cursor -= toolbar_gap + toolbar_h
+        # Keep the shared toolbar gap between the grip and the options
+        # button; without the grip the options button sits in the corner.
+        right_cursor -= toolbar_h + (toolbar_gap if show_grip else 0.0)
         toolbar_rects["LIST_MENU"] = (right_cursor, toolbar_bottom, toolbar_h, toolbar_h)
     if settings.show_search_bar:
         search_x = zone_x + toolbar_h + toolbar_gap if show_toggle else zone_x
