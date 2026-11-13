@@ -20,6 +20,7 @@ from ..core.constants import (
     LIST_SWATCH_GAP,
     SCROLLBAR_INSET,
     SCROLLBAR_THICKNESS_HOVER,
+    SEARCH_BAR_MAX_WIDTH,
     TYPE_LIST_ANIM_AWAIT_TIMEOUT,
     TYPE_LIST_FONT_ID,
     TYPE_LIST_MIN_LABEL_W,
@@ -55,6 +56,7 @@ from .gpu_draw import (
     _get_batch_rect_shader,
 )
 from .icon_textures import _get_chevron_texture, _get_clear_texture, _get_search_texture
+from .minimap_buttons import ButtonLayout, _paint_buttons, _resolve_button_theme
 from .scrollbar import _draw_list_scrollbar_core, _scrollbar_thickness
 
 _DEFAULT_ENTRY = ("", 0.0, 1)
@@ -850,6 +852,23 @@ def _resolve_child_state(meta_by_name, node_name):
     return bool(meta[3]), bool(meta[2])
 
 
+def _paint_toolbar_buttons(
+    toolbar_rects: dict,
+    state: MinimapState,
+    settings,
+    colors: dict,
+    master_alpha: float,
+    ui_scale: float,
+    mvp: Any = None,
+) -> None:
+    """Paint the list-zone toolbar buttons with the shared button chrome."""
+    # Standalone buttons only: no shared rows or slots, so the row metrics
+    # are unused and the nominal button size is enough.
+    layout = ButtonLayout(rects=toolbar_rects, rows=[], slots={}, size=BUTTON_SIZE * ui_scale)
+    theme = _resolve_button_theme(colors, master_alpha, ui_scale)
+    _paint_buttons(layout, theme, state, settings, ui_scale, master_alpha, mvp=mvp)
+
+
 def _compute_zone_geometry(
     state: MinimapState,
     settings,
@@ -895,8 +914,17 @@ def _compute_zone_geometry(
     handle_pad = CONTENT_PADDING * ui_scale
     zone_x = map_x + handle_pad
 
+    # Toolbar row along the zone top: the list toggle at the left edge, the
+    # type-list options button at the right edge, and the search pill between
+    # them. Buttons match the row buttons: a full BUTTON_SIZE box, so the
+    # drawn box equals the hit rect.
+    toolbar_h = BUTTON_SIZE * ui_scale
+    toolbar_gap = ELEMENT_GAP * ui_scale
+    interactive = bool(getattr(settings, "use_interactive", False))
+    show_toggle = interactive and bool(getattr(settings, "show_list_toggle_button", True))
+    show_options = interactive and bool(getattr(settings, "show_type_list_menu_button", True))
     if settings.show_search_bar:
-        search_h = BUTTON_SIZE * ui_scale
+        search_h = toolbar_h
     else:
         search_h = 0.0
         state.list.search_focused = False
@@ -918,18 +946,34 @@ def _compute_zone_geometry(
 
     # Flush with the zone top: the same CONTENT_PADDING offset from the map
     # edge as the header buttons and the list panel below.
-    search_top = zone_y + zone_h
-    search_bottom = search_top - search_h
-    # Match the minimap buttons: the pill is a full BUTTON_SIZE box with no
-    # row-gap shave, so its drawn box equals its hit rect.
+    toolbar_top = zone_y + zone_h
+    toolbar_bottom = toolbar_top - toolbar_h
+    search_bottom = toolbar_bottom
     search_draw_h = max(0.0, search_h)
     search_pad_v = round((search_draw_h - line_h) / 2.0) + 1 if search_h > 0 else 0
 
-    # The search pill floats above the panel: keep an ELEMENT_GAP space
-    # between its bottom edge and the list background so the minimap shows
-    # through. Without a search bar the panel still fills the whole zone.
-    search_gap = ELEMENT_GAP * ui_scale if search_h > 0 else 0.0
-    content_top = search_bottom - search_gap if search_h > 0 else zone_y + zone_h
+    # The toolbar floats above the panel: keep an ELEMENT_GAP space between
+    # its bottom edge and the list background so the minimap shows through.
+    content_top = toolbar_bottom - toolbar_gap
+
+    # Toolbar buttons anchor to the zone edges; the search pill fills the
+    # span between them (the full zone width when it is alone).
+    toolbar_rects: dict[str, tuple[float, float, float, float]] = {}
+    if show_toggle:
+        toolbar_rects["LIST"] = (zone_x, toolbar_bottom, toolbar_h, toolbar_h)
+    if show_options:
+        toolbar_rects["LIST_MENU"] = (zone_x + zone_w - toolbar_h, toolbar_bottom, toolbar_h, toolbar_h)
+    if settings.show_search_bar:
+        search_x = zone_x + toolbar_h + toolbar_gap if show_toggle else zone_x
+        search_right = zone_x + zone_w - toolbar_h - toolbar_gap if show_options else zone_x + zone_w
+        # The pill centers in the span between the toolbar buttons and caps
+        # at the max width.
+        span = max(search_right - search_x, 0.0)
+        search_w = min(span, SEARCH_BAR_MAX_WIDTH * ui_scale)
+        search_x += (span - search_w) / 2.0
+    else:
+        search_x = 0.0
+        search_w = 0.0
 
     zone_radius = colors["node_roundness"] * ui_scale
     panel_h = max(content_top - zone_y, 0.0)
@@ -1043,17 +1087,12 @@ def _compute_zone_geometry(
     pill_x = zone_x + 2 * ui_scale
     pill_w = zone_w - 4 * ui_scale
 
-    # The search pill is a standalone box flush with the zone edges, sharing
-    # the list panel's CONTENT_PADDING offset; rows keep the pill inset above.
-    search_x = zone_x
-    search_w = zone_w
-
-    if settings.show_search_bar:
+    if settings.show_search_bar and search_w > 0:
         state.list.search_rect = (search_x, search_bottom, search_w, search_h)
     else:
         state.list.search_rect = None
 
-    search_text_x = zone_x + pad_x
+    search_text_x = search_x + pad_x
 
     if settings.show_search_bar and state.list.search_query:
         # The clear glyph uses the shared icon size and its own hit rect, so
@@ -1136,6 +1175,7 @@ def _compute_zone_geometry(
         "search_x": search_x,
         "search_w": search_w,
         "search_text_x": search_text_x,
+        "toolbar_rects": toolbar_rects,
         "zone_scissor": zone_scissor,
         "view_scissor": view_scissor,
     }
@@ -1861,6 +1901,14 @@ def _draw_type_list(
         ui_scale,
         mvp=mvp,
     )
+
+    # Merge the toolbar hit rects into the shared button rects so hover,
+    # arming, and dispatch treat the toolbar like the row buttons, then
+    # paint the toolbar with the shared chrome above the map content.
+    toolbar_rects = geo["toolbar_rects"]
+    if toolbar_rects:
+        state.buttons.rects.update(toolbar_rects)
+        _paint_toolbar_buttons(toolbar_rects, state, settings, colors, master_alpha, ui_scale, mvp=mvp)
 
     # Follow Active reveals the pending node as soon as its row exists, same frame as any expansion.
     if state.list.follow_pending is not None:

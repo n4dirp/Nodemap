@@ -136,8 +136,11 @@ def _layout_buttons(
     # Left chrome: the list toggle, sliding right of an open type-list zone.
     # The open zone itself always holds the right-side rows back (through the
     # content rect's left edge), so culling still applies when the list toggle
-    # is hidden.
+    # is hidden. While the list is visible its left-group buttons live in the
+    # list-zone toolbar instead of the row.
     left_ids = _group_button_ids(visible_ids, "left")
+    if bool(getattr(settings, "show_type_list", False)):
+        left_ids = [button_id for button_id in left_ids if button_id not in ("LIST", "LIST_MENU")]
     left_x: int | None = None
     left_limit = round(_get_map_content_rect(state)[0])
     if left_ids:

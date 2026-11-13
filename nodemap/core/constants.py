@@ -130,6 +130,9 @@ TYPE_LIST_ROW_HEIGHT_OFFSET: float = 8.0
 # height exceeds width multiplied by this ratio (auto position only).
 TYPE_LIST_ASPECT_THRESHOLD: float = 1.0
 
+# Maximum width of the search bar pill in the list-zone toolbar (pixels).
+SEARCH_BAR_MAX_WIDTH: float = 116.0
+
 # ---------------------------------------------------------------------------
 # Animations
 # ---------------------------------------------------------------------------
@@ -169,7 +172,7 @@ BUTTON_HOVER_ALPHA: float = 0.05
 
 # Minimap area kept free of the type list: left placement reserves horizontal
 # space, top placement reserves vertical space.
-TYPE_LIST_RESERVE_LEFT: int = 4 * BUTTON_SIZE + 4 * CONTENT_PADDING - 1
+TYPE_LIST_RESERVE_LEFT: int = 5 * BUTTON_SIZE + 4 * CONTENT_PADDING - 1
 TYPE_LIST_RESERVE_TOP: int = 4 * BUTTON_SIZE + 3 * CONTENT_PADDING - 1
 
 # ---------------------------------------------------------------------------

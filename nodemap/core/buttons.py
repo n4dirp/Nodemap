@@ -190,10 +190,7 @@ def _visible_button_ids(settings) -> list[str]:
         button_id
         for button_id in BUTTON_ORDER
         if getattr(settings, BUTTONS[button_id].pref_attr, True)
-        and (
-            BUTTONS[button_id].requires_attr is None
-            or getattr(settings, BUTTONS[button_id].requires_attr, True)
-        )
+        and (BUTTONS[button_id].requires_attr is None or getattr(settings, BUTTONS[button_id].requires_attr, True))
     ]
 
 

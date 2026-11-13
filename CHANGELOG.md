@@ -2,8 +2,8 @@
 
 ## [Unreleased]
 
-### Added
-- Added a Type List Menu button that opens the type-list options in a popup menu
+### Changed
+- The list toggle, search bar, and type-list options now sit in a toolbar above the node list
 
 ## [2.3.0] - 2026-11-09
 
