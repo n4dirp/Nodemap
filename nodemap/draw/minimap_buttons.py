@@ -131,7 +131,11 @@ def _layout_buttons(
         map_x, map_y, map_w, map_h, padding, ui_scale, state.list.list_placement, state.list.list_width
     )
     gap = padding
-    show_move = "DRAG" in visible_ids
+    # While the type list occupies the top strip, the move grip reuses the
+    # toolbar slot in the panel's top-right corner and leaves the row, so
+    # the row fills the right padding edge instead of reserving its slot.
+    grip_in_toolbar = state.list.list_placement == "TOP" and state.list.list_width > 0
+    show_move = "DRAG" in visible_ids and not grip_in_toolbar
 
     # Left chrome: the list toggle, sliding right of an open type-list zone.
     # The open zone itself always holds the right-side rows back (through the
@@ -193,6 +197,21 @@ def _layout_buttons(
         button_id: (button_index, len(row_ids)) for row_ids in rows for button_index, button_id in enumerate(row_ids)
     }
     return ButtonLayout(rects=rects, rows=rows, size=size, slots=slots)
+
+
+def _paint_button_only(
+    button_id: str,
+    rect: Rect,
+    theme: ButtonTheme,
+    state: MinimapState,
+    settings,
+    ui_scale: float,
+    master_alpha: float,
+    mvp: Any = None,
+) -> None:
+    """Repaint one standalone button above overlays that cover its slot."""
+    layout = ButtonLayout(rects={button_id: rect}, rows=[], slots={}, size=BUTTON_SIZE)
+    _paint_buttons(layout, theme, state, settings, ui_scale, master_alpha, mvp=mvp, only_id=button_id)
 
 
 def _resolve_button_theme(colors: dict, master_alpha: float, ui_scale: float) -> ButtonTheme:

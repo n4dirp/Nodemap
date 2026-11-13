@@ -917,12 +917,15 @@ def _compute_zone_geometry(
     # Toolbar row along the zone top: the list toggle at the left edge, the
     # type-list options button at the right edge, and the search pill between
     # them. Buttons match the row buttons: a full BUTTON_SIZE box, so the
-    # drawn box equals the hit rect.
+    # drawn box equals the hit rect. While the list occupies the top strip,
+    # the move grip joins the options button at the right edge, keeping it
+    # in the panel's top-right corner.
     toolbar_h = BUTTON_SIZE * ui_scale
     toolbar_gap = ELEMENT_GAP * ui_scale
     interactive = bool(getattr(settings, "use_interactive", False))
     show_toggle = interactive and bool(getattr(settings, "show_list_toggle_button", True))
     show_options = interactive and bool(getattr(settings, "show_type_list_menu_button", True))
+    show_grip = interactive and state.list.list_placement == "TOP" and bool(getattr(settings, "show_move_button", True))
     if settings.show_search_bar:
         search_h = toolbar_h
     else:
@@ -957,15 +960,22 @@ def _compute_zone_geometry(
     content_top = toolbar_bottom - toolbar_gap
 
     # Toolbar buttons anchor to the zone edges; the search pill fills the
-    # span between them (the full zone width when it is alone).
+    # span between them (the full zone width when it is alone). Right-side
+    # buttons pack from the corner: the grip first, then the options button.
     toolbar_rects: dict[str, tuple[float, float, float, float]] = {}
     if show_toggle:
         toolbar_rects["LIST"] = (zone_x, toolbar_bottom, toolbar_h, toolbar_h)
+    right_cursor = zone_x + zone_w
+    if show_grip:
+        right_cursor -= toolbar_h
+        toolbar_rects["DRAG"] = (right_cursor, toolbar_bottom, toolbar_h, toolbar_h)
     if show_options:
-        toolbar_rects["LIST_MENU"] = (zone_x + zone_w - toolbar_h, toolbar_bottom, toolbar_h, toolbar_h)
+        # Keep the shared toolbar gap between the grip and the options button.
+        right_cursor -= toolbar_gap + toolbar_h
+        toolbar_rects["LIST_MENU"] = (right_cursor, toolbar_bottom, toolbar_h, toolbar_h)
     if settings.show_search_bar:
         search_x = zone_x + toolbar_h + toolbar_gap if show_toggle else zone_x
-        search_right = zone_x + zone_w - toolbar_h - toolbar_gap if show_options else zone_x + zone_w
+        search_right = (right_cursor - toolbar_gap) if (show_grip or show_options) else right_cursor
         # The pill centers in the span between the toolbar buttons and caps
         # at the max width.
         span = max(search_right - search_x, 0.0)

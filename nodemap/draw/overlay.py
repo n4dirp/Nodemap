@@ -74,6 +74,7 @@ from .gpu_draw import (
 )
 from .minimap_buttons import (
     _layout_buttons,
+    _paint_button_only,
     _paint_buttons,
     _resolve_button_theme,
 )
@@ -1127,12 +1128,32 @@ def draw_minimap() -> None:
         _draw_resize_handles(
             map_x, map_y, map_w, map_h, colors, master_alpha, ui_scale, panel_roundness, state, mvp=base_mvp
         )
-        if state.buttons.pressed_button_id == "DRAG" and "DRAG" in button_layout.rects:
+        if state.buttons.pressed_button_id == "DRAG":
             # The moving overlay above smothers the grip's pressed fill, so
-            # repaint the grip last to keep it visible while dragging.
-            _paint_buttons(
-                button_layout, button_theme, state, settings, ui_scale, master_alpha, mvp=base_mvp, only_id="DRAG"
-            )
+            # repaint the grip last to keep it visible while dragging, whether
+            # it sits in the row or reuses the list-zone toolbar slot.
+            if "DRAG" in button_layout.rects:
+                _paint_buttons(
+                    button_layout,
+                    button_theme,
+                    state,
+                    settings,
+                    ui_scale,
+                    master_alpha,
+                    mvp=base_mvp,
+                    only_id="DRAG",
+                )
+            elif "DRAG" in state.buttons.rects:
+                _paint_button_only(
+                    "DRAG",
+                    state.buttons.rects["DRAG"],
+                    button_theme,
+                    state,
+                    settings,
+                    ui_scale,
+                    master_alpha,
+                    mvp=base_mvp,
+                )
 
     finally:
         try:
