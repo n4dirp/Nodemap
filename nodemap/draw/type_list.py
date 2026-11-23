@@ -981,7 +981,7 @@ def _compute_zone_geometry(
         # at the max width.
         span = max(search_right - search_x, 0.0)
         search_w = min(span, SEARCH_BAR_MAX_WIDTH * ui_scale)
-        search_x += (span - search_w) / 2.0
+        search_x += round((span - search_w) / 2.0)
     else:
         search_x = 0.0
         search_w = 0.0
