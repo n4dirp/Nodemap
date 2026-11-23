@@ -104,6 +104,8 @@ class NODEMAP_PT_popup(Panel):
                 body.active = settings.show_type_list
                 flow = body.grid_flow(row_major=True, columns=2, even_columns=True, align=True)
                 flow.prop(settings, "show_search_bar", text="Search Bar")
+                flow.prop(settings, "search_exact_match", text="Exact Match")
+                flow.prop(settings, "search_case_sensitive", text="Case Sensitive")
                 flow.prop(settings, "use_follow_active", text="Follow Active")
                 flow.prop(settings, "use_group_by_type")
 

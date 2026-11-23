@@ -169,6 +169,8 @@ def _type_list_cache_key(
         settings.show_type_colors,
         frozenset(state.list.expanded),
         state.list.search_query,
+        settings.search_exact_match,
+        settings.search_case_sensitive,
         ui_scale,
         master_alpha,
         tuple(colors["node_backdrop"]),
@@ -201,7 +203,9 @@ def _build_type_list_cache(
     blf.size(font_id, font_size)
 
     children = tree_data.get("type_nodes") or {}
-    search_texts = tree_data.get("type_search") or None
+    search_terms = tree_data.get("type_search_terms") or None
+    exact_match = settings.search_exact_match
+    case_sensitive = settings.search_case_sensitive
 
     use_group_by_type = bool(getattr(settings, "use_group_by_type", True))
 
@@ -209,7 +213,13 @@ def _build_type_list_cache(
     row_h = line_h + TYPE_LIST_ROW_HEIGHT_OFFSET * ui_scale
 
     if not use_group_by_type:
-        nodes = flat_type_nodes(children, state.list.search_query, search_texts=search_texts)
+        nodes = flat_type_nodes(
+            children,
+            state.list.search_query,
+            search_terms=search_terms,
+            exact_match=exact_match,
+            case_sensitive=case_sensitive,
+        )
         rows = tuple(iter_flat_list_layout(nodes, row_h))
 
         meta_by_name = tree_data.get("type_node_meta") or {}
@@ -258,7 +268,9 @@ def _build_type_list_cache(
         children,
         state.list.expanded,
         state.list.search_query,
-        search_texts=search_texts,
+        search_terms=search_terms,
+        exact_match=exact_match,
+        case_sensitive=case_sensitive,
     )
 
     effective_expanded = effective_expanded or set()
@@ -751,9 +763,10 @@ def _draw_text_with_match(
     base_color,
     match_color,
     norm_query: str,
+    case_sensitive: bool = False,
 ) -> None:
     """Draw text with the first normalized-query match highlighted."""
-    start = match_span(norm_query, text) if norm_query else -1
+    start = match_span(norm_query, text, case_sensitive) if norm_query else -1
 
     if start < 0:
         blf.position(font_id, x, y, 0)
@@ -1513,7 +1526,8 @@ def _draw_list_text(
     blf.enable(font_id, blf.CLIPPING)
 
     search_query = state.list.search_query
-    norm_query = normalize_query(search_query)
+    case_sensitive = settings.search_case_sensitive
+    norm_query = normalize_query(search_query, case_sensitive)
 
     if settings.show_search_bar:
         search_cursor = min(max(state.list.search_cursor, 0), len(search_query))
@@ -1651,6 +1665,7 @@ def _draw_list_text(
                 label_color,
                 match_color,
                 norm_query,
+                case_sensitive,
             )
 
             # Single-node groups already show the node's name in the header
@@ -1681,6 +1696,7 @@ def _draw_list_text(
                 label_color,
                 match_color,
                 norm_query,
+                case_sensitive,
             )
 
     blf.disable(font_id, blf.CLIPPING)
@@ -1870,7 +1886,9 @@ def _draw_type_list(
             nodes = flat_type_nodes(
                 tree_data.get("type_nodes") or {},
                 state.list.search_query,
-                search_texts=tree_data.get("type_search"),
+                search_terms=tree_data.get("type_search_terms"),
+                exact_match=settings.search_exact_match,
+                case_sensitive=settings.search_case_sensitive,
             )
             rows = tuple(iter_flat_list_layout(nodes, row_h))
         total_h = len(rows) * row_h

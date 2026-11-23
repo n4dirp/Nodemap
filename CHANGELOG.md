@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added
+- Exact Match and Case Sensitive search options in the node list menu
+
 ### Changed
 - The list toggle, search bar, and type-list options now sit in a toolbar above the node list
 

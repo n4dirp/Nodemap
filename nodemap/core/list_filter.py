@@ -6,73 +6,94 @@ _ROW_HEADER = "header"
 _ROW_CHILD = "child"
 
 
-def normalize_query(query: str) -> str:
-    """Strip surrounding whitespace and lowercase the search query."""
-    return query.strip().lower()
+def normalize_query(query: str, case_sensitive: bool = False) -> str:
+    """Strip surrounding whitespace and lowercase the query unless case sensitive."""
+    stripped = query.strip()
+    return stripped if case_sensitive else stripped.lower()
 
 
-def matches(query: str, text: str) -> bool:
-    """Return True when *text* contains *query* case-insensitively.
+def _candidates(text: str | tuple[str, ...]) -> tuple[str, ...]:
+    """Return the individual terms to compare against a search query."""
+    if isinstance(text, str):
+        return (text,)
+    return text
+
+
+def matches(
+    query: str,
+    text: str | tuple[str, ...],
+    exact_match: bool = False,
+    case_sensitive: bool = False,
+) -> bool:
+    """Return True when *text* matches *query*.
 
     *query* is expected to be pre-normalized (see ``normalize_query``);
-    an empty query never matches.
+    an empty query never matches. A string *text* is compared as a single
+    term; a tuple is matched term by term. With *exact_match* a term must
+    equal the query in full, otherwise the query may occur anywhere in it.
     """
     if not query:
         return False
-    return query in text.lower()
+    for candidate in _candidates(text):
+        value = candidate if case_sensitive else candidate.lower()
+        if (value == query) if exact_match else (query in value):
+            return True
+    return False
 
 
-def match_span(query: str, text: str) -> int:
+def match_span(query: str, text: str, case_sensitive: bool = False) -> int:
     """Return the start index of the first *query* match in *text*, or -1.
 
     *query* is expected to be pre-normalized; an empty query never matches.
-    The returned index is into the original *text* (lowercasing preserves
-    positions for case-insensitive matching).
+    The returned index is into the original *text*, so lowercasing preserves
+    positions for case-insensitive matching.
     """
     if not query:
         return -1
-    return text.lower().find(query)
+    return text.find(query) if case_sensitive else text.lower().find(query)
 
 
-def _child_text(name: str, search_texts: dict[str, str] | None) -> str:
-    """Return the searchable text for a child node name.
+def _child_terms(name: str, search_terms: dict[str, tuple[str, ...]] | None) -> tuple[str, ...]:
+    """Return the searchable terms for a child node name.
 
-    Prefers the caller-provided *search_texts* entry (node name plus its
+    Prefers the caller-provided *search_terms* entry (node name plus its
     display label) and falls back to the bare name when absent.
     """
-    if search_texts is not None:
-        text = search_texts.get(name)
-        if text is not None:
-            return text
-    return name
+    if search_terms is not None:
+        terms = search_terms.get(name)
+        if terms is not None:
+            return terms
+    return (name,)
 
 
 def filter_matching_nodes(
     type_stats: dict[str, int],
     children: dict[str, list[str]],
     query: str,
-    search_texts: dict[str, str] | None = None,
+    search_terms: dict[str, tuple[str, ...]] | None = None,
+    exact_match: bool = False,
+    case_sensitive: bool = False,
 ) -> frozenset[str] | None:
     """Return the node names to keep under *query*, or None when not filtering.
 
     A node is kept when its type label matches the query or when its own name
-    (or, with *search_texts*, its combined name + display label text) matches.
-    This mirrors the row rules of :func:`filter_type_list`: every child of a
+    (or, with *search_terms*, any of its searchable terms) matches. This
+    mirrors the row rules of :func:`filter_type_list`: every child of a
     label-matching type stays, plus any child that matches by name. An empty
     query returns None (draw everything); otherwise the result is a frozenset
     of node names to keep visible.
     """
-    norm = normalize_query(query)
+    norm = normalize_query(query, case_sensitive)
     if not norm:
         return None
     keep: set[str] = set()
     for label, _count in type_stats.items():
         names = children.get(label, ())
-        if matches(norm, label):
+        if matches(norm, label, exact_match, case_sensitive):
             keep.update(names)
             continue
         for name in names:
-            if matches(norm, _child_text(name, search_texts)):
+            if matches(norm, _child_terms(name, search_terms), exact_match, case_sensitive):
                 keep.add(name)
     return frozenset(keep)
 
@@ -82,16 +103,18 @@ def filter_type_list(
     children: dict[str, list[str]],
     expanded: set[str],
     query: str,
-    search_texts: dict[str, str] | None = None,
+    search_terms: dict[str, tuple[str, ...]] | None = None,
+    exact_match: bool = False,
+    case_sensitive: bool = False,
 ) -> tuple[list[tuple[str, int]], set[str], dict[str, list[str]]]:
     """Filter node-type rows by *query* and resolve the effective expansion.
 
     A type stays visible when its label matches, when the single node of a
     one-node type matches (such types list no child rows), or when at least
     one child node matches. A child "matches" on its node name or, when
-    *search_texts* is provided, on the combined name + display label text.
-    The returned display count is the full type count for label matches and
-    the number of matching children otherwise.
+    *search_terms* is provided, on any of its searchable terms. The returned
+    display count is the full type count for label matches and the number of
+    matching children otherwise.
 
     Types whose only matches are children are added to the returned
     expansion set so the matching nodes become visible; the caller's
@@ -102,18 +125,20 @@ def filter_type_list(
     listed under it: only the nodes matching *query* while one is active, or
     all children passed in when the list is unfiltered.
     """
-    norm = normalize_query(query)
+    norm = normalize_query(query, case_sensitive)
     if not norm:
         return [(label, count) for label, count in type_stats.items()], set(expanded), dict(children)
 
     def _child_match(name: str) -> bool:
-        return matches(norm, _child_text(name, search_texts))
+        return matches(norm, _child_terms(name, search_terms), exact_match, case_sensitive)
 
     def _label_rank(label: str) -> int:
-        normalized_label = label.lower()
-        if normalized_label.startswith(norm):
+        value = label if case_sensitive else label.lower()
+        if exact_match:
+            return 0 if value == norm else 2
+        if value.startswith(norm):
             return 0
-        if norm in normalized_label:
+        if norm in value:
             return 1
         return 2
 
@@ -124,7 +149,7 @@ def filter_type_list(
         names = children.get(label, [])
         matched = [name for name in names if _child_match(name)]
         filtered_children[label] = matched
-        if matches(norm, label):
+        if matches(norm, label, exact_match, case_sensitive):
             visible.append((_label_rank(label), label, count))
             continue
         if not names:
@@ -139,14 +164,16 @@ def filter_type_list(
     # Relevance order: label starts-with, then label contains, then child
     # matches; stable within each rank. The caller keeps this order while a
     # query is active instead of applying its name/count sort.
-    visible.sort(key=lambda item: (item[0], item[1].lower()))
+    visible.sort(key=lambda item: (item[0], item[1] if case_sensitive else item[1].lower()))
     return [(label, count) for _rank, label, count in visible], effective, filtered_children
 
 
 def flat_type_nodes(
     children: dict[str, list[str]],
     query: str,
-    search_texts: dict[str, str] | None = None,
+    search_terms: dict[str, tuple[str, ...]] | None = None,
+    exact_match: bool = False,
+    case_sensitive: bool = False,
 ) -> list[tuple[str, str]]:
     """Return ``(label, node_name)`` rows for the ungrouped type list.
 
@@ -156,16 +183,16 @@ def flat_type_nodes(
     label matches are kept, mirroring the child rule of
     :func:`filter_type_list`.
     """
-    norm = normalize_query(query)
+    norm = normalize_query(query, case_sensitive)
     rows: list[tuple[str, str]] = []
     for label, names in children.items():
-        if norm and matches(norm, label):
+        if norm and matches(norm, label, exact_match, case_sensitive):
             rows.extend((label, name) for name in names)
             continue
         for name in names:
-            if not norm or matches(norm, _child_text(name, search_texts)):
+            if not norm or matches(norm, _child_terms(name, search_terms), exact_match, case_sensitive):
                 rows.append((label, name))
-    rows.sort(key=lambda row: row[1].lower())
+    rows.sort(key=lambda row: row[1] if case_sensitive else row[1].lower())
     return rows
 
 

@@ -679,6 +679,20 @@ class NODEMAP_PG_settings(PropertyGroup):
         update=_update_invalidate_all,
     )
 
+    search_exact_match: BoolProperty(
+        name="Exact Match",
+        description="Match the entire node name or type name, not part of it",
+        default=False,
+        update=_update_invalidate_all,
+    )
+
+    search_case_sensitive: BoolProperty(
+        name="Case Sensitive",
+        description="Distinguish uppercase and lowercase letters in the node list search",
+        default=False,
+        update=_update_invalidate_all,
+    )
+
     use_follow_active: BoolProperty(
         name="Follow Active",
         description="Scroll the type list to reveal the active node whenever it changes",
@@ -947,6 +961,8 @@ class NODEMAP_AddonPreferences(AddonPreferences):
         col.row().prop(settings, "type_list_position", text="Position", expand=True)
         col.prop(settings, "type_list_font_size", text="Font Size")
         col.prop(settings, "show_search_bar", text="Search Bar")
+        col.prop(settings, "search_exact_match")
+        col.prop(settings, "search_case_sensitive")
         sub = col.row()
         sub.active = settings.show_node_colors
         sub.prop(settings, "show_type_colors", text="Type Colors")

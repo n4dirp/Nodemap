@@ -19,6 +19,8 @@ def _draw_list_toggles(layout, settings) -> None:
     options.active = settings.show_type_list
     options.prop(settings, "use_group_by_type", text="Group by Type")
     options.prop(settings, "show_search_bar", text="Search Bar")
+    options.prop(settings, "search_exact_match", text="Exact Match")
+    options.prop(settings, "search_case_sensitive", text="Case Sensitive")
     options.prop(settings, "use_follow_active", text="Follow Active")
     options.prop(settings, "show_type_colors", text="Type Colors")
 
@@ -112,6 +114,9 @@ class NODEMAP_MT_minimap_type_list(Menu):
         row.active = settings.show_node_colors
         row.prop(settings, "show_type_colors", text="Type Colors")
         layout.prop(settings, "use_follow_active")
+        layout.separator()
+        layout.prop(settings, "search_exact_match", text="Exact Match")
+        layout.prop(settings, "search_case_sensitive", text="Case Sensitive")
         layout.separator()
         layout.prop(settings, "use_group_by_type", text="Group by Type")
         # row = layout.row()

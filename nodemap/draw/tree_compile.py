@@ -260,20 +260,21 @@ def _build_node_infos(sorted_items, node_data, active_node, colors, settings, ma
     compact_labels = settings.compact_node_labels
     show_type_list = settings.show_type_list and settings.use_interactive
 
-    def _search_text(node) -> str:
-        """Build the searchable text for a node: name, header title, and tree name.
+    def _search_terms(node) -> tuple[str, ...]:
+        """Build the searchable terms for a node: name, header title, and tree name.
 
         A group node without a label falls back to its linked node-tree's name
         in the list display, so that name is included as a search term too.
+        Terms stay separate so exact matching can compare whole names.
         """
         name = node.name
-        parts = [name]
+        terms = [name]
         try:
             effective = _effective_node_label(node) or ""
         except (AttributeError, ReferenceError):
             effective = ""
-        if effective and effective != name and effective not in parts:
-            parts.append(effective)
+        if effective and effective != name and effective not in terms:
+            terms.append(effective)
         try:
             tree = getattr(node, "node_tree", None)
         except (AttributeError, ReferenceError):
@@ -283,15 +284,15 @@ def _build_node_infos(sorted_items, node_data, active_node, colors, settings, ma
                 tree_name = getattr(tree, "name", "") or ""
             except (AttributeError, ReferenceError):
                 tree_name = ""
-            if tree_name and tree_name != name and tree_name not in parts:
-                parts.append(tree_name)
-        return " ".join(parts)
+            if tree_name and tree_name != name and tree_name not in terms:
+                terms.append(tree_name)
+        return tuple(terms)
 
     group_markers: dict[tuple, list[tuple[float, float, float]]] = {}
     type_counts: dict[str, int] = {}
     type_colors: dict[str, tuple[float, float, float, float]] = {}
     type_nodes: dict[str, list[str]] = {}
-    type_search: dict[str, str] = {}
+    type_search_terms: dict[str, tuple[str, ...]] = {}
     type_node_colors: dict[str, dict[str, tuple[float, float, float, float]]] = {}
     type_selected_counts: dict[str, int] = {}
     type_active_label: str | None = None
@@ -363,7 +364,7 @@ def _build_node_infos(sorted_items, node_data, active_node, colors, settings, ma
                 info["type_label"] = "Frame"
                 type_counts["Frame"] = type_counts.get("Frame", 0) + 1
                 type_nodes.setdefault("Frame", []).append(node.name)
-                type_search[node.name] = _search_text(node)
+                type_search_terms[node.name] = _search_terms(node)
                 type_node_colors.setdefault("Frame", {})[node.name] = frame_color
                 if node.select:
                     type_selected_counts["Frame"] = type_selected_counts.get("Frame", 0) + 1
@@ -394,7 +395,7 @@ def _build_node_infos(sorted_items, node_data, active_node, colors, settings, ma
                 info["type_label"] = label
                 type_counts[label] = type_counts.get(label, 0) + 1
                 type_nodes.setdefault(label, []).append(node.name)
-                type_search[node.name] = _search_text(node)
+                type_search_terms[node.name] = _search_terms(node)
                 type_node_colors.setdefault(label, {})[node.name] = node_color
                 if node.select:
                     type_selected_counts[label] = type_selected_counts.get(label, 0) + 1
@@ -539,7 +540,7 @@ def _build_node_infos(sorted_items, node_data, active_node, colors, settings, ma
         "type_counts": type_counts,
         "type_colors": type_colors,
         "type_nodes": type_nodes,
-        "type_search": type_search,
+        "type_search_terms": type_search_terms,
         "type_node_colors": type_node_colors,
         "type_selected_counts": type_selected_counts,
         "type_active_label": type_active_label,
@@ -765,7 +766,7 @@ def _compile_tree_data(shared: SharedTreeCache, node_tree, colors, settings, mas
     tree_data["type_colors"] = built["type_colors"]
     tree_data["type_node_colors"] = built["type_node_colors"]
     tree_data["type_nodes"] = type_nodes
-    tree_data["type_search"] = built["type_search"]
+    tree_data["type_search_terms"] = built["type_search_terms"]
     tree_data["type_selected_counts"] = built["type_selected_counts"]
     tree_data["type_active_label"] = built["type_active_label"]
     tree_data["type_node_meta"] = built["type_node_meta"]

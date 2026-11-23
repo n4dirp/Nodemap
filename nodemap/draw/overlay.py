@@ -960,6 +960,8 @@ def draw_minimap() -> None:
         wire_thickness,
         node_outline=colors["node_outline"],
         show_zone_fills=bool(settings.show_zone_fills),
+        search_exact_match=settings.search_exact_match,
+        search_case_sensitive=settings.search_case_sensitive,
     )
 
     try:
@@ -1075,7 +1077,9 @@ def draw_minimap() -> None:
                 tree_data.get("type_stats") or {},
                 tree_data.get("type_nodes") or {},
                 state.list.search_query,
-                tree_data.get("type_search") or None,
+                tree_data.get("type_search_terms") or None,
+                exact_match=settings.search_exact_match,
+                case_sensitive=settings.search_case_sensitive,
             )
         )
     _draw_node_count(settings, shown_count, map_x, map_y, map_w, padding, colors, master_alpha, ui_scale)
