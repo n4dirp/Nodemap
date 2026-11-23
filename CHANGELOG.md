@@ -6,6 +6,7 @@
 - Exact Match and Case Sensitive search options in the node list menu
 
 ### Changed
+- Move Nodemap settings from header popup to the node editor sidebar
 - The list toggle, search bar, and type-list options now sit in a toolbar above the node list
 
 ## [2.3.0] - 2026-11-09

@@ -1,4 +1,4 @@
-"""Provide global presets for the minimap popup settings."""
+"""Provide global presets for the minimap settings."""
 
 from bl_operators.presets import AddPresetBase
 from bpy.types import Operator
