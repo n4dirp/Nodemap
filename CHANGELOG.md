@@ -9,6 +9,9 @@
 ### Changed
 - Move Nodemap settings from header popup to the node editor sidebar
 - Zoom buttons now sit to the left of the Follow View button in the minimap button row
+
+### Fixed
+- The search pill now centers on the panel when the type list sits at the top
 - The list toggle, search bar, and type-list options now sit in a toolbar above the node list
 
 ## [2.3.0] - 2026-11-09

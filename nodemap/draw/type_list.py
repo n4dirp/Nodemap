@@ -988,13 +988,18 @@ def _compute_zone_geometry(
         right_cursor -= toolbar_h + (toolbar_gap if show_grip else 0.0)
         toolbar_rects["LIST_MENU"] = (right_cursor, toolbar_bottom, toolbar_h, toolbar_h)
     if settings.show_search_bar:
-        search_x = zone_x + toolbar_h + toolbar_gap if show_toggle else zone_x
+        search_left = zone_x + toolbar_h + toolbar_gap if show_toggle else zone_x
         search_right = (right_cursor - toolbar_gap) if (show_grip or show_options) else right_cursor
-        # The pill centers in the span between the toolbar buttons and caps
-        # at the max width.
-        span = max(search_right - search_x, 0.0)
+        span = max(search_right - search_left, 0.0)
         search_w = min(span, SEARCH_BAR_MAX_WIDTH * ui_scale)
-        search_x += round((span - search_w) / 2.0)
+        if state.list.list_placement == "TOP":
+            # Center on the panel rather than the gap between the toolbar
+            # buttons, clamping into the free span when space is tight.
+            panel_center = map_x + map_w / 2.0
+            centered_x = panel_center - search_w / 2.0
+            search_x = round(min(max(centered_x, search_left), search_right - search_w))
+        else:
+            search_x = round(search_left + (span - search_w) / 2.0)
     else:
         search_x = 0.0
         search_w = 0.0
