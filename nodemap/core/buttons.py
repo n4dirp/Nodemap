@@ -157,13 +157,13 @@ BUTTON_ORDER: tuple[str, ...] = (
 MENU_ORDER: tuple[str, ...] = (
     "LIST",
     "LIST_MENU",
-    "FOLLOW",
+    "ZOOM_IN",
+    "ZOOM_OUT",
     "ALL",
     "VIEW",
     "SELECTED",
-    "ZOOM_IN",
-    "ZOOM_OUT",
     "DRAG",
+    "FOLLOW",
 )
 
 # Placement-zone order for grouped menus: left chrome, follow toggle, frame

@@ -347,6 +347,43 @@ def _draw_background(
     return panel_roundness
 
 
+def _draw_chrome_background(
+    state: MinimapState,
+    map_x: float,
+    map_y: float,
+    map_w: float,
+    map_h: float,
+    colors: dict,
+    master_alpha: float,
+    panel_roundness: float,
+    mvp: Any = None,
+) -> None:
+    """Fill the chrome zones, leaving the node content area uncovered."""
+    content_x, content_y, content_w, content_h = _get_map_content_rect(state)
+    inner_x = max(content_x, map_x)
+    inner_y = max(content_y, map_y)
+    inner_w = min(content_x + content_w, map_x + map_w) - inner_x
+    inner_h = min(content_y + content_h, map_y + map_h) - inner_y
+    fill_color = _alpha_mul(colors["background"], 0.9 * master_alpha)
+    if inner_w > 0 and inner_h > 0:
+        _draw_filled_rounded_rect_with_hole(
+            map_x,
+            map_y,
+            map_w,
+            map_h,
+            panel_roundness,
+            inner_x,
+            inner_y,
+            inner_w,
+            inner_h,
+            min(panel_roundness, inner_w / 2, inner_h / 2),
+            fill_color,
+            mvp=mvp,
+        )
+    else:
+        _draw_filled_rounded_rect(map_x, map_y, map_w, map_h, panel_roundness, fill_color, mvp=mvp)
+
+
 def _draw_moving_panel(
     map_x: float,
     map_y: float,
@@ -1039,6 +1076,10 @@ def draw_minimap() -> None:
         ui_scale,
         mvp=base_mvp,
     )
+
+    # Cover any nodes that strayed under the list, search header, or buttons
+    # while keeping the framed node area clear.
+    _draw_chrome_background(state, map_x, map_y, map_w, map_h, colors, master_alpha, panel_roundness, mvp=base_mvp)
 
     if not state.view.moving:
         _draw_minimap_scrollbars(

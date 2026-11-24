@@ -101,7 +101,7 @@ class NODEMAP_MT_minimap_type_list(Menu):
     """Type-list options opened from the Type List Menu button."""
 
     bl_idname = _TYPE_LIST_MENU_ID
-    bl_label = "Type List"
+    bl_label = ""
 
     def draw(self, context):
         """Draw the type-list option toggles."""
@@ -110,18 +110,22 @@ class NODEMAP_MT_minimap_type_list(Menu):
             return
         settings = prefs.settings
         layout = self.layout
-        row = layout.row()
-        row.active = settings.show_node_colors
-        row.prop(settings, "show_type_colors", text="Type Colors")
-        layout.prop(settings, "use_follow_active")
-        layout.separator()
+
+        sub = layout.row()
+        sub.active = False
+        sub.label(text="Search:")
         layout.prop(settings, "search_exact_match", text="Exact Match")
         layout.prop(settings, "search_case_sensitive", text="Case Sensitive")
         layout.separator()
+
+        sub = layout.row()
+        sub.active = False
+        sub.label(text="List:")
+        layout.prop(settings, "use_follow_active")
         layout.prop(settings, "use_group_by_type", text="Group by Type")
-        # row = layout.row()
-        # row.active = settings.use_group_by_type
-        # row.prop(settings, "type_list_sort", text="Sort")
+        sub = layout.row()
+        sub.active = settings.show_node_colors
+        sub.prop(settings, "show_type_colors", text="Type Colors")
 
 
 def open_type_list_menu() -> None:

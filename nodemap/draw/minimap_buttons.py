@@ -119,7 +119,7 @@ def _layout_buttons(
     """Return culled 4-tuple hit rects for every visible button.
 
     The row hosts the whole chrome: the list toggle at the left; on the right
-    the follow-view toggle, the frame row, the zoom pair, and the move-grip
+    the zoom pair, the follow-view toggle, the frame row, and the move-grip
     drag handle, each group separated by the same padding gap. Buttons within
     the frame row and the zoom pair share edges, so only their external
     corners round. Rows are culled progressively when they would spill past
@@ -160,30 +160,32 @@ def _layout_buttons(
     # padding edge when the move button is hidden.
     cursor = round(drag_x - gap - size) if show_move else drag_x
 
-    # Zoom pair, then the frame row, then the follow toggle.
-    zoom_kept = _cull_row_ids(zoom_ids, cursor, size, left_limit, tuple(zoom_ids))
-    zoom_origins = _row_xs(cursor, len(zoom_kept), size)
-    if zoom_kept:
-        cursor = zoom_origins[0] - gap - size
-
-    # Reserve room for the follow toggle left of the frame row so frame
-    # culling never pushes it past the left chrome.
+    # Reserve room for the follow toggle and the zoom pair left of the frame
+    # row so frame culling never pushes them past the left chrome.
     follow_reserve = size + gap if follow_ids else 0.0
+    zoom_reserve = len(zoom_ids) * size + gap if zoom_ids else 0.0
     frame_priority = tuple(button_id for button_id in BUTTON_ORDER if BUTTONS[button_id].group == "frame")
-    frame_kept = _cull_row_ids(frame_ids, cursor, size, left_limit + follow_reserve, frame_priority)
+    frame_kept = _cull_row_ids(frame_ids, cursor, size, left_limit + follow_reserve + zoom_reserve, frame_priority)
     frame_origins = _row_xs(cursor, len(frame_kept), size)
     if frame_kept:
         cursor = frame_origins[0] - gap - size
 
-    follow_id = follow_ids[0] if follow_ids and cursor >= left_limit else None
+    follow_id = follow_ids[0] if follow_ids else None
+    follow_x = cursor if follow_id is not None and cursor >= left_limit + zoom_reserve else None
+    if follow_x is not None:
+        cursor = follow_x - gap - size
+
+    # The zoom pair sits immediately left of the follow toggle.
+    zoom_kept = _cull_row_ids(zoom_ids, cursor, size, left_limit, tuple(zoom_ids))
+    zoom_origins = _row_xs(cursor, len(zoom_kept), size)
 
     rects: dict[str, Rect] = {}
     for button_index, button_id in enumerate(frame_kept):
         rects[button_id] = (frame_origins[button_index], top_y, size, size)
     for button_index, button_id in enumerate(zoom_kept):
         rects[button_id] = (zoom_origins[button_index], top_y, size, size)
-    if follow_id is not None:
-        rects[follow_id] = (round(cursor), top_y, size, size)
+    if follow_x is not None and follow_id is not None:
+        rects[follow_id] = (round(follow_x), top_y, size, size)
 
     if left_x is not None:
         for left_index, button_id in enumerate(left_ids):
