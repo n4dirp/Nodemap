@@ -386,9 +386,11 @@ class NODEMAP_PG_settings(PropertyGroup):
         subtype="COLOR_GAMMA",
     )
 
+    # Identifier kept for preset compatibility; the option now drives the
+    # node-list footer summary instead of the old standalone count.
     show_node_count: BoolProperty(
-        name="Show Node Count",
-        description="Display node count at the bottom of the minimap",
+        name="Footer Stats",
+        description="Show node, type, and selection counts in the node list footer",
         default=True,
         update=_update_invalidate_batches,
     )
@@ -438,7 +440,7 @@ class NODEMAP_PG_settings(PropertyGroup):
     show_follow_view_button: BoolProperty(
         name="Follow View Button",
         description="Show a button in the minimap to toggle Follow View",
-        default=True,
+        default=False,
         update=_update_invalidate_batches,
     )
 
@@ -936,7 +938,6 @@ class NODEMAP_AddonPreferences(AddonPreferences):
         col.prop(settings, "show_frame_selected_button", text="Frame Selected")
         col.prop(settings, "show_zoom_buttons", text="Zoom Buttons")
         col.prop(settings, "show_move_button", text="Move Handle")
-        col.prop(settings, "show_node_count", text="Total Count")
 
         col = row.column()
         col.prop(settings, "reserve_button_space", text="Reserve Space")
@@ -960,6 +961,7 @@ class NODEMAP_AddonPreferences(AddonPreferences):
         col.active = settings.show_type_list
         col.row().prop(settings, "type_list_position", text="Position", expand=True)
         col.prop(settings, "type_list_font_size", text="Font Size")
+        col.prop(settings, "show_node_count", text="Footer Stats")
         col.prop(settings, "show_search_bar", text="Search Bar")
         col.prop(settings, "search_exact_match")
         col.prop(settings, "search_case_sensitive")

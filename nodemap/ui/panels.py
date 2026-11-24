@@ -184,6 +184,7 @@ class NODEMAP_PT_type_list(NodemapSidebarPanel):
 
         col.prop(settings, "use_follow_active", text="Follow Active")
         col.prop(settings, "use_group_by_type")
+        col.prop(settings, "show_node_count", text="Footer Stats")
         sub = col.row(align=True)
         sub.active = settings.show_node_colors
         sub.prop(settings, "show_type_colors", text="Type Colors")
@@ -274,7 +275,6 @@ class NODEMAP_PT_buttons(NodemapSidebarPanel):
         col.prop(settings, "show_frame_all_button", text="Frame All")
         col.prop(settings, "show_zoom_buttons", text="Zoom Control")
         col.prop(settings, "show_move_button", text="Move Handle")
-        col.prop(settings, "show_node_count", text="Total Count")
 
         col.separator()
         col.prop(settings, "reserve_button_space", text="Reserve Space")

@@ -6,7 +6,6 @@ import logging
 import time
 from typing import Any
 
-import blf
 import bpy
 import gpu
 
@@ -18,7 +17,6 @@ from ..core.constants import (
     CONTENT_PADDING,
     CORNER_POSITIONS,
     ELEMENT_GAP,
-    FONT_SIZE,
     MIN_MAP_HEIGHT,
     MIN_MAP_WIDTH,
 )
@@ -32,7 +30,6 @@ from ..core.helpers import (
     clamp_free_rect,
     get_addon_preferences,
 )
-from ..core.list_filter import filter_matching_nodes
 from ..core.state import (
     MinimapState,
     ResizeHandle,
@@ -70,7 +67,6 @@ from .gpu_draw import (
     _draw_filled_rounded_rect_with_hole,
     _draw_pill,
     _draw_rounded_rect_border,
-    _draw_text_with_outline,
 )
 from .minimap_buttons import (
     _layout_buttons,
@@ -642,34 +638,6 @@ def _draw_viewport_overlay(
         _draw_rounded_rect_border(view_x, view_y, view_w, view_h, node_roundness, outline_color, border_width, mvp=mvp)
 
 
-def _draw_node_count(
-    settings,
-    node_count: int,
-    map_x: float,
-    map_y: float,
-    map_w: float,
-    padding: float,
-    colors: dict,
-    master_alpha: float,
-    ui_scale: float,
-) -> None:
-    """Draw the node count text in the bottom-right corner of the minimap."""
-    if not settings.show_node_count:
-        return
-
-    info_text = str(node_count)
-    font_id = 0
-    font_size = int(FONT_SIZE * ui_scale)
-    blf.size(font_id, font_size)
-    text_w, _ = blf.dimensions(font_id, info_text)
-    text_x = round(map_x + map_w - text_w - padding)
-    text_y = round(map_y + padding)
-
-    text_color = _alpha_mul(colors["node_text"], master_alpha)
-
-    _draw_text_with_outline(font_id, info_text, text_x, text_y, text_color, font_size, settings.show_text_shadow)
-
-
 def _draw_marquee(
     state: MinimapState,
     map_x: float,
@@ -814,8 +782,12 @@ def draw_minimap() -> None:
     visible = _get_visible_rect(space, region)
 
     show_borders = settings.show_node_outline
-    include_selection = show_borders or settings.show_wires_selected
-    current_fingerprint, raw_bounds, content_count, selected_bounds = _get_tree_snapshot(node_tree, include_selection)
+    # The list footer reports selected nodes, so keep selection in the
+    # fingerprint while the footer is visible or the count can go stale.
+    include_selection = (
+        show_borders or settings.show_wires_selected or (settings.show_type_list and settings.show_node_count)
+    )
+    current_fingerprint, raw_bounds, _, selected_bounds = _get_tree_snapshot(node_tree, include_selection)
     if raw_bounds[2] - raw_bounds[0] <= 0 or raw_bounds[3] - raw_bounds[1] <= 0:
         return
 
@@ -1122,23 +1094,6 @@ def draw_minimap() -> None:
     state.buttons.rects.update(button_layout.rects)
     button_theme = _resolve_button_theme(colors, master_alpha, ui_scale)
     _paint_buttons(button_layout, button_theme, state, settings, ui_scale, master_alpha, mvp=base_mvp)
-
-    # Match the node search highlight gate in _ensure_minimap_batches: the
-    # search is active while the list is shown and the query is non-empty.
-    shown_count = content_count
-    if settings.show_type_list and state.list.search_query.strip():
-        tree_data = state.tree_data() or {}
-        shown_count = len(
-            filter_matching_nodes(
-                tree_data.get("type_stats") or {},
-                tree_data.get("type_nodes") or {},
-                state.list.search_query,
-                tree_data.get("type_search_terms") or None,
-                exact_match=settings.search_exact_match,
-                case_sensitive=settings.search_case_sensitive,
-            )
-        )
-    _draw_node_count(settings, shown_count, map_x, map_y, map_w, padding, colors, master_alpha, ui_scale)
 
     # Persist current view for this tree so it can be restored when revisiting.
     try:

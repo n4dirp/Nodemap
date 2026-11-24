@@ -79,7 +79,13 @@ def _is_bounds_stable_diff(old: tuple | None, current: tuple) -> bool:
 
 def _debounced_compile(shared: SharedTreeCache, node_tree, colors, settings, master_alpha, ui_scale):
     """Compile tree data after the fingerprint settles, then force a redraw."""
-    include_selection = settings.show_node_outline or settings.show_wires_selected
+    # The list footer reports selected nodes, so keep selection in the
+    # fingerprint while the footer is visible or the count can go stale.
+    include_selection = (
+        settings.show_node_outline
+        or settings.show_wires_selected
+        or (settings.show_type_list and settings.show_node_count)
+    )
     try:
         current_fingerprint = get_tree_fingerprint(node_tree, include_selection=include_selection)
     except (AttributeError, ReferenceError):

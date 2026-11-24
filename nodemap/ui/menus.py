@@ -123,6 +123,7 @@ class NODEMAP_MT_minimap_type_list(Menu):
         sub.label(text="List:")
         layout.prop(settings, "use_follow_active")
         layout.prop(settings, "use_group_by_type", text="Group by Type")
+        layout.prop(settings, "show_node_count", text="Footer Stats")
         sub = layout.row()
         sub.active = settings.show_node_colors
         sub.prop(settings, "show_type_colors", text="Type Colors")

@@ -15,6 +15,7 @@ from ..core.constants import (
     CONTENT_PADDING,
     ELEMENT_GAP,
     LIST_COUNT_GAP,
+    LIST_FOOTER_HEIGHT,
     LIST_PAD_X,
     LIST_SWATCH,
     LIST_SWATCH_GAP,
@@ -63,6 +64,19 @@ _DEFAULT_ENTRY = ("", 0.0, 1)
 
 # Caret width in the search bar, in ui_scale units.
 _CARET_WIDTH: float = 2.0
+
+
+def _footer_stats_text(node_count: int, type_count: int, selected_count: int) -> str:
+    """Return the node-list footer summary for the current list contents."""
+    node_label = "node" if node_count == 1 else "nodes"
+    type_label = "type" if type_count == 1 else "types"
+    return f"{node_count} {node_label} · {type_count} {type_label} · {selected_count} selected"
+
+
+def _node_is_selected(meta_by_name: dict, node_name: str) -> bool:
+    """Return True when compile-time metadata marks *node_name* as selected."""
+    meta = meta_by_name.get(node_name)
+    return bool(meta[2]) if meta is not None else False
 
 
 # ---------------------------------------------------------------------------
@@ -188,7 +202,7 @@ def _build_type_list_cache(
     master_alpha: float,
     ui_scale: float,
 ) -> None:
-    """Build cached entries, row layout, entry map, and baked glyph batch.
+    """Build cached entries, row layout, entry map, footer text, and baked glyph batch.
 
     Per-node display metadata (label / tree name / selection) is read from the
     compile-time ``type_node_meta`` table, never from live node proxies: a node
@@ -228,6 +242,10 @@ def _build_type_list_cache(
             text_w = blf.dimensions(font_id, _child_label_text(node_name, meta_by_name, label))[0]
             widest_child = max(widest_child, text_w)
 
+        footer_types = len({label for label, _node_name in nodes})
+        footer_selected = sum(1 for _label, node_name in nodes if _node_is_selected(meta_by_name, node_name))
+        footer_text = _footer_stats_text(len(nodes), footer_types, footer_selected)
+
         state.cache.list_key = key
         state.cache.list_entries = []
         state.cache.list_effective_expanded = set()
@@ -246,6 +264,7 @@ def _build_type_list_cache(
             "total_h": len(rows) * row_h,
             "header_local_bottom": {},
             "entry_map": {},
+            "footer_text": footer_text,
         }
 
         state.cache.list_swatches_batch = None
@@ -296,6 +315,17 @@ def _build_type_list_cache(
         entries.append((label, count_text, count_width, full_count))
         entry_map[label] = (count_text, count_width, full_count)
 
+    meta_by_name = tree_data.get("type_node_meta") or {}
+    footer_nodes = sum(display_count for _label, display_count in visible)
+    footer_selected = 0
+    for label, display_count in visible:
+        full_count = type_stats.get(label, display_count)
+        # A label match keeps the whole group; a child match keeps only the
+        # children the query reached. Count selected nodes from the same set.
+        names = children.get(label, ()) if display_count == full_count else filtered_children.get(label, ())
+        footer_selected += sum(1 for node_name in names if _node_is_selected(meta_by_name, node_name))
+    footer_text = _footer_stats_text(footer_nodes, len(visible), footer_selected)
+
     # Build the canonical row layout once.
     rows = tuple(
         _iter_type_list_layout(
@@ -308,7 +338,6 @@ def _build_type_list_cache(
 
     header_local_bottom = {label: local_y - row_h for kind, label, _node_name, local_y in rows if kind == _ROW_HEADER}
 
-    meta_by_name = tree_data.get("type_node_meta") or {}
     widest_header_count = 0.0
     widest_header_plain = 0.0
     widest_child = 0.0
@@ -344,6 +373,7 @@ def _build_type_list_cache(
         "total_h": len(rows) * row_h,
         "header_local_bottom": header_local_bottom,
         "entry_map": entry_map,
+        "footer_text": footer_text,
     }
 
     state.cache.list_swatches_batch = None
@@ -1007,6 +1037,11 @@ def _compute_zone_geometry(
     zone_radius = colors["node_roundness"] * ui_scale
     panel_h = max(content_top - zone_y, 0.0)
 
+    footer_h = 0.0
+    if settings.show_node_count and panel_h > (LIST_FOOTER_HEIGHT + 1) * ui_scale + row_h:
+        footer_h = LIST_FOOTER_HEIGHT * ui_scale
+    footer_top = zone_y + footer_h
+
     if panel_h > 0:
         _draw_filled_rounded_rect(
             zone_x + zone_radius,
@@ -1038,9 +1073,20 @@ def _compute_zone_geometry(
             mvp=mvp,
         )
 
+        if footer_h > 0:
+            _draw_filled_rounded_rect(
+                zone_x + zone_radius,
+                round(footer_top - 0.5 * ui_scale),
+                max(zone_w - 2 * zone_radius, 0.0),
+                max(1.0, ui_scale),
+                0.0,
+                _alpha_mul(colors["background_border"], 0.35 * master_alpha),
+                mvp=mvp,
+            )
+
     # 1px breathing room between the panel top edge and the first row.
     view_top = content_top - row_pad_v + 1 - ui_scale
-    view_bottom = zone_y + row_pad_v + 1
+    view_bottom = footer_top + row_pad_v + 1
     view_h = max(view_top - view_bottom, row_h)
 
     header_slot_bottom = {
@@ -1151,6 +1197,11 @@ def _compute_zone_geometry(
         max(0, int(view_top - view_bottom)),
     )
 
+    footer_text_y = round(zone_y + max((footer_h - line_h) / 2.0, 0.0))
+    footer_scissor = None
+    if footer_h > 0:
+        footer_scissor = (int(zone_x), int(zone_y), max(0, int(zone_w)), max(0, int(footer_h)))
+
     return {
         "font_size": font_size,
         "row_h": row_h,
@@ -1167,6 +1218,11 @@ def _compute_zone_geometry(
         "zone_w": zone_w,
         "zone_y": zone_y,
         "zone_h": zone_h,
+        "footer_h": footer_h,
+        "footer_top": footer_top,
+        "footer_text_y": footer_text_y,
+        "footer_scissor": footer_scissor,
+        "footer_text": layout.get("footer_text", ""),
         "search_draw_h": search_draw_h,
         "search_pad_v": search_pad_v,
         "search_pill_y": search_bottom,
@@ -1712,6 +1768,44 @@ def _draw_list_text(
     gpu.state.blend_set("ALPHA")
 
 
+def _draw_list_footer(
+    settings,
+    ui_scale: float,
+    geo: dict,
+) -> None:
+    """Draw the cached node/type/selection summary in the list footer."""
+    footer_scissor = geo.get("footer_scissor")
+    footer_text = geo.get("footer_text")
+    if not footer_scissor or not footer_text:
+        return
+
+    clip_x, clip_y, clip_w, clip_h = footer_scissor
+    font_id = TYPE_LIST_FONT_ID
+    font_size = int(settings.type_list_font_size * ui_scale)
+    blf.size(font_id, font_size)
+
+    with_shadow = settings.show_text_shadow
+    if with_shadow:
+        blf.enable(font_id, blf.SHADOW)
+        blf.shadow(font_id, 3, 0, 0, 0, 255)
+        blf.shadow_offset(font_id, 0, -1)
+
+    blf.enable(font_id, blf.CLIPPING)
+    try:
+        blf.clipping(font_id, clip_x, clip_y, clip_x + clip_w, clip_y + clip_h)
+        blf.position(font_id, geo["zone_x"] + LIST_PAD_X * ui_scale, geo["footer_text_y"], 0)
+        blf.color(font_id, *geo["text_color"])
+        blf.draw(font_id, footer_text)
+    finally:
+        blf.disable(font_id, blf.CLIPPING)
+        if with_shadow:
+            blf.disable(font_id, blf.SHADOW)
+
+    # Text drawing restores GPU blending to NONE; the scrollbars drawn next
+    # need it back.
+    gpu.state.blend_set("ALPHA")
+
+
 def _draw_list_scrollbar(
     state: MinimapState,
     colors: dict,
@@ -1736,17 +1830,18 @@ def _draw_list_scrollbar(
     active = state.list.hovered_scrollbar or state.list.scrollbar_dragging
     thick = _scrollbar_thickness(ui_scale, active)
 
+    base_y = geo.get("footer_top", geo["zone_y"])
     track_x = round(geo["zone_x"] + geo["zone_w"] - thick - bar_offset)
-    track_y = geo["zone_y"] + h_reserve
-    track_h = max(geo["view_top"] - geo["zone_y"] - h_reserve, 0.0)
+    track_y = base_y + h_reserve
+    track_h = max(geo["view_top"] - base_y - h_reserve, 0.0)
 
     state.list.scrollbar_thumb, state.list.scrollbar_track = _draw_list_scrollbar_core(
         track_x,
         track_y,
         track_h,
         track_x,
-        geo["zone_y"] + bar_offset + h_reserve,
-        max(geo["view_top"] - geo["zone_y"] - 2 * bar_offset - h_reserve, 0.0),
+        base_y + bar_offset + h_reserve,
+        max(geo["view_top"] - base_y - 2 * bar_offset - h_reserve, 0.0),
         geo["view_h"] / total_h,
         1.0 - state.list.scroll / scroll_max,
         colors,
@@ -1916,6 +2011,7 @@ def _draw_type_list(
         "widest_child": layout.get("widest_child", 0.0),
         "total_h": total_h,
         "header_local_bottom": header_local_bottom,
+        "footer_text": layout.get("footer_text", ""),
     }
 
     geo = _compute_zone_geometry(
@@ -2069,5 +2165,6 @@ def _draw_type_list(
         except Exception:
             pass
 
+    _draw_list_footer(settings, ui_scale, geo)
     _draw_list_scrollbar(state, colors, master_alpha, ui_scale, geo, mvp=mvp)
     _draw_list_h_scrollbar(state, colors, master_alpha, ui_scale, geo, mvp=mvp)

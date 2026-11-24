@@ -7,6 +7,7 @@
 - A translucent background behind the node list, search bar, and buttons that hides nodes underneath them
 
 ### Changed
+- The node list footer now shows node, type, and selection counts instead of the standalone total count
 - Move Nodemap settings from header popup to the node editor sidebar
 - Zoom buttons now sit to the left of the Follow View button in the minimap button row
 - The list toggle, search bar, and type-list options now sit in a toolbar above the node list
