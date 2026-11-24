@@ -303,6 +303,7 @@ def _teardown_scissor(saved_state: tuple[bool, bool, tuple[int, int, int, int]])
 
 
 def _draw_background(
+    state: MinimapState,
     map_x: float,
     map_y: float,
     map_w: float,
@@ -327,9 +328,18 @@ def _draw_background(
             map_x, map_y, map_w, map_h, panel_roundness * 1.2, bg_color, bg_low_color, mvp=mvp
         )
     elif settings.background_type == "VIGNETTE":
-        _draw_filled_rounded_rect_vignette(
-            map_x, map_y, map_w, map_h, panel_roundness * 1.2, bg_color, bg_low_color, mvp=mvp
-        )
+        # Keep a flat backdrop outside the node area; the vignette itself
+        # only belongs behind the nodes, not behind the list or buttons.
+        _draw_filled_rounded_rect(map_x, map_y, map_w, map_h, panel_roundness * 1.2, bg_color, mvp=mvp)
+        content_x, content_y, content_w, content_h = _get_map_content_rect(state)
+        inner_x = max(content_x, map_x)
+        inner_y = max(content_y, map_y)
+        inner_w = min(content_x + content_w, map_x + map_w) - inner_x
+        inner_h = min(content_y + content_h, map_y + map_h) - inner_y
+        if inner_w > 0 and inner_h > 0:
+            _draw_filled_rounded_rect_vignette(
+                inner_x, inner_y, inner_w, inner_h, panel_roundness, bg_color, bg_low_color, mvp=mvp
+            )
     else:
         _draw_filled_rounded_rect(map_x, map_y, map_w, map_h, panel_roundness * 1.2, bg_color, mvp=mvp)
     _draw_rounded_rect_border(
@@ -1013,7 +1023,7 @@ def draw_minimap() -> None:
     base_mvp = gpu.matrix.get_projection_matrix() @ gpu.matrix.get_model_view_matrix()
 
     panel_roundness = _draw_background(
-        map_x, map_y, map_w, map_h, colors, master_alpha, ui_scale, settings, mvp=base_mvp
+        state, map_x, map_y, map_w, map_h, colors, master_alpha, ui_scale, settings, mvp=base_mvp
     )
 
     scissor_state = _setup_scissor(map_x, map_y, map_w, map_h)

@@ -12,6 +12,7 @@
 - The list toggle, search bar, and type-list options now sit in a toolbar above the node list
 
 ### Fixed
+- The vignette background now stays behind the nodes instead of covering the whole panel when the type list is open
 - The search pill now centers on the panel when the type list sits at the top
 - Clicks on panel padding and type-list gutters no longer move the node editor view
 
