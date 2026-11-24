@@ -302,6 +302,18 @@ def _teardown_scissor(saved_state: tuple[bool, bool, tuple[int, int, int, int]])
             pass
 
 
+def _clamped_map_content_rect(
+    state: MinimapState, map_x: float, map_y: float, map_w: float, map_h: float
+) -> tuple[float, float, float, float]:
+    """Return the node content rect clipped to the panel bounds."""
+    content_x, content_y, content_w, content_h = _get_map_content_rect(state)
+    inner_x = max(content_x, map_x)
+    inner_y = max(content_y, map_y)
+    inner_w = min(content_x + content_w, map_x + map_w) - inner_x
+    inner_h = min(content_y + content_h, map_y + map_h) - inner_y
+    return inner_x, inner_y, inner_w, inner_h
+
+
 def _draw_background(
     state: MinimapState,
     map_x: float,
@@ -323,23 +335,20 @@ def _draw_background(
     # border_color = _alpha_mul(colors["background_border"], master_alpha)
     border_width = 0.5 * ui_scale
 
-    if settings.background_type == "LINEAR":
-        _draw_filled_rounded_rect_linear(
-            map_x, map_y, map_w, map_h, panel_roundness * 1.2, bg_color, bg_low_color, mvp=mvp
-        )
-    elif settings.background_type == "VIGNETTE":
-        # Keep a flat backdrop outside the node area; the vignette itself
-        # only belongs behind the nodes, not behind the list or buttons.
+    if settings.background_type in ("LINEAR", "VIGNETTE"):
+        # Keep a flat backdrop outside the node area; gradients only belong
+        # behind the nodes, not behind the list or buttons.
         _draw_filled_rounded_rect(map_x, map_y, map_w, map_h, panel_roundness * 1.2, bg_color, mvp=mvp)
-        content_x, content_y, content_w, content_h = _get_map_content_rect(state)
-        inner_x = max(content_x, map_x)
-        inner_y = max(content_y, map_y)
-        inner_w = min(content_x + content_w, map_x + map_w) - inner_x
-        inner_h = min(content_y + content_h, map_y + map_h) - inner_y
+        inner_x, inner_y, inner_w, inner_h = _clamped_map_content_rect(state, map_x, map_y, map_w, map_h)
         if inner_w > 0 and inner_h > 0:
-            _draw_filled_rounded_rect_vignette(
-                inner_x, inner_y, inner_w, inner_h, panel_roundness, bg_color, bg_low_color, mvp=mvp
-            )
+            if settings.background_type == "LINEAR":
+                _draw_filled_rounded_rect_linear(
+                    inner_x, inner_y, inner_w, inner_h, panel_roundness, bg_color, bg_low_color, mvp=mvp
+                )
+            else:
+                _draw_filled_rounded_rect_vignette(
+                    inner_x, inner_y, inner_w, inner_h, panel_roundness, bg_color, bg_low_color, mvp=mvp
+                )
     else:
         _draw_filled_rounded_rect(map_x, map_y, map_w, map_h, panel_roundness * 1.2, bg_color, mvp=mvp)
     _draw_rounded_rect_border(
@@ -369,11 +378,7 @@ def _draw_chrome_background(
     mvp: Any = None,
 ) -> None:
     """Fill the chrome zones, leaving the node content area uncovered."""
-    content_x, content_y, content_w, content_h = _get_map_content_rect(state)
-    inner_x = max(content_x, map_x)
-    inner_y = max(content_y, map_y)
-    inner_w = min(content_x + content_w, map_x + map_w) - inner_x
-    inner_h = min(content_y + content_h, map_y + map_h) - inner_y
+    inner_x, inner_y, inner_w, inner_h = _clamped_map_content_rect(state, map_x, map_y, map_w, map_h)
     fill_color = _alpha_mul(colors["background"], 0.9 * master_alpha)
     if inner_w > 0 and inner_h > 0:
         _draw_filled_rounded_rect_with_hole(
