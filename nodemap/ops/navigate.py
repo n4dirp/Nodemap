@@ -138,6 +138,16 @@ def _is_in_minimap(region_x: int, region_y: int, state: MinimapState | None = No
     return map_x <= region_x <= map_x + map_w and map_y <= region_y <= map_y + map_h
 
 
+def _is_in_navigation_area(region_x: int, region_y: int, state: MinimapState | None = None) -> bool:
+    """Return True when the cursor is over the node area where map gestures apply."""
+    if state is None:
+        state = _state()
+    if not state.view.rect:
+        return False
+    content_x, content_y, content_w, content_h = _get_map_content_rect(state)
+    return content_x <= region_x <= content_x + content_w and content_y <= region_y <= content_y + content_h
+
+
 def _region_to_tree(region_x: int, region_y: int, state: MinimapState | None = None) -> tuple[float, float] | None:
     if state is None:
         state = _state()
@@ -788,9 +798,11 @@ class NODEMAP_OT_navigate(Operator):
                     if _in_list_zone(self._mouse_x, self._mouse_y, state):
                         self._list_mmb_dragging = True
                         self._list_mmb_drag_start = (self._mouse_x, self._mouse_y)
-                    else:
+                    elif _is_in_navigation_area(self._mouse_x, self._mouse_y, state):
                         self._mmb_dragging = True
                         self._mmb_drag_start = (self._mouse_x, self._mouse_y)
+                    else:
+                        return {"RUNNING_MODAL"}
                     return {"RUNNING_MODAL"}
                 if event.value == "RELEASE" and self._search_blur_consumed:
                     self._search_blur_consumed = False
@@ -1245,7 +1257,7 @@ class NODEMAP_OT_navigate(Operator):
                 # outside belongs to the editor, so it passes through.
                 self._was_in_minimap = False
                 self._drag_start = None
-                if self._click_action is not None and in_minimap:
+                if self._click_action is not None and _is_in_navigation_area(self._mouse_x, self._mouse_y, state):
                     self._run_click_action(context, state)
                     self._reset_gesture()
                     return {"RUNNING_MODAL"}
@@ -1410,6 +1422,10 @@ class NODEMAP_OT_navigate(Operator):
                     context.window.cursor_modal_set(cursor)
                     self._last_cursor = cursor
                     return {"RUNNING_MODAL"}
+            if not _is_in_navigation_area(self._mouse_x, self._mouse_y, state):
+                # Padding and chrome gaps belong to the panel, not the map.
+                self._reset_gesture()
+                return {"RUNNING_MODAL"}
             drag_mode, click_action, extend, toggle = self._resolve_gesture(event, settings, "LEFT")
             self._drag_mode = drag_mode
             self._click_action = click_action
@@ -1537,7 +1553,7 @@ class NODEMAP_OT_navigate(Operator):
                 # outside belongs to the editor, so it passes through.
                 self._was_in_minimap = False
                 self._drag_start = None
-                if self._click_action is not None and in_minimap:
+                if self._click_action is not None and _is_in_navigation_area(self._mouse_x, self._mouse_y, state):
                     self._run_click_action(context, state)
                     self._reset_gesture()
                     return {"RUNNING_MODAL"}
@@ -1666,6 +1682,9 @@ class NODEMAP_OT_navigate(Operator):
                     context.window.cursor_modal_set(cursor)
                     self._last_cursor = cursor
                     return {"RUNNING_MODAL"}
+            if not _is_in_navigation_area(self._mouse_x, self._mouse_y, state):
+                self._reset_gesture()
+                return {"RUNNING_MODAL"}
             drag_mode, click_action, extend, toggle = self._resolve_gesture(event, settings, "RIGHT")
             self._drag_mode = drag_mode
             self._click_action = click_action
@@ -1868,6 +1887,8 @@ class NODEMAP_OT_navigate(Operator):
             self._redraw_ui()
             return {"RUNNING_MODAL"}
         if in_minimap:
+            if not _is_in_navigation_area(self._mouse_x, self._mouse_y, state):
+                return {"RUNNING_MODAL"}
             prefs = addon.settings if addon else None
             scroll_mode = prefs.scroll_wheel_mode if prefs else "MINIMAP"
             if event.alt:
