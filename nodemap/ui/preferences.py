@@ -389,8 +389,8 @@ class NODEMAP_PG_settings(PropertyGroup):
     # Identifier kept for preset compatibility; the option now drives the
     # node-list footer summary instead of the old standalone count.
     show_node_count: BoolProperty(
-        name="Footer Stats",
-        description="Show node, type, and selection counts in the node list footer",
+        name="Status Bar",
+        description="Show node and selection counts in the node list footer",
         default=True,
         update=_update_invalidate_batches,
     )
@@ -968,8 +968,8 @@ class NODEMAP_AddonPreferences(AddonPreferences):
         col.active = settings.show_type_list
         col.row().prop(settings, "type_list_position", text="Position", expand=True)
         col.prop(settings, "type_list_font_size", text="Font Size")
-        col.prop(settings, "show_node_count", text="Footer Stats")
-        col.prop(settings, "show_search_bar", text="Search Bar")
+        col.prop(settings, "show_node_count", text="Status Bar")
+        col.prop(settings, "show_search_bar", text="Search")
         col.prop(settings, "search_exact_match")
         col.prop(settings, "search_case_sensitive")
         col.prop(settings, "show_filter_chips", text="Filter Chips")

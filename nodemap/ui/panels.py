@@ -184,7 +184,7 @@ class NODEMAP_PT_type_list(NodemapSidebarPanel):
 
         col.prop(settings, "use_follow_active", text="Scroll to Active")
         col.prop(settings, "use_group_by_type")
-        col.prop(settings, "show_node_count", text="Footer Stats")
+        col.prop(settings, "show_node_count", text="Status Bar")
         sub = col.row(align=True)
         sub.active = settings.show_node_colors
         sub.prop(settings, "show_type_colors", text="Type Colors")

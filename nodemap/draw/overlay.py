@@ -783,11 +783,6 @@ def draw_minimap() -> None:
     # The In View chip filters against the editor viewport, not the minimap's
     # own framing, so publish the rect the list key and filter consume.
     state.list.view_rect = visible
-    # Turning the chips off retires any active chip so the list cannot stay
-    # filtered by toggles the user can no longer see.
-    if not settings.show_filter_chips and state.list.chips:
-        state.list.chips.clear()
-        state.cache.list_key = None
 
     show_borders = settings.show_node_outline
     # The list footer reports selected nodes, so keep selection in the
@@ -797,7 +792,7 @@ def draw_minimap() -> None:
         show_borders
         or settings.show_wires_selected
         or (settings.show_type_list and settings.show_node_count)
-        or (settings.show_type_list and getattr(settings, "show_filter_chips", True))
+        or (settings.show_type_list and bool(state.list.chips))
     )
     current_fingerprint, raw_bounds, _, selected_bounds = _get_tree_snapshot(node_tree, include_selection)
     if raw_bounds[2] - raw_bounds[0] <= 0 or raw_bounds[3] - raw_bounds[1] <= 0:
@@ -945,7 +940,9 @@ def draw_minimap() -> None:
         if shared.pending_timer is None:
 
             def _settle_fire():
-                return _debounced_compile(shared, node_tree, colors, settings, master_alpha, ui_scale)
+                return _debounced_compile(
+                    shared, node_tree, colors, settings, master_alpha, ui_scale, include_selection
+                )
 
             interval = 0.0 if want_immediate else delay
             bpy.app.timers.register(_settle_fire, first_interval=interval)

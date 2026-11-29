@@ -84,17 +84,10 @@ def _is_bounds_stable_diff(old: tuple | None, current: tuple) -> bool:
     return old is not None and len(old) == len(current) and old[0] == current[0] and old[5:8] == current[5:8]
 
 
-def _debounced_compile(shared: SharedTreeCache, node_tree, colors, settings, master_alpha, ui_scale):
+def _debounced_compile(
+    shared: SharedTreeCache, node_tree, colors, settings, master_alpha, ui_scale, include_selection: bool
+):
     """Compile tree data after the fingerprint settles, then force a redraw."""
-    # The list footer reports selected nodes, so keep selection in the
-    # fingerprint while the footer is visible or the count can go stale. The
-    # Selected chip reads the same flags, so it needs them too.
-    include_selection = (
-        settings.show_node_outline
-        or settings.show_wires_selected
-        or (settings.show_type_list and settings.show_node_count)
-        or (settings.show_type_list and getattr(settings, "show_filter_chips", True))
-    )
     try:
         current_fingerprint = get_tree_fingerprint(node_tree, include_selection=include_selection)
     except (AttributeError, ReferenceError):

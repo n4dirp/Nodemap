@@ -29,7 +29,7 @@ def _draw_filter_toggles(layout, context, settings) -> None:
     """Draw one toggle per quick-filter chip for the list popover."""
     active = _active_chips(context)
     options = layout.column()
-    options.active = settings.show_type_list and settings.show_filter_chips
+    options.active = settings.show_type_list
     for chip in FILTER_CHIPS:
         icon = "CHECKBOX_HLT" if chip in active else "CHECKBOX_DEHLT"
         options.operator(_TOGGLE_CHIP_ID, text=CHIP_LABELS[chip], icon=icon).chip = chip
@@ -166,10 +166,10 @@ class NODEMAP_PT_list_popover(Panel):
             col = body.column()
             col.prop(settings, "use_follow_active")
             col.prop(settings, "use_group_by_type", text="Group by Type")
-            col.prop(settings, "show_node_count", text="Footer Stats")
             sub = col.row()
             sub.active = settings.show_node_colors
             sub.prop(settings, "show_type_colors", text="Type Colors")
+            col.prop(settings, "show_node_count", text="Status Bar")
 
         header, body = layout.panel("NODEMAP_PT_list_search")
         header.prop(settings, "show_search_bar", text="Search")
@@ -180,9 +180,8 @@ class NODEMAP_PT_list_popover(Panel):
             col.prop(settings, "search_case_sensitive", text="Case Sensitive")
 
         header, body = layout.panel("NODEMAP_PT_list_filters")
-        header.prop(settings, "show_filter_chips", text="Filters")
+        header.prop(settings, "show_filter_chips", text="Filter Bar")
         if body:
-            body.active = settings.show_filter_chips
             _draw_filter_toggles(body, context, settings)
 
 
