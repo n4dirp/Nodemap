@@ -42,6 +42,7 @@ from ..core.state import (
     ResizeHandle,
     _minimap_window_operators,
     _state,
+    _toggle_list_chip,
 )
 from ..geo.framing import (
     _compute_frame_all_rect,
@@ -61,7 +62,7 @@ from ..geo.transforms import (
     _get_visible_rect,
     _map_duo_size,
 )
-from ..ui.menus import open_minimap_button_menu, open_type_list_menu
+from ..ui.menus import open_minimap_button_menu, open_type_list_panel
 from . import resize, selection
 from .animations import AnimationController
 
@@ -269,6 +270,14 @@ def _list_child_at(region_x: int, region_y: int, state: MinimapState) -> tuple[s
     return None
 
 
+def _list_chip_at(region_x: int, region_y: int, state: MinimapState) -> str | None:
+    """Return the id of the quick-filter chip under the cursor, if any."""
+    for chip_id, chip_rect in state.list.chip_rects.items():
+        if _in_rect(region_x, region_y, chip_rect):
+            return chip_id
+    return None
+
+
 def _in_rect(region_x: int, region_y: int, rect: tuple[float, float, float, float]) -> bool:
     """Return True when the cursor falls inside the ``(x, y, w, h)`` rect."""
     rect_x, rect_y, rect_w, rect_h = rect
@@ -291,6 +300,7 @@ def _clear_search_stale_hover(state: MinimapState) -> None:
     state.list.hovered_list_row = None
     state.interaction.hovered_node_id = None
     state.buttons.hovered_button_id = None
+    state.list.hovered_chip = None
     state.list.hovered_scrollbar = False
     state.list.hovered_h_scrollbar = False
     state.interaction.hovered_handle = None
@@ -584,6 +594,7 @@ class NODEMAP_OT_navigate(Operator):
     _list_row_pressed: str | None = None
     _list_child_pressed: tuple[str, str] | None = None
     _list_toggle_pressed: str | None = None
+    _list_chip_pressed: str | None = None
     _list_scroll_pressed: bool = False
     _list_scroll_grab: float = 0.0
     _list_h_scroll_pressed: bool = False
@@ -1111,6 +1122,14 @@ class NODEMAP_OT_navigate(Operator):
                 self._list_h_scroll_grab = 0.0
                 self._redraw_ui()
                 return {"RUNNING_MODAL"}
+            if self._list_chip_pressed:
+                chip_id = self._list_chip_pressed
+                self._list_chip_pressed = None
+                chip_rect = state.list.chip_rects.get(chip_id)
+                if chip_rect and _in_rect(self._mouse_x, self._mouse_y, chip_rect):
+                    _toggle_list_chip(state, chip_id)
+                    self._redraw_ui()
+                return {"RUNNING_MODAL"}
             if self._list_search_clear_pressed:
                 self._list_search_clear_pressed = False
                 clear_rect = state.list.search_clear_rect
@@ -1309,6 +1328,10 @@ class NODEMAP_OT_navigate(Operator):
                 self._last_cursor = cursor
                 return {"RUNNING_MODAL"}
             if _in_list_zone(self._mouse_x, self._mouse_y, state):
+                chip_id = _list_chip_at(self._mouse_x, self._mouse_y, state)
+                if chip_id:
+                    self._list_chip_pressed = chip_id
+                    return {"RUNNING_MODAL"}
                 clear_rect = state.list.search_clear_rect
                 if clear_rect and _in_rect(self._mouse_x, self._mouse_y, clear_rect):
                     self._list_search_clear_pressed = True
@@ -1769,13 +1792,17 @@ class NODEMAP_OT_navigate(Operator):
                 if state.list.hovered_h_scrollbar != over_h_bar:
                     state.list.hovered_h_scrollbar = over_h_bar
                     self._redraw_ui()
+                over_chip = _list_chip_at(self._mouse_x, self._mouse_y, state) if in_list else None
+                if state.list.hovered_chip != over_chip:
+                    state.list.hovered_chip = over_chip
+                    self._redraw_ui()
                 over_any_bar = over_bar or over_h_bar
-                if over_any_bar or not in_list:
+                if over_any_bar or over_chip is not None or not in_list:
                     row_label = None
                 else:
                     row_label = _list_row_at(self._mouse_x, self._mouse_y, state)
                 child_hover = None
-                if not over_any_bar and in_list:
+                if not over_any_bar and over_chip is None and in_list:
                     child_hover = _list_child_at(self._mouse_x, self._mouse_y, state)
                 if state.list.hovered_type_label != row_label:
                     state.list.hovered_type_label = row_label
@@ -1969,7 +1996,7 @@ class NODEMAP_OT_navigate(Operator):
             return
         if button_def.action == "LIST_MENU":
             with self._override_ctx(context):
-                open_type_list_menu()
+                open_type_list_panel()
             return
         zoom_delta = _ZOOM_ACTIONS.get(button_def.action) if button_def.action else None
         if zoom_delta is not None:
@@ -2297,6 +2324,7 @@ class NODEMAP_OT_navigate(Operator):
         self._list_row_pressed = None
         self._list_child_pressed = None
         self._list_toggle_pressed = None
+        self._list_chip_pressed = None
         self._list_scroll_pressed = False
         self._list_scroll_grab = 0.0
         self._list_h_scroll_pressed = False
@@ -2315,6 +2343,7 @@ class NODEMAP_OT_navigate(Operator):
             state.list.scrollbar_dragging = False
             state.list.hovered_h_scrollbar = False
             state.list.h_scrollbar_dragging = False
+            state.list.hovered_chip = None
             state.list.search_hovered = False
             state.list.search_cursor = 0
             state.list.search_focused = False
@@ -2553,12 +2582,14 @@ class NODEMAP_OT_navigate(Operator):
             self._state.list.scrollbar_dragging = False
             self._state.list.search_hovered = False
             self._state.list.search_esc_armed = False
+            self._state.list.hovered_chip = None
             self._state.interaction.marquee_active = False
             self._state.interaction.marquee_start = None
             self._state.interaction.marquee_end = None
         self._list_row_pressed = None
         self._list_child_pressed = None
         self._list_toggle_pressed = None
+        self._list_chip_pressed = None
         self._list_scroll_pressed = False
         self._list_scroll_grab = 0.0
         self._list_search_pressed = False

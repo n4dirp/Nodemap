@@ -12,6 +12,13 @@ from ..core.helpers import (
     _get_node_initials,
     get_tree_fingerprint,
 )
+from ..core.list_filter import (
+    TRAIT_FRAME,
+    TRAIT_HIDDEN,
+    TRAIT_MUTED,
+    TRAIT_SELECTED,
+    TRAIT_UNLINKED,
+)
 from ..core.node_label import _effective_node_label
 from ..core.state import SharedTreeCache
 from ..core.theme import (
@@ -80,11 +87,13 @@ def _is_bounds_stable_diff(old: tuple | None, current: tuple) -> bool:
 def _debounced_compile(shared: SharedTreeCache, node_tree, colors, settings, master_alpha, ui_scale):
     """Compile tree data after the fingerprint settles, then force a redraw."""
     # The list footer reports selected nodes, so keep selection in the
-    # fingerprint while the footer is visible or the count can go stale.
+    # fingerprint while the footer is visible or the count can go stale. The
+    # Selected chip reads the same flags, so it needs them too.
     include_selection = (
         settings.show_node_outline
         or settings.show_wires_selected
         or (settings.show_type_list and settings.show_node_count)
+        or (settings.show_type_list and getattr(settings, "show_filter_chips", True))
     )
     try:
         current_fingerprint = get_tree_fingerprint(node_tree, include_selection=include_selection)
@@ -252,7 +261,7 @@ def _classify_nodes(
     return node_data, bounds, origin, sorted_items
 
 
-def _build_node_infos(sorted_items, node_data, active_node, colors, settings, master_alpha) -> dict:
+def _build_node_infos(sorted_items, node_data, active_node, linked_names, colors, settings, master_alpha) -> dict:
     """Assemble per-node info, socket dots, wire endpoints, and type stats."""
     # Hoisted settings lookups (avoid repeated attribute lookups in loops)
     show_frames = settings.show_frames
@@ -303,6 +312,8 @@ def _build_node_infos(sorted_items, node_data, active_node, colors, settings, ma
     type_selected_counts: dict[str, int] = {}
     type_active_label: str | None = None
     type_node_meta: dict[str, tuple[str, str, bool, bool]] = {}
+    type_node_traits: dict[str, int] = {}
+    type_node_bounds: dict[str, tuple[float, float, float, float]] = {}
 
     # Pre-compute theme colors by color_tag (avoids per-node _theme_rgba call)
     color_tag_cache: dict[str, tuple[float, float, float, float]] = {}
@@ -329,6 +340,22 @@ def _build_node_infos(sorted_items, node_data, active_node, colors, settings, ma
         ty = top_y - node_h
 
         type_node_meta[node.name] = _node_display_meta(node, active_node)
+
+        # Quick-filter traits and bounds, read once here so the list and the
+        # canvas never touch live node proxies while filtering.
+        traits = 0
+        if node.select:
+            traits |= TRAIT_SELECTED
+        if getattr(node, "mute", False):
+            traits |= TRAIT_MUTED
+        if getattr(node, "hide", False):
+            traits |= TRAIT_HIDDEN
+        if node.name not in linked_names:
+            traits |= TRAIT_UNLINKED
+        if is_frame:
+            traits |= TRAIT_FRAME
+        type_node_traits[node.name] = traits
+        type_node_bounds[node.name] = (top_x, ty, node_w, node_h)
 
         info: dict = {
             "ptr": node_ptr,
@@ -551,6 +578,8 @@ def _build_node_infos(sorted_items, node_data, active_node, colors, settings, ma
         "type_selected_counts": type_selected_counts,
         "type_active_label": type_active_label,
         "type_node_meta": type_node_meta,
+        "type_node_traits": type_node_traits,
+        "type_node_bounds": type_node_bounds,
     }
 
 
@@ -752,7 +781,17 @@ def _compile_tree_data(shared: SharedTreeCache, node_tree, colors, settings, mas
     tree_data["bounds"] = bounds
     tree_data["origin"] = origin
 
-    built = _build_node_infos(sorted_items, node_data, active_node, colors, settings, master_alpha)
+    # Nodes touched by at least one link; the Unlinked chip reads this set.
+    linked_names: set[str] = set()
+    for link in node_tree.links:
+        from_node = link.from_node
+        to_node = link.to_node
+        if not from_node or not to_node:
+            continue
+        linked_names.add(from_node.name)
+        linked_names.add(to_node.name)
+
+    built = _build_node_infos(sorted_items, node_data, active_node, linked_names, colors, settings, master_alpha)
     out_pos = built["out_pos"]
     in_pos = built["in_pos"]
     default_socket_color = built["default_socket_color"]
@@ -776,6 +815,8 @@ def _compile_tree_data(shared: SharedTreeCache, node_tree, colors, settings, mas
     tree_data["type_selected_counts"] = built["type_selected_counts"]
     tree_data["type_active_label"] = built["type_active_label"]
     tree_data["type_node_meta"] = built["type_node_meta"]
+    tree_data["type_node_traits"] = built["type_node_traits"]
+    tree_data["type_node_bounds"] = built["type_node_bounds"]
     # Position-refresh support (see _apply_move_updates)
     tree_data["out_pos"] = out_pos
     tree_data["in_pos"] = in_pos
@@ -1140,6 +1181,13 @@ def _apply_move_updates(shared: SharedTreeCache, node_tree, colors, ui_scale) ->
         moved = node_left_x != info["tree_x"] or new_y != info["tree_y"]
         info["tree_x"] = node_left_x
         info["tree_y"] = new_y
+
+        if moved:
+            # Keep the In View chip's bounds in step with position-only
+            # refreshes; a full recompile is not triggered for a drag.
+            bounds_by_name = tree_data.get("type_node_bounds")
+            if bounds_by_name is not None:
+                bounds_by_name[node.name] = (node_left_x, new_y, w, body_range)
 
         if not moved:
             continue

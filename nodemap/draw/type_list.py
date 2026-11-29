@@ -34,11 +34,14 @@ from ..core.helpers import (
 from ..core.list_filter import (
     _ROW_CHILD,
     _ROW_HEADER,
+    CHIP_IN_VIEW,
     _iter_type_list_layout,
+    filter_chip_nodes,
     filter_type_list,
     flat_type_nodes,
     iter_flat_list_layout,
     match_span,
+    narrow_by_chips,
     normalize_query,
 )
 from ..core.state import MinimapState
@@ -49,6 +52,7 @@ from ..core.theme import (
     _theme_rgba,
 )
 from .batch_build import _create_quad_indices
+from .filter_chips import _draw_filter_chips, _layout_filter_chips
 from .gpu_draw import (
     _draw_filled_rounded_rect,
     _draw_rounded_rect_border,
@@ -66,11 +70,10 @@ _DEFAULT_ENTRY = ("", 0.0, 1)
 _CARET_WIDTH: float = 2.0
 
 
-def _footer_stats_text(node_count: int, type_count: int, selected_count: int) -> str:
+def _footer_stats_text(node_count: int, selected_count: int) -> str:
     """Return the node-list footer summary for the current list contents."""
     node_label = "node" if node_count == 1 else "nodes"
-    type_label = "type" if type_count == 1 else "types"
-    return f"{node_count} {node_label} · {type_count} {type_label} · {selected_count} selected"
+    return f"{node_count} {node_label} | {selected_count} selected"
 
 
 def _node_is_selected(meta_by_name: dict, node_name: str) -> bool:
@@ -174,6 +177,15 @@ def _type_list_cache_key(
 
     tree_version = state.shared.tree_version if state.shared is not None else 0
     tree_id = state.shared.tree_ptr if state.shared is not None else None
+
+    # The viewport rect joins the key only while In View is active. Quantizing
+    # it to a tree-unit grid keeps a slow pan to one rebuild per grid step
+    # instead of one per frame.
+    chips = frozenset(state.list.chips)
+    view_key = None
+    if CHIP_IN_VIEW in chips and state.list.view_rect is not None:
+        view_key = tuple(round(value / 16.0) for value in state.list.view_rect)
+
     return (
         tree_id,
         tree_version,
@@ -185,6 +197,8 @@ def _type_list_cache_key(
         state.list.search_query,
         settings.search_exact_match,
         settings.search_case_sensitive,
+        chips,
+        view_key,
         ui_scale,
         master_alpha,
         tuple(colors["node_backdrop"]),
@@ -220,6 +234,25 @@ def _build_type_list_cache(
     search_terms = tree_data.get("type_search_terms") or None
     exact_match = settings.search_exact_match
     case_sensitive = settings.search_case_sensitive
+    meta_by_name = tree_data.get("type_node_meta") or {}
+
+    # Quick-filter chips narrow the same inputs the query stage consumes, so
+    # counts, groups, and child rows compose without touching the matcher.
+    keep = filter_chip_nodes(
+        children,
+        state.list.chips,
+        tree_data.get("type_node_traits") or {},
+        tree_data.get("type_node_bounds") or {},
+        state.list.view_rect,
+    )
+    if keep is not None:
+        type_stats, children = narrow_by_chips(type_stats, children, keep)
+
+    # Header tints read the narrowed set: a chip must not show a group as
+    # selected because of nodes it filters out.
+    selected_counts = {
+        label: sum(1 for name in names if _node_is_selected(meta_by_name, name)) for label, names in children.items()
+    }
 
     use_group_by_type = bool(getattr(settings, "use_group_by_type", True))
 
@@ -236,15 +269,13 @@ def _build_type_list_cache(
         )
         rows = tuple(iter_flat_list_layout(nodes, row_h))
 
-        meta_by_name = tree_data.get("type_node_meta") or {}
         widest_child = 0.0
         for _kind, label, node_name, _local_y in rows:
             text_w = blf.dimensions(font_id, _child_label_text(node_name, meta_by_name, label))[0]
             widest_child = max(widest_child, text_w)
 
-        footer_types = len({label for label, _node_name in nodes})
         footer_selected = sum(1 for _label, node_name in nodes if _node_is_selected(meta_by_name, node_name))
-        footer_text = _footer_stats_text(len(nodes), footer_types, footer_selected)
+        footer_text = _footer_stats_text(len(nodes), footer_selected)
 
         state.cache.list_key = key
         state.cache.list_entries = []
@@ -265,6 +296,7 @@ def _build_type_list_cache(
             "header_local_bottom": {},
             "entry_map": {},
             "footer_text": footer_text,
+            "selected_counts": selected_counts,
         }
 
         state.cache.list_swatches_batch = None
@@ -324,7 +356,7 @@ def _build_type_list_cache(
         # children the query reached. Count selected nodes from the same set.
         names = children.get(label, ()) if display_count == full_count else filtered_children.get(label, ())
         footer_selected += sum(1 for node_name in names if _node_is_selected(meta_by_name, node_name))
-    footer_text = _footer_stats_text(footer_nodes, len(visible), footer_selected)
+    footer_text = _footer_stats_text(footer_nodes, footer_selected)
 
     # Build the canonical row layout once.
     rows = tuple(
@@ -374,6 +406,7 @@ def _build_type_list_cache(
         "header_local_bottom": header_local_bottom,
         "entry_map": entry_map,
         "footer_text": footer_text,
+        "selected_counts": selected_counts,
     }
 
     state.cache.list_swatches_batch = None
@@ -883,6 +916,9 @@ def _clear_list_interaction(state: MinimapState) -> None:
     state.list.search_clear_rect = None
     state.list.search_clear_hovered = False
     state.list.search_hovered = False
+    state.list.chip_rects = {}
+    state.list.chip_row_h = 0.0
+    state.list.hovered_chip = None
     state.list.visible_row_keys = []
     state.list.visible_row_index_map = {}
 
@@ -1000,7 +1036,24 @@ def _compute_zone_geometry(
 
     # The toolbar floats above the panel: keep an ELEMENT_GAP space between
     # its bottom edge and the list background so the minimap shows through.
-    content_top = toolbar_bottom - toolbar_gap
+    # The quick-filter chips (when enabled) occupy that band as a second row,
+    # pushing the list background down by their height.
+    chip_top = toolbar_bottom - toolbar_gap
+    chip_h = 0.0
+    chip_rects: dict[str, tuple[float, float, float, float]] = {}
+    if bool(getattr(settings, "show_filter_chips", True)):
+        chip_h, chip_rects = _layout_filter_chips(
+            TYPE_LIST_FONT_ID,
+            font_size,
+            line_h,
+            zone_x,
+            zone_w,
+            chip_top,
+            ui_scale,
+        )
+    state.list.chip_rects = chip_rects
+    state.list.chip_row_h = chip_h
+    content_top = chip_top - (chip_h + toolbar_gap if chip_h > 0 else 0.0)
 
     # Toolbar buttons anchor to the zone edges; the search pill fills the
     # span between them (the full zone width when it is alone). Right-side
@@ -1142,6 +1195,7 @@ def _compute_zone_geometry(
     text_y_off = round((row_h - line_h) / 2)
 
     text_color = _alpha_mul(colors["outliner_text"], master_alpha)
+    footer_color = _alpha_mul(colors["outliner_text"], 0.6 * master_alpha)
     count_color = _alpha_mul(colors["outliner_text"], 0.4 * master_alpha)
     selection_color = _alpha_mul(colors["outliner_selected_object"], master_alpha)
     active_color = _alpha_mul(colors["outliner_active_object"], master_alpha)
@@ -1154,7 +1208,9 @@ def _compute_zone_geometry(
     tree_data = state.tree_data() or {}
     type_colors = tree_data.get("type_colors") or {}
     type_node_colors = tree_data.get("type_node_colors") or {}
-    type_selected_counts = tree_data.get("type_selected_counts") or {}
+    type_selected_counts = layout.get("selected_counts")
+    if type_selected_counts is None:
+        type_selected_counts = tree_data.get("type_selected_counts") or {}
     type_active = tree_data.get("type_active_label")
 
     hover_color = (1, 1, 1, 0.02 * master_alpha)
@@ -1243,6 +1299,7 @@ def _compute_zone_geometry(
         "show_counts": show_counts,
         "text_y_off": text_y_off,
         "text_color": text_color,
+        "footer_color": footer_color,
         "count_color": count_color,
         "selection_color": selection_color,
         "active_color": active_color,
@@ -1667,7 +1724,7 @@ def _draw_list_text(
 
         # The ungrouped list keeps no type entries, so an empty viewport
         # decides there too: rows always fill the view when any exist.
-        if not entries and not visible_rows and search_query:
+        if not entries and not visible_rows and (search_query or state.list.chips):
             # Sit the message in the first row slot (scroll is always 0 with no
             # rows), aligned with the row label text, so it stays at the top
             # of the list.
@@ -1794,7 +1851,7 @@ def _draw_list_footer(
     try:
         blf.clipping(font_id, clip_x, clip_y, clip_x + clip_w, clip_y + clip_h)
         blf.position(font_id, geo["zone_x"] + LIST_PAD_X * ui_scale, geo["footer_text_y"], 0)
-        blf.color(font_id, *geo["text_color"])
+        blf.color(font_id, *geo["footer_color"])
         blf.draw(font_id, footer_text)
     finally:
         blf.disable(font_id, blf.CLIPPING)
@@ -2012,6 +2069,7 @@ def _draw_type_list(
         "total_h": total_h,
         "header_local_bottom": header_local_bottom,
         "footer_text": layout.get("footer_text", ""),
+        "selected_counts": layout.get("selected_counts"),
     }
 
     geo = _compute_zone_geometry(
@@ -2040,6 +2098,8 @@ def _draw_type_list(
     if toolbar_rects:
         state.buttons.rects.update(toolbar_rects)
         _paint_toolbar_buttons(toolbar_rects, state, settings, colors, master_alpha, ui_scale, mvp=mvp)
+
+    _draw_filter_chips(state, settings, colors, master_alpha, ui_scale, geo, mvp=mvp)
 
     # Follow Active reveals the pending node as soon as its row exists, same frame as any expansion.
     if state.list.follow_pending is not None:

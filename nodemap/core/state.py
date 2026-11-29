@@ -129,6 +129,14 @@ class ListState:
     search_text_start_x: float = 0.0
     search_clear_rect: Rect | None = None
     search_clear_hovered: bool = False
+    # Quick-filter chips: active ids, last laid-out hit rects, and hover.
+    chips: set[str] = field(default_factory=set)
+    chip_rects: dict[str, Rect] = field(default_factory=dict)
+    hovered_chip: str | None = None
+    # Laid-out height of the chip row, zero when the row is hidden.
+    chip_row_h: float = 0.0
+    # Editor viewport rect in tree space, refreshed by the overlay each frame.
+    view_rect: Rect | None = None
     dragging_width: float | None = None
     width_clamped: bool = False
     scroll: float = 0.0
@@ -391,6 +399,17 @@ def _state(area_ptr: int | None = None) -> MinimapState:
             pass
         _minimap_state[area_ptr] = state
     return _minimap_state[area_ptr]
+
+
+def _toggle_list_chip(state: MinimapState, chip_id: str) -> None:
+    """Toggle a quick-filter chip on the node list and reset its scroll."""
+    if chip_id in state.list.chips:
+        state.list.chips.discard(chip_id)
+    else:
+        state.list.chips.add(chip_id)
+    state.list.scroll = 0.0
+    state.list.h_scroll = 0.0
+    state.cache.list_key = None
 
 
 def _cleanup_area_states() -> None:

@@ -135,6 +135,12 @@ TYPE_LIST_ASPECT_THRESHOLD: float = 1.0
 # Maximum width of the search bar pill in the list-zone toolbar (pixels).
 SEARCH_BAR_MAX_WIDTH: float = 116.0
 
+# Quick-filter chip row metrics: horizontal text padding, vertical padding
+# (chip height = line height + twice this), and the gap between chips.
+CHIP_PAD_X: float = 6.0
+CHIP_PAD_V: float = 2.0
+CHIP_GAP: float = 3.0
+
 # ---------------------------------------------------------------------------
 # Animations
 # ---------------------------------------------------------------------------

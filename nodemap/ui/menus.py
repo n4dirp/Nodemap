@@ -1,16 +1,38 @@
-"""Provide right-click context menus for the minimap buttons."""
+"""Provide right-click menus and the type-list popover for the minimap buttons."""
 
 import bpy
-from bpy.types import Menu
+from bpy.props import StringProperty
+from bpy.types import Menu, Operator, Panel
 
 from ..core.buttons import BUTTONS, GROUPS, MENU_ORDER
-from ..core.helpers import get_addon_preferences
+from ..core.helpers import get_addon_preferences, redraw_ui
+from ..core.list_filter import CHIP_LABELS, FILTER_CHIPS
+from ..core.state import _state, _toggle_list_chip
 
 _BUTTON_MENU_ID = "NODEMAP_MT_minimap_button"
 _BUTTONS_MENU_ID = "NODEMAP_MT_minimap_buttons"
-_TYPE_LIST_MENU_ID = "NODEMAP_MT_minimap_type_list"
+_TYPE_LIST_PANEL_ID = "NODEMAP_PT_list_popover"
+_TOGGLE_CHIP_ID = "nodemap.toggle_filter_chip"
 
 _context_button_id: str | None = None
+
+
+def _active_chips(context) -> set[str]:
+    """Return the active quick-filter chips for the current Node Editor area."""
+    area = context.area
+    if area is None or area.type != "NODE_EDITOR":
+        return set()
+    return _state(area.as_pointer()).list.chips
+
+
+def _draw_filter_toggles(layout, context, settings) -> None:
+    """Draw one toggle per quick-filter chip for the list popover."""
+    active = _active_chips(context)
+    options = layout.column()
+    options.active = settings.show_type_list and settings.show_filter_chips
+    for chip in FILTER_CHIPS:
+        icon = "CHECKBOX_HLT" if chip in active else "CHECKBOX_DEHLT"
+        options.operator(_TOGGLE_CHIP_ID, text=CHIP_LABELS[chip], icon=icon).chip = chip
 
 
 def _draw_list_toggles(layout, settings) -> None:
@@ -18,9 +40,7 @@ def _draw_list_toggles(layout, settings) -> None:
     options = layout.column()
     options.active = settings.show_type_list
     options.prop(settings, "use_group_by_type", text="Group by Type")
-    options.prop(settings, "show_search_bar", text="Search Bar")
-    options.prop(settings, "search_exact_match", text="Exact Match")
-    options.prop(settings, "search_case_sensitive", text="Case Sensitive")
+    options.prop(settings, "show_filter_chips", text="Filter Chips")
     options.prop(settings, "use_follow_active", text="Follow Active")
     options.prop(settings, "show_type_colors", text="Type Colors")
 
@@ -41,6 +61,30 @@ _MENU_SECTION_BUILDERS = {
     "move": _draw_move_toggles,
     "frame": _draw_frame_toggles,
 }
+
+
+class NODEMAP_OT_toggle_filter_chip(Operator):
+    """Toggle one quick-filter chip on the node list."""
+
+    bl_idname = _TOGGLE_CHIP_ID
+    bl_label = "Toggle List Filter"
+    bl_options = {"INTERNAL"}
+
+    chip: StringProperty(name="Filter", description="Quick-filter chip to toggle")
+
+    @classmethod
+    def poll(cls, context) -> bool:
+        """Return True inside a Node Editor area."""
+        area = context.area
+        return area is not None and area.type == "NODE_EDITOR"
+
+    def execute(self, context) -> set[str]:
+        """Toggle the chip and rebuild the list rows."""
+        if self.chip not in FILTER_CHIPS:
+            return {"CANCELLED"}
+        _toggle_list_chip(_state(context.area.as_pointer()), self.chip)
+        redraw_ui("NODE_EDITOR")
+        return {"FINISHED"}
 
 
 class NODEMAP_MT_minimap_button(Menu):
@@ -97,11 +141,14 @@ class NODEMAP_MT_minimap_buttons(Menu):
         layout.prop(settings, "use_auto_hide_buttons", text="Auto Hide")
 
 
-class NODEMAP_MT_minimap_type_list(Menu):
-    """Type-list options opened from the Type List Menu button."""
+class NODEMAP_PT_list_popover(Panel):
+    """Type-list options popover opened from the Type List Menu button."""
 
-    bl_idname = _TYPE_LIST_MENU_ID
-    bl_label = ""
+    bl_idname = _TYPE_LIST_PANEL_ID
+    bl_label = "List Options"
+    bl_space_type = "TOPBAR"  # dummy, popover-only panel
+    bl_region_type = "HEADER"
+    bl_ui_units_x = 8
 
     def draw(self, context):
         """Draw the type-list option toggles."""
@@ -110,29 +157,39 @@ class NODEMAP_MT_minimap_type_list(Menu):
             return
         settings = prefs.settings
         layout = self.layout
+        layout.use_property_decorate = False
 
-        sub = layout.row()
-        sub.active = False
-        sub.label(text="Search:")
-        layout.prop(settings, "search_exact_match", text="Exact Match")
-        layout.prop(settings, "search_case_sensitive", text="Case Sensitive")
-        layout.separator()
+        header, body = layout.panel("NODEMAP_PT_list_rows", default_closed=False)
+        header.prop(settings, "show_type_list", text="Node List")
+        if body:
+            body.active = settings.show_type_list
+            col = body.column()
+            col.prop(settings, "use_follow_active")
+            col.prop(settings, "use_group_by_type", text="Group by Type")
+            col.prop(settings, "show_node_count", text="Footer Stats")
+            sub = col.row()
+            sub.active = settings.show_node_colors
+            sub.prop(settings, "show_type_colors", text="Type Colors")
 
-        sub = layout.row()
-        sub.active = False
-        sub.label(text="List:")
-        layout.prop(settings, "use_follow_active")
-        layout.prop(settings, "use_group_by_type", text="Group by Type")
-        layout.prop(settings, "show_node_count", text="Footer Stats")
-        sub = layout.row()
-        sub.active = settings.show_node_colors
-        sub.prop(settings, "show_type_colors", text="Type Colors")
+        header, body = layout.panel("NODEMAP_PT_list_search", default_closed=True)
+        header.prop(settings, "show_search_bar", text="Search")
+        if body:
+            body.active = settings.show_search_bar
+            col = body.column()
+            col.prop(settings, "search_exact_match", text="Exact Match")
+            col.prop(settings, "search_case_sensitive", text="Case Sensitive")
+
+        header, body = layout.panel("NODEMAP_PT_list_filters", default_closed=True)
+        header.prop(settings, "show_filter_chips", text="Filters")
+        if body:
+            body.active = settings.show_filter_chips
+            _draw_filter_toggles(body, context, settings)
 
 
-def open_type_list_menu() -> None:
-    """Open the type-list options menu at the cursor."""
+def open_type_list_panel() -> None:
+    """Open the type-list options popover at the cursor."""
     try:
-        bpy.ops.wm.call_menu(name=_TYPE_LIST_MENU_ID)
+        bpy.ops.wm.call_panel(name=_TYPE_LIST_PANEL_ID, keep_open=True)
     except RuntimeError:
         pass
 
@@ -147,4 +204,9 @@ def open_minimap_button_menu(context, button_id: str) -> None:
         _context_button_id = None
 
 
-classes = (NODEMAP_MT_minimap_button, NODEMAP_MT_minimap_buttons, NODEMAP_MT_minimap_type_list)
+classes = (
+    NODEMAP_OT_toggle_filter_chip,
+    NODEMAP_MT_minimap_button,
+    NODEMAP_MT_minimap_buttons,
+    NODEMAP_PT_list_popover,
+)

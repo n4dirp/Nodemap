@@ -681,6 +681,13 @@ class NODEMAP_PG_settings(PropertyGroup):
         update=_update_invalidate_all,
     )
 
+    show_filter_chips: BoolProperty(
+        name="Filter Chips",
+        description="Show quick-filter toggles above the node-type list to narrow it by node state",
+        default=True,
+        update=_update_invalidate_all,
+    )
+
     search_exact_match: BoolProperty(
         name="Exact Match",
         description="Match the entire node name or type name, not part of it",
@@ -965,6 +972,7 @@ class NODEMAP_AddonPreferences(AddonPreferences):
         col.prop(settings, "show_search_bar", text="Search Bar")
         col.prop(settings, "search_exact_match")
         col.prop(settings, "search_case_sensitive")
+        col.prop(settings, "show_filter_chips", text="Filter Chips")
         sub = col.row()
         sub.active = settings.show_node_colors
         sub.prop(settings, "show_type_colors", text="Type Colors")

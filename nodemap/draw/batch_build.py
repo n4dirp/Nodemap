@@ -23,7 +23,7 @@ from ..core.constants import (
     ZOOM_SETTLE_MS,
 )
 from ..core.helpers import _get_node_label_lines
-from ..core.list_filter import filter_matching_nodes
+from ..core.list_filter import filter_chip_nodes, filter_matching_nodes, narrow_by_chips
 from ..core.state import MinimapState
 from ..core.theme import _alpha_mul, _srgb_to_linear
 from .gpu_draw import (
@@ -674,6 +674,7 @@ def _ensure_minimap_batches(
         return
 
     query = minimap_state.list.search_query.strip()
+    chips = frozenset(minimap_state.list.chips) if list_visible else frozenset()
     tree_id = shared.tree_ptr
     key = (
         tree_id,
@@ -681,11 +682,12 @@ def _ensure_minimap_batches(
         round(ui_scale, 3),
         show_borders,
         bool(show_zone_fills),
-        bool(query and list_visible),
+        bool((query or chips) and list_visible),
         minimap_state.list.hovered_type_label,
         minimap_state.interaction.hovered_node_id,
         bool(highlight_border),
         query,
+        chips,
         search_exact_match,
         search_case_sensitive,
     )
@@ -708,6 +710,7 @@ def _ensure_minimap_batches(
         int(wire_curvature),
         round(wire_thickness, 3),
         query,
+        chips,
         search_exact_match,
         search_case_sensitive,
     )
@@ -775,21 +778,33 @@ def _ensure_minimap_batches(
     node_infos = tree_data["node_infos"]
     frame_depths = tree_data.get("frame_depths") or _compute_frame_depths(node_infos)
     frame_label_entries: list[dict] = []
-    # Active search: node names to keep visible, or None when the
-    # query is empty or the type list is hidden (draw everything). Mirrors
-    # the type list's own matching.
-    filter_names = (
-        filter_matching_nodes(
-            tree_data.get("type_stats") or {},
-            tree_data.get("type_nodes") or {},
-            query,
-            tree_data.get("type_search_terms") or None,
-            exact_match=search_exact_match,
-            case_sensitive=search_case_sensitive,
+    # Active search or quick-filter: node names to keep visible, or None when
+    # no filter is on or the type list is hidden (draw everything). Mirrors
+    # the type list's own matching. The viewport rect is deliberately not
+    # passed here: In View would only rebuild the canvas on every pan.
+    filter_names = None
+    if list_visible:
+        type_stats = tree_data.get("type_stats") or {}
+        type_nodes = tree_data.get("type_nodes") or {}
+        keep = filter_chip_nodes(
+            type_nodes,
+            minimap_state.list.chips,
+            tree_data.get("type_node_traits") or {},
+            tree_data.get("type_node_bounds") or {},
         )
-        if query and list_visible
-        else None
-    )
+        if keep is not None:
+            type_stats, type_nodes = narrow_by_chips(type_stats, type_nodes, keep)
+        if query:
+            filter_names = filter_matching_nodes(
+                type_stats,
+                type_nodes,
+                query,
+                tree_data.get("type_search_terms") or None,
+                exact_match=search_exact_match,
+                case_sensitive=search_case_sensitive,
+            )
+        elif keep is not None:
+            filter_names = keep
     hovered_type = minimap_state.list.hovered_type_label
     hovered_node_name = minimap_state.interaction.hovered_node_id
     highlight_outline = None

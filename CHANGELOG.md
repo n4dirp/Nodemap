@@ -3,14 +3,18 @@
 ## [Unreleased]
 
 ### Added
-- Exact Match and Case Sensitive search options in the node list menu
+- Quick filter chips above the node list to narrow it to selected, in-view, muted or hidden, and unlinked nodes, composing with the search query
+- Filter Chips toggle in the list popover, with a checkable entry for each filter
+- Exact Match and Case Sensitive search options in the list popover
 - A translucent background behind the node list, search bar, and buttons that hides nodes underneath them
 
 ### Changed
+- The node list options now open in a popover with collapsible sections that stays open while adjusting them
 - The node list footer now shows node, type, and selection counts instead of the standalone total count
 - Move Nodemap settings from header popup to the node editor sidebar
 - Zoom buttons now sit to the left of the Follow View button in the minimap button row
 - The list toggle, search bar, and type-list options now sit in a toolbar above the node list
+- The type-list footer shows node and selected counts with `|` separators and dimmer text
 
 ### Fixed
 - Gradient backgrounds now stay behind the nodes instead of covering the whole panel when the type list is open

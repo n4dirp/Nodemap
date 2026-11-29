@@ -14,9 +14,11 @@ from ..core.list_filter import (
     _ROW_CHILD,
     _ROW_HEADER,
     _iter_type_list_layout,
+    filter_chip_nodes,
     filter_type_list,
     flat_type_nodes,
     iter_flat_list_layout,
+    narrow_by_chips,
 )
 
 if TYPE_CHECKING:
@@ -400,7 +402,8 @@ def _scroll_list_to_row(
     search_h = BUTTON_SIZE * ui_scale if settings.show_search_bar else 0.0
     search_gap = ELEMENT_GAP * ui_scale if settings.show_search_bar else 0.0
     row_pad_v = ui_scale
-    view_h = max(zone_rect[3] - search_h - search_gap - 2 * row_pad_v - ui_scale, row_h)
+    chip_h = state.list.chip_row_h
+    view_h = max(zone_rect[3] - search_h - search_gap - chip_h - 2 * row_pad_v - ui_scale, row_h)
     scroll_max = max(0.0, row_count * row_h - view_h)
 
     scroll = state.list.scroll
@@ -420,16 +423,36 @@ def _scroll_list_to_row(
     return True
 
 
+def _list_source(state: MinimapState) -> tuple[dict[str, int], dict[str, list[str]], dict | None]:
+    """Return the type stats, children, and search terms the list is built from.
+
+    Active quick-filter chips narrow the same tables the draw pass consumes,
+    so keyboard navigation and scroll-to-active never land on rows the list
+    filtered out.
+    """
+    tree_data = state.tree_data() or {}
+    type_stats = tree_data.get("type_stats") or {}
+    children = tree_data.get("type_nodes") or {}
+    search_terms = tree_data.get("type_search_terms") or None
+    keep = filter_chip_nodes(
+        children,
+        state.list.chips,
+        tree_data.get("type_node_traits") or {},
+        tree_data.get("type_node_bounds") or {},
+        state.list.view_rect,
+    )
+    if keep is not None:
+        type_stats, children = narrow_by_chips(type_stats, children, keep)
+    return type_stats, children, search_terms
+
+
 def _full_list_rows(state: MinimapState, settings) -> list[tuple]:
     """Return all type-list rows as ``(kind, label, node_name)`` in display order.
 
     Mirrors the row build the draw pass uses, but without viewport culling so
     keyboard navigation can reach rows above and below the scrolled view.
     """
-    tree_data = state.tree_data() or {}
-    type_nodes = tree_data.get("type_nodes") or {}
-    type_stats = tree_data.get("type_stats") or {}
-    search_terms = tree_data.get("type_search_terms") or None
+    type_stats, type_nodes, search_terms = _list_source(state)
     exact_match = settings.search_exact_match
     case_sensitive = settings.search_case_sensitive
 
@@ -719,10 +742,7 @@ def handle_list_toggle_all(
     """
     if not bool(getattr(settings, "use_group_by_type", True)):
         return False
-    tree_data = state.tree_data() or {}
-    type_nodes = tree_data.get("type_nodes") or {}
-    type_stats = tree_data.get("type_stats") or {}
-    search_terms = tree_data.get("type_search_terms") or None
+    type_stats, type_nodes, search_terms = _list_source(state)
     exact_match = settings.search_exact_match
     case_sensitive = settings.search_case_sensitive
 
@@ -777,7 +797,7 @@ def handle_list_toggle_all(
                 ui_scale = _get_ui_scale()
                 search_h = BUTTON_SIZE * ui_scale if settings.show_search_bar else 0.0
                 search_gap = ELEMENT_GAP * ui_scale if settings.show_search_bar else 0.0
-                view_h = max(zone_rect[3] - search_h - search_gap - 3 * ui_scale, row_h)
+                view_h = max(zone_rect[3] - search_h - search_gap - state.list.chip_row_h - 3 * ui_scale, row_h)
                 scroll_max = max(0.0, len(new_rows) * row_h - view_h)
                 new_scroll = min(max(new_scroll, 0.0), scroll_max)
             state.list.scroll = new_scroll
@@ -809,9 +829,7 @@ def focus_list_on_active_node(op: NODEMAP_OT_navigate, context: Context) -> None
         return
 
     tree_data = state.tree_data() or {}
-    type_nodes = tree_data.get("type_nodes") or {}
-    type_stats = tree_data.get("type_stats") or {}
-    search_terms = tree_data.get("type_search_terms") or None
+    type_stats, type_nodes, search_terms = _list_source(state)
     exact_match = settings.search_exact_match
     case_sensitive = settings.search_case_sensitive
 
