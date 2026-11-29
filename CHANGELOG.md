@@ -17,6 +17,7 @@
 - The type-list footer shows node and selected counts with `|` separators and dimmer text
 
 ### Fixed
+- Filter chips now keep their themed background, hover, and active states across the whole row
 - Gradient backgrounds now stay behind the nodes instead of covering the whole panel when the type list is open
 - The search pill now centers on the panel when the type list sits at the top
 - Clicks on panel padding and type-list gutters no longer move the node editor view

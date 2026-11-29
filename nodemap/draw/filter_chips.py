@@ -3,19 +3,20 @@
 import blf
 import gpu
 
-from ..core.constants import CHIP_GAP, CHIP_PAD_V, CHIP_PAD_X, TYPE_LIST_FONT_ID
+from ..core.constants import BUTTON_HOVER_ALPHA, CHIP_GAP, CHIP_HEIGHT, CHIP_PAD_X, TYPE_LIST_FONT_ID
 from ..core.list_filter import CHIP_LABELS, FILTER_CHIPS
 from ..core.state import MinimapState
 from ..core.theme import _alpha_mul
 from .gpu_draw import _draw_filled_rounded_rect, _draw_rounded_rect_border
+from .minimap_buttons import _resolve_button_theme
 
 # Text alpha of an inactive chip label.
 _INACTIVE_TEXT_ALPHA: float = 0.7
 
 
-def _chip_row_height(line_h: float, ui_scale: float) -> float:
-    """Return the height of the chip row for the current line height."""
-    return round(line_h + 2 * CHIP_PAD_V * ui_scale)
+def _chip_row_height(ui_scale: float) -> float:
+    """Return the height of the chip row for the current interface scale."""
+    return round(CHIP_HEIGHT * ui_scale)
 
 
 def _chip_width(label: str, font_id: int, font_size: int, ui_scale: float) -> float:
@@ -27,7 +28,6 @@ def _chip_width(label: str, font_id: int, font_size: int, ui_scale: float) -> fl
 def _layout_filter_chips(
     font_id: int,
     font_size: int,
-    line_h: float,
     zone_x: float,
     zone_w: float,
     row_top: float,
@@ -35,11 +35,11 @@ def _layout_filter_chips(
 ) -> tuple[float, dict[str, tuple[float, float, float, float]]]:
     """Return the chip row height and the hit rects of the chips that fit.
 
-    Chips are packed left to right in priority order (Selected, In View,
-    Muted, Unlinked) and stop at the zone's right edge, so a narrow minimap
+    Chips are packed left to right in priority order (In View, Muted,
+    Unlinked, Selected) and stop at the zone's right edge, so a narrow minimap
     keeps the most useful chips instead of clipping them.
     """
-    chip_h = _chip_row_height(line_h, ui_scale)
+    chip_h = _chip_row_height(ui_scale)
     gap = round(CHIP_GAP * ui_scale)
     right = zone_x + zone_w
     cursor = zone_x
@@ -71,20 +71,53 @@ def _draw_filter_chips(
     if not rects:
         return
 
+    # Chips share the regular button chrome: the wider fill radius keeps the
+    # anti-aliased edge smooth while the border keeps the base radius.
+    theme = _resolve_button_theme(colors, master_alpha, ui_scale)
+
+    active_fill = theme.regular_selected
+    inactive_fill = theme.regular_bg
+    hover_fill = (1.0, 1.0, 1.0, BUTTON_HOVER_ALPHA * master_alpha)
+    text_color = theme.regular_text_selected
+    inactive_text = _alpha_mul(colors["regular_text"], _INACTIVE_TEXT_ALPHA * master_alpha)
+
+    # Paint all chrome before any label: text drawing resets GPU blending to
+    # NONE, which would render later fills and text shadows as solid blocks.
+    gpu.state.blend_set("ALPHA")
+    for chip, (chip_x, chip_y, chip_w, chip_h) in rects.items():
+        active = chip in state.list.chips
+        hovered = state.list.hovered_chip == chip and not active
+
+        if active:
+            _draw_filled_rounded_rect(chip_x, chip_y, chip_w, chip_h, theme.fill_radius, active_fill, mvp=mvp)
+        else:
+            _draw_filled_rounded_rect(chip_x, chip_y, chip_w, chip_h, theme.fill_radius, inactive_fill, mvp=mvp)
+            if hovered:
+                _draw_filled_rounded_rect(
+                    chip_x + 1,
+                    chip_y + 1,
+                    chip_w - 2,
+                    chip_h - 2,
+                    max(2.0, theme.fill_radius - 1),
+                    hover_fill,
+                    mvp=mvp,
+                )
+
+        _draw_rounded_rect_border(
+            chip_x,
+            chip_y,
+            chip_w,
+            chip_h,
+            theme.radius,
+            theme.regular_border,
+            theme.border_width,
+            mvp=mvp,
+        )
+
     font_id = TYPE_LIST_FONT_ID
     font_size = geo["font_size"]
     blf.size(font_id, font_size)
     _, line_h = blf.dimensions(font_id, "Ay")
-
-    radius = colors["node_roundness"] * ui_scale
-    border_width = 0.5 * ui_scale
-
-    active_fill = _alpha_mul(colors["outliner_selected_highlight"], master_alpha)
-    active_border = _alpha_mul(colors["regular_selected"], 0.8 * master_alpha)
-    inactive_border = _alpha_mul(colors["background_border"], 0.8 * master_alpha)
-    hover_fill = (1.0, 1.0, 1.0, 0.03 * master_alpha)
-    text_color = _alpha_mul(colors["outliner_text"], master_alpha)
-    inactive_text = _alpha_mul(colors["outliner_text"], _INACTIVE_TEXT_ALPHA * master_alpha)
 
     with_shadow = settings.show_text_shadow
     if with_shadow:
@@ -92,32 +125,14 @@ def _draw_filter_chips(
         blf.shadow(font_id, 3, 0, 0, 0, 255)
         blf.shadow_offset(font_id, 0, -1)
 
-    gpu.state.blend_set("ALPHA")
-
     for chip, (chip_x, chip_y, chip_w, chip_h) in rects.items():
         active = chip in state.list.chips
-        hovered = state.list.hovered_chip == chip and not active
-
-        if active:
-            _draw_filled_rounded_rect(chip_x, chip_y, chip_w, chip_h, radius, active_fill, mvp=mvp)
-        elif hovered:
-            _draw_filled_rounded_rect(chip_x, chip_y, chip_w, chip_h, radius, hover_fill, mvp=mvp)
-
-        _draw_rounded_rect_border(
-            chip_x,
-            chip_y,
-            chip_w,
-            chip_h,
-            radius,
-            active_border if active else inactive_border,
-            border_width,
-            mvp=mvp,
-        )
-
         label = CHIP_LABELS[chip]
         text_w, _text_h = blf.dimensions(font_id, label)
         text_x = round(chip_x + (chip_w - text_w) / 2.0)
-        text_y = round(chip_y + (chip_h - line_h) / 2.0)
+        # The line box carries the font descent, so the no-descender chip
+        # labels sit 1px low without the optical correction the search text uses.
+        text_y = round(chip_y + (chip_h - line_h) / 2.0) + 1
         blf.position(font_id, text_x, text_y, 0)
         blf.color(font_id, *(text_color if active else inactive_text))
         blf.draw(font_id, label)

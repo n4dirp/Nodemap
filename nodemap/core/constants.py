@@ -113,7 +113,7 @@ LIST_SWATCH: float = 10.0
 LIST_SWATCH_GAP: float = 5.0
 LIST_COUNT_GAP: float = 4.0
 # Height of the summary strip pinned to the bottom of the node-list zone.
-LIST_FOOTER_HEIGHT: float = 18.0
+LIST_FOOTER_HEIGHT: float = 16.0
 SCROLLBAR_HIT_PAD: float = 6.0
 TYPE_LIST_ANIM_DURATION: float = 0.08
 EMPTY_FINGERPRINT: tuple = (0, 0.0, "", 0, 0, 0, 0.0, 0.0, 0, 0)
@@ -135,10 +135,10 @@ TYPE_LIST_ASPECT_THRESHOLD: float = 1.0
 # Maximum width of the search bar pill in the list-zone toolbar (pixels).
 SEARCH_BAR_MAX_WIDTH: float = 116.0
 
-# Quick-filter chip row metrics: horizontal text padding, vertical padding
-# (chip height = line height + twice this), and the gap between chips.
+# Quick-filter chip row metrics: fixed chip height (clear of the largest
+# type-list font), horizontal text padding, and the gap between chips.
+CHIP_HEIGHT: int = 16
 CHIP_PAD_X: float = 6.0
-CHIP_PAD_V: float = 2.0
 CHIP_GAP: float = 3.0
 
 # ---------------------------------------------------------------------------

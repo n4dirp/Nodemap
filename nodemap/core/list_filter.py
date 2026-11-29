@@ -11,12 +11,12 @@ CHIP_SELECTED = "SELECTED"
 CHIP_IN_VIEW = "IN_VIEW"
 CHIP_MUTED = "MUTED"
 CHIP_UNLINKED = "UNLINKED"
-FILTER_CHIPS: tuple[str, ...] = (CHIP_SELECTED, CHIP_IN_VIEW, CHIP_MUTED, CHIP_UNLINKED)
+FILTER_CHIPS: tuple[str, ...] = (CHIP_IN_VIEW, CHIP_MUTED, CHIP_UNLINKED, CHIP_SELECTED)
 CHIP_LABELS: dict[str, str] = {
-    CHIP_SELECTED: "Selected",
     CHIP_IN_VIEW: "In View",
     CHIP_MUTED: "Muted",
     CHIP_UNLINKED: "Unlinked",
+    CHIP_SELECTED: "Selected",
 }
 
 # Per-node chip traits recorded at compile time (bit flags).

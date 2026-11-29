@@ -1045,7 +1045,6 @@ def _compute_zone_geometry(
         chip_h, chip_rects = _layout_filter_chips(
             TYPE_LIST_FONT_ID,
             font_size,
-            line_h,
             zone_x,
             zone_w,
             chip_top,
@@ -1125,17 +1124,6 @@ def _compute_zone_geometry(
             0.5 * ui_scale,
             mvp=mvp,
         )
-
-        if footer_h > 0:
-            _draw_filled_rounded_rect(
-                zone_x + zone_radius,
-                round(footer_top - 0.5 * ui_scale),
-                max(zone_w - 2 * zone_radius, 0.0),
-                max(1.0, ui_scale),
-                0.0,
-                _alpha_mul(colors["background_border"], 0.35 * master_alpha),
-                mvp=mvp,
-            )
 
     # 1px breathing room between the panel top edge and the first row.
     view_top = content_top - row_pad_v + 1 - ui_scale
@@ -1253,7 +1241,15 @@ def _compute_zone_geometry(
         max(0, int(view_top - view_bottom)),
     )
 
-    footer_text_y = round(zone_y + max((footer_h - line_h) / 2.0, 0.0))
+    # The summary glyphs sit above the blf baseline, so lift it to center their
+    # visual box in the footer band.
+    stats_text = layout.get("footer_text", "")
+    blf.size(TYPE_LIST_FONT_ID, font_size)
+    if stats_text:
+        _, stats_h = blf.dimensions(TYPE_LIST_FONT_ID, stats_text)
+        footer_text_y = round(zone_y + (footer_h - stats_h) / 2.0 + 4 * ui_scale)
+    else:
+        footer_text_y = round(zone_y + (footer_h - line_h) / 2.0)
     footer_scissor = None
     if footer_h > 0:
         footer_scissor = (int(zone_x), int(zone_y), max(0, int(zone_w)), max(0, int(footer_h)))
