@@ -41,7 +41,7 @@ def _draw_list_toggles(layout, settings) -> None:
     options.active = settings.show_type_list
     options.prop(settings, "use_group_by_type", text="Group by Type")
     options.prop(settings, "show_filter_chips", text="Filter Chips")
-    options.prop(settings, "use_follow_active", text="Follow Active")
+    options.prop(settings, "use_follow_active", text="Scroll to Active")
     options.prop(settings, "show_type_colors", text="Type Colors")
 
 
@@ -160,7 +160,7 @@ class NODEMAP_PT_list_popover(Panel):
         layout.use_property_decorate = False
 
         header, body = layout.panel("NODEMAP_PT_list_rows", default_closed=False)
-        header.prop(settings, "show_type_list", text="Node List")
+        header.label(text="Node List")
         if body:
             body.active = settings.show_type_list
             col = body.column()
@@ -171,7 +171,7 @@ class NODEMAP_PT_list_popover(Panel):
             sub.active = settings.show_node_colors
             sub.prop(settings, "show_type_colors", text="Type Colors")
 
-        header, body = layout.panel("NODEMAP_PT_list_search", default_closed=True)
+        header, body = layout.panel("NODEMAP_PT_list_search")
         header.prop(settings, "show_search_bar", text="Search")
         if body:
             body.active = settings.show_search_bar
@@ -179,7 +179,7 @@ class NODEMAP_PT_list_popover(Panel):
             col.prop(settings, "search_exact_match", text="Exact Match")
             col.prop(settings, "search_case_sensitive", text="Case Sensitive")
 
-        header, body = layout.panel("NODEMAP_PT_list_filters", default_closed=True)
+        header, body = layout.panel("NODEMAP_PT_list_filters")
         header.prop(settings, "show_filter_chips", text="Filters")
         if body:
             body.active = settings.show_filter_chips

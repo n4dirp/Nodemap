@@ -703,7 +703,7 @@ class NODEMAP_PG_settings(PropertyGroup):
     )
 
     use_follow_active: BoolProperty(
-        name="Follow Active",
+        name="Scroll to Active",
         description="Scroll the type list to reveal the active node whenever it changes",
         default=True,
         update=_update_invalidate_batches,

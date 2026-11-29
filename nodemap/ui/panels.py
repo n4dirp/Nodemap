@@ -182,7 +182,7 @@ class NODEMAP_PT_type_list(NodemapSidebarPanel):
         col.use_property_split = True
         col.use_property_decorate = False
 
-        col.prop(settings, "use_follow_active", text="Follow Active")
+        col.prop(settings, "use_follow_active", text="Scroll to Active")
         col.prop(settings, "use_group_by_type")
         col.prop(settings, "show_node_count", text="Footer Stats")
         sub = col.row(align=True)
