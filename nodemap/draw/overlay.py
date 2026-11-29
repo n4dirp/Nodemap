@@ -395,6 +395,27 @@ def _draw_chrome_background(
         _draw_filled_rounded_rect(map_x, map_y, map_w, map_h, panel_roundness, fill_color, mvp=mvp)
 
 
+def _draw_content_outline(
+    state: MinimapState,
+    map_x: float,
+    map_y: float,
+    map_w: float,
+    map_h: float,
+    colors: dict,
+    master_alpha: float,
+    ui_scale: float,
+    panel_roundness: float,
+    mvp: Any = None,
+) -> None:
+    """Outline the node content area against the surrounding chrome."""
+    inner_x, inner_y, inner_w, inner_h = _clamped_map_content_rect(state, map_x, map_y, map_w, map_h)
+    if inner_w <= 0 or inner_h <= 0:
+        return
+    radius = min(panel_roundness, inner_w / 2.0, inner_h / 2.0)
+    border_color = _alpha_mul(colors["background_border"], master_alpha)
+    _draw_rounded_rect_border(inner_x, inner_y, inner_w, inner_h, radius, border_color, 0.5 * ui_scale, mvp=mvp)
+
+
 def _draw_moving_panel(
     map_x: float,
     map_y: float,
@@ -1076,6 +1097,9 @@ def draw_minimap() -> None:
     # Cover any nodes that strayed under the list, search header, or buttons
     # while keeping the framed node area clear.
     _draw_chrome_background(state, map_x, map_y, map_w, map_h, colors, master_alpha, panel_roundness, mvp=base_mvp)
+    _draw_content_outline(
+        state, map_x, map_y, map_w, map_h, colors, master_alpha, ui_scale, panel_roundness, mvp=base_mvp
+    )
 
     if not state.view.moving:
         _draw_minimap_scrollbars(
