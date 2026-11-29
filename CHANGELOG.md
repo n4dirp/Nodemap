@@ -17,6 +17,7 @@
 - The type-list footer shows node and selected counts with `|` separators and dimmer text
 
 ### Fixed
+- Clicking a type in the node list now selects only the nodes shown by the active filter chips and search query when Group by Type is on
 - Filter chips now keep their themed background, hover, and active states across the whole row
 - Gradient backgrounds now stay behind the nodes instead of covering the whole panel when the type list is open
 - The search pill now centers on the panel when the type list sits at the top

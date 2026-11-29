@@ -15,6 +15,7 @@ from ..core.list_filter import (
     _ROW_HEADER,
     _iter_type_list_layout,
     filter_chip_nodes,
+    filter_matching_nodes,
     filter_type_list,
     flat_type_nodes,
     iter_flat_list_layout,
@@ -245,13 +246,14 @@ def select_type_nodes(
     extend: bool = False,
     toggle: bool = False,
 ) -> None:
-    """Select all editor nodes whose compiled type label matches *label*.
+    """Select the visible type-list nodes whose compiled label matches *label*.
 
-    When *extend* is True the current selection is preserved and the
-    matching nodes are added. When *toggle* is True the behaviour
-    depends on the current state: if every matching node is already
-    selected they are all deselected, otherwise they are all selected.
-    Selecting leaves the group's first node active.
+    Active quick-filter chips and the search query narrow the selection to
+    the same nodes the type list draws. When *extend* is True the current
+    selection is preserved and the matching nodes are added. When *toggle*
+    is True the behaviour depends on the current state: if every matching
+    node is already selected they are all deselected, otherwise they are all
+    selected. Selecting leaves the group's first node active.
     """
     space = op._space
     state = op._state
@@ -260,8 +262,9 @@ def select_type_nodes(
     node_tree = space.edit_tree
     if not node_tree:
         return
-    type_nodes = (state.tree_data() or {}).get("type_nodes") or {}
-    names = type_nodes.get(label)
+    addon = get_addon_preferences(context)
+    settings = addon.settings if addon else None
+    names = _visible_type_names(state, label, settings)
     if not names:
         return
 
@@ -444,6 +447,27 @@ def _list_source(state: MinimapState) -> tuple[dict[str, int], dict[str, list[st
     if keep is not None:
         type_stats, children = narrow_by_chips(type_stats, children, keep)
     return type_stats, children, search_terms
+
+
+def _visible_type_names(state: MinimapState, label: str, settings) -> list[str]:
+    """Return the type's node names currently listed under *label*.
+
+    Chips and the search query narrow the drawn list, so selecting a group
+    header must use the same visible subset instead of the full compiled type.
+    """
+    type_stats, children, search_terms = _list_source(state)
+    keep = filter_matching_nodes(
+        type_stats,
+        children,
+        state.list.search_query,
+        search_terms=search_terms,
+        exact_match=bool(getattr(settings, "search_exact_match", False)),
+        case_sensitive=bool(getattr(settings, "search_case_sensitive", False)),
+    )
+    names = children.get(label, ())
+    if keep is None:
+        return list(names)
+    return [name for name in names if name in keep]
 
 
 def _full_list_rows(state: MinimapState, settings) -> list[tuple]:
