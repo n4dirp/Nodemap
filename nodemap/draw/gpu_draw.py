@@ -74,7 +74,7 @@ float sdRoundRect(vec2 p, vec2 b, float r) {
     return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
 }
 void main() {
-    float t = clamp(length(vUv / halfSize), 0.0, 1.0);
+    float t = clamp(length(vUv) / max(halfSize.x, halfSize.y), 0.0, 1.0);
     vec3 colorMix = mix(colorCenter.rgb, colorEdge.rgb, t);
     float dist = sdRoundRect(vUv, halfSize, radius);
     float alpha = 1.0 - smoothstep(0.0, 1.0, dist);
