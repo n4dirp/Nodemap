@@ -827,10 +827,11 @@ def _compile_tree_data(shared: SharedTreeCache, node_tree, colors, settings, mas
     reroute_by_name: dict[str, tuple[tuple[float, float, float, float], float, float]] = {}
     reroute_half: dict[str, tuple[float, float]] = {}
     reroute_labels_raw: list[dict] = []
-    # Filter traits and search terms so reroutes match the chips and the query
-    # like listed nodes, even though they have no type-list entry.
+    # Per-reroute filter traits, search terms, and display meta; they join the
+    # type list as the "Reroute" group and must match like listed nodes.
     reroute_traits: dict[str, int] = {}
     reroute_search_terms: dict[str, tuple[str, ...]] = {}
+    reroute_node_meta: dict[str, tuple[str, str, bool, bool]] = {}
 
     # Single iteration over REROUTE nodes to share the draw_color() call for
     # both pill color (master_alpha) and wire color (wire_alpha). When both
@@ -860,6 +861,7 @@ def _compile_tree_data(shared: SharedTreeCache, node_tree, colors, settings, mas
             if node.name not in linked_names:
                 traits |= TRAIT_UNLINKED
             reroute_traits[node.name] = traits
+            reroute_node_meta[node.name] = _node_display_meta(node, active_node)
             terms = [node.name]
             effective = _effective_node_label(node) or ""
             if effective and effective != node.name:
@@ -920,6 +922,25 @@ def _compile_tree_data(shared: SharedTreeCache, node_tree, colors, settings, mas
     tree_data["reroute_on"] = show_reroutes
     tree_data["reroute_traits"] = reroute_traits
     tree_data["reroute_search_terms"] = reroute_search_terms
+
+    # List the reroutes as their own "Reroute" group: merge the per-reroute
+    # tables into the list structures so rows, counts, chips, and the query
+    # cover them like any other type.
+    if show_reroutes and settings.show_type_list and settings.use_interactive and reroute_by_name:
+        type_nodes["Reroute"] = sorted(reroute_by_name)
+        tree_data["type_stats"]["Reroute"] = len(reroute_by_name)
+        tree_data["type_colors"].setdefault("Reroute", next(iter(reroute_by_name.values()))[0])
+        tree_data["type_node_colors"].setdefault("Reroute", {}).update(
+            {name: pill_color for name, (pill_color, _x, _y) in reroute_by_name.items()}
+        )
+        tree_data["type_search_terms"].update(reroute_search_terms)
+        tree_data["type_node_traits"].update(reroute_traits)
+        tree_data["type_node_meta"].update(reroute_node_meta)
+        selected = sum(1 for traits in reroute_traits.values() if traits & TRAIT_SELECTED)
+        if selected:
+            tree_data["type_selected_counts"]["Reroute"] = selected
+        if active_node is not None and getattr(active_node, "type", None) == "REROUTE":
+            tree_data["type_active_label"] = "Reroute"
 
     # ------------------------------------------------------------------
     # Wire connections (using wire endpoints)
