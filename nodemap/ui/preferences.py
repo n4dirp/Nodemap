@@ -300,7 +300,7 @@ class NODEMAP_PG_settings(PropertyGroup):
     use_custom_background: BoolProperty(
         name="Custom Background",
         description="Use custom background colors instead of the Blender theme color",
-        default=True,
+        default=False,
         update=_update_invalidate_batches,
     )
 
@@ -320,7 +320,7 @@ class NODEMAP_PG_settings(PropertyGroup):
                 "Blend the background from the high color in the center to the low color at the edges",
             ),
         ],
-        default="LINEAR",
+        default="SINGLE",
         update=_update_invalidate_batches,
     )
 

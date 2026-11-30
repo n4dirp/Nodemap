@@ -23,7 +23,7 @@ from ..core.constants import (
     ZOOM_SETTLE_MS,
 )
 from ..core.helpers import _get_node_label_lines
-from ..core.list_filter import filter_chip_nodes, filter_matching_nodes, narrow_by_chips
+from ..core.list_filter import CHIP_IN_VIEW, filter_chip_nodes, filter_matching_nodes, narrow_by_chips
 from ..core.state import MinimapState
 from ..core.theme import _alpha_mul, _srgb_to_linear
 from .gpu_draw import (
@@ -547,9 +547,12 @@ def _bake_reroutes(ctx: "_BakeContext") -> None:
         }
         pad = 1.5
         reroute_by_name = ctx.tree_data.get("reroute_by_name") or {}
+        # Reroutes have no type-list entry, so their matches are added to
+        # filter_names by the caller. Non-matching reroutes keep a dimmed
+        # pill, like any other non-matching node, instead of disappearing.
+        dimmed_pill = _alpha_mul(ctx.node_backdrop, 0.6)
         for name, (pill_color, rx_tree, ry_tree) in reroute_by_name.items():
-            if ctx.filter_names is not None and name not in ctx.filter_names:
-                continue
+            is_filtered_out = ctx.filter_names is not None and name not in ctx.filter_names
             baked_x = (rx_tree - ctx.origin_x) * ctx.bake_scale
             baked_y = (ry_tree - ctx.origin_y) * ctx.bake_scale
             # Cull far off-screen reroutes before emitting vertices.
@@ -560,7 +563,9 @@ def _bake_reroutes(ctx: "_BakeContext") -> None:
                 or baked_y > ctx.cull_top + half_h + 2
             ):
                 continue
-            linear_color = _srgb_to_linear(pill_color)
+            # Dimmed pills use the same neutral, reduced-alpha fill as
+            # non-matching nodes so both read the same way.
+            linear_color = dimmed_pill if is_filtered_out else _srgb_to_linear(pill_color)
             _emit_quad(
                 reroute_attr,
                 baked_x - half_w - pad,
@@ -780,15 +785,17 @@ def _ensure_minimap_batches(
     frame_label_entries: list[dict] = []
     # Active search or quick-filter: node names to keep visible, or None when
     # no filter is on or the type list is hidden (draw everything). Mirrors
-    # the type list's own matching. The viewport rect is deliberately not
-    # passed here: In View would only rebuild the canvas on every pan.
+    # the type list's own matching, except In View: it only narrows the list,
+    # because hiding or dimming everything outside the editor viewport would
+    # defeat the minimap's purpose. Reroutes have no list entry, so they are
+    # matched separately against the same chips and query below.
     filter_names = None
     if list_visible:
         type_stats = tree_data.get("type_stats") or {}
         type_nodes = tree_data.get("type_nodes") or {}
         keep = filter_chip_nodes(
             type_nodes,
-            minimap_state.list.chips,
+            minimap_state.list.chips - {CHIP_IN_VIEW},
             tree_data.get("type_node_traits") or {},
             tree_data.get("type_node_bounds") or {},
         )
@@ -805,6 +812,35 @@ def _ensure_minimap_batches(
             )
         elif keep is not None:
             filter_names = keep
+        # Reroutes have no type-list entry, so match them here with the same
+        # chips and query: a matching reroute stays bright and keeps its
+        # labels and wires, a non-matching one dims like any other node.
+        if filter_names is not None:
+            reroute_names = frozenset(tree_data.get("reroute_meta") or {}) | frozenset(
+                tree_data.get("reroute_by_name") or {}
+            )
+            if reroute_names:
+                reroute_children = {"Reroute": sorted(reroute_names)}
+                reroute_stats = {"Reroute": len(reroute_names)}
+                reroute_keep = filter_chip_nodes(
+                    reroute_children,
+                    minimap_state.list.chips - {CHIP_IN_VIEW},
+                    tree_data.get("reroute_traits") or {},
+                    {},
+                )
+                if reroute_keep is not None:
+                    reroute_stats, reroute_children = narrow_by_chips(reroute_stats, reroute_children, reroute_keep)
+                if query:
+                    reroute_keep = filter_matching_nodes(
+                        reroute_stats,
+                        reroute_children,
+                        query,
+                        tree_data.get("reroute_search_terms") or None,
+                        exact_match=search_exact_match,
+                        case_sensitive=search_case_sensitive,
+                    )
+                if reroute_keep:
+                    filter_names = filter_names | reroute_keep
     hovered_type = minimap_state.list.hovered_type_label
     hovered_node_name = minimap_state.interaction.hovered_node_id
     highlight_outline = None
@@ -1094,7 +1130,19 @@ def _rebuild_wire_marker_batches(
         in_pos = tree_data.get("in_pos") or {}
         highlight_names = tree_data.get("highlight_link_names")
         dashed_keys = tree_data.get("dashed_keys")
-        filtered_links = [link for link in raw_links if link[0] in filter_names or link[2] in filter_names]
+        # A reroute that does not match the filter is dimmed and its wires
+        # are hidden with it, even when the node on the other end matches.
+        reroute_names = frozenset(tree_data.get("reroute_meta") or {}) | frozenset(
+            tree_data.get("reroute_by_name") or {}
+        )
+        hidden_reroutes = reroute_names - filter_names
+        filtered_links = [
+            link
+            for link in raw_links
+            if (link[0] in filter_names or link[2] in filter_names)
+            and link[0] not in hidden_reroutes
+            and link[2] not in hidden_reroutes
+        ]
         wire_items, wire_dashed_items, wire_highlight_items, wire_highlight_dashed_items = _resolve_wire_items(
             filtered_links, out_pos, in_pos, highlight_names, dashed_keys
         )

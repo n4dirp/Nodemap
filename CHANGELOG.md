@@ -17,11 +17,14 @@
 - The type-list footer shows node and selected counts with `|` separators and dimmer text
 
 ### Fixed
+- The In View filter now narrows only the node list and no longer dims or hides nodes, reroutes, or wires on the minimap
+- Reroutes now match the Muted, Unlinked, and Selected filters and the search query like other nodes, dimming with their wires when they do not match
 - Clicking a type in the node list now selects only the nodes shown by the active filter chips and search query when Group by Type is on
 - Filter chips now keep their themed background, hover, and active states across the whole row
 - Gradient backgrounds now stay behind the nodes instead of covering the whole panel when the type list is open
 - The search pill now centers on the panel when the type list sits at the top
 - Clicks on panel padding and type-list gutters no longer move the node editor view
+- Node color changes now refresh on the minimap instead of keeping the previous color
 
 ## [2.3.0] - 2026-11-09
 

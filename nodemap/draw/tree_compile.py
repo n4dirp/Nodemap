@@ -827,6 +827,10 @@ def _compile_tree_data(shared: SharedTreeCache, node_tree, colors, settings, mas
     reroute_by_name: dict[str, tuple[tuple[float, float, float, float], float, float]] = {}
     reroute_half: dict[str, tuple[float, float]] = {}
     reroute_labels_raw: list[dict] = []
+    # Filter traits and search terms so reroutes match the chips and the query
+    # like listed nodes, even though they have no type-list entry.
+    reroute_traits: dict[str, int] = {}
+    reroute_search_terms: dict[str, tuple[str, ...]] = {}
 
     # Single iteration over REROUTE nodes to share the draw_color() call for
     # both pill color (master_alpha) and wire color (wire_alpha). When both
@@ -843,6 +847,24 @@ def _compile_tree_data(shared: SharedTreeCache, node_tree, colors, settings, mas
             top_x, top_y = dims["loc"]
             center_x = top_x + node_w / 2
             center_y = top_y - node_h / 2
+
+            # Match reroutes like any other node: same trait flags for the
+            # quick filters and the same name/label terms for the query.
+            traits = 0
+            if node.select:
+                traits |= TRAIT_SELECTED
+            if getattr(node, "mute", False):
+                traits |= TRAIT_MUTED
+            if getattr(node, "hide", False):
+                traits |= TRAIT_HIDDEN
+            if node.name not in linked_names:
+                traits |= TRAIT_UNLINKED
+            reroute_traits[node.name] = traits
+            terms = [node.name]
+            effective = _effective_node_label(node) or ""
+            if effective and effective != node.name:
+                terms.append(effective)
+            reroute_search_terms[node.name] = tuple(terms)
 
             # Resolve color rgb once; derive pill vs wire alpha variants.
             if show_wire_color:
@@ -896,6 +918,8 @@ def _compile_tree_data(shared: SharedTreeCache, node_tree, colors, settings, mas
     tree_data["reroute_half"] = reroute_half
     tree_data["reroute_labels_raw"] = reroute_labels_raw
     tree_data["reroute_on"] = show_reroutes
+    tree_data["reroute_traits"] = reroute_traits
+    tree_data["reroute_search_terms"] = reroute_search_terms
 
     # ------------------------------------------------------------------
     # Wire connections (using wire endpoints)

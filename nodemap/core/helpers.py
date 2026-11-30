@@ -406,6 +406,7 @@ def _get_tree_snapshot(
     hide_sum = 0
     select_sum = 0
     label_sum = 0
+    color_sum = 0
     content_count = 0
 
     min_x = min_y = float("inf")
@@ -456,6 +457,7 @@ def _get_tree_snapshot(
         if node.type not in ("FRAME", "REROUTE"):
             content_count += 1
         label_sum += hash(_label_fingerprint_parts(node))
+        color_sum += hash((node.use_custom_color, node.color_tag, *node.color))
 
         right_x = node_x + bounds_w
         bottom_y = node_y - bounds_h
@@ -486,6 +488,7 @@ def _get_tree_snapshot(
         height_sum,
         links_count,
         label_sum,
+        color_sum,
     )
     bounds = (min_x, min_y, max_x, max_y) if min_x != float("inf") else (0.0, 0.0, 200.0, 200.0)
     selected_bounds = (sel_min_x, sel_min_y, sel_max_x, sel_max_y) if sel_min_x != float("inf") else None
