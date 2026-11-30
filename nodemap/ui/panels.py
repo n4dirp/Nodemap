@@ -220,6 +220,7 @@ class NODEMAP_PT_search(NodemapSidebarPanel):
 
         col.prop(settings, "search_exact_match", text="Exact Match")
         col.prop(settings, "search_case_sensitive", text="Case Sensitive")
+        col.prop(settings, "search_labels_only", text="Labels Only")
 
 
 class NODEMAP_PT_frame(NodemapSidebarPanel):

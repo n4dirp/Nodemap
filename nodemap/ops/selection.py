@@ -463,6 +463,7 @@ def _visible_type_names(state: MinimapState, label: str, settings) -> list[str]:
         search_terms=search_terms,
         exact_match=bool(getattr(settings, "search_exact_match", False)),
         case_sensitive=bool(getattr(settings, "search_case_sensitive", False)),
+        labels_only=bool(getattr(settings, "search_labels_only", False)),
     )
     names = children.get(label, ())
     if keep is None:
@@ -479,6 +480,7 @@ def _full_list_rows(state: MinimapState, settings) -> list[tuple]:
     type_stats, type_nodes, search_terms = _list_source(state)
     exact_match = settings.search_exact_match
     case_sensitive = settings.search_case_sensitive
+    labels_only = bool(getattr(settings, "search_labels_only", False))
 
     if not bool(getattr(settings, "use_group_by_type", True)):
         nodes = flat_type_nodes(
@@ -487,6 +489,7 @@ def _full_list_rows(state: MinimapState, settings) -> list[tuple]:
             search_terms=search_terms,
             exact_match=exact_match,
             case_sensitive=case_sensitive,
+            labels_only=labels_only,
         )
         row_h = state.list.row_height
         rows = iter_flat_list_layout(nodes, row_h)
@@ -500,6 +503,7 @@ def _full_list_rows(state: MinimapState, settings) -> list[tuple]:
         search_terms=search_terms,
         exact_match=exact_match,
         case_sensitive=case_sensitive,
+        labels_only=labels_only,
     )
     effective_expanded = effective_expanded or set()
     filtered_children = filtered_children or {}
@@ -769,6 +773,7 @@ def handle_list_toggle_all(
     type_stats, type_nodes, search_terms = _list_source(state)
     exact_match = settings.search_exact_match
     case_sensitive = settings.search_case_sensitive
+    labels_only = bool(getattr(settings, "search_labels_only", False))
 
     visible, _effective_expanded, _filtered_children = filter_type_list(
         type_stats,
@@ -778,6 +783,7 @@ def handle_list_toggle_all(
         search_terms=search_terms,
         exact_match=exact_match,
         case_sensitive=case_sensitive,
+        labels_only=labels_only,
     )
 
     expandable = {label for label, _display_count in visible if type_stats.get(label, 0) > 1}
@@ -856,6 +862,7 @@ def focus_list_on_active_node(op: NODEMAP_OT_navigate, context: Context) -> None
     type_stats, type_nodes, search_terms = _list_source(state)
     exact_match = settings.search_exact_match
     case_sensitive = settings.search_case_sensitive
+    labels_only = bool(getattr(settings, "search_labels_only", False))
 
     if not bool(getattr(settings, "use_group_by_type", True)):
         nodes = flat_type_nodes(
@@ -864,6 +871,7 @@ def focus_list_on_active_node(op: NODEMAP_OT_navigate, context: Context) -> None
             search_terms=search_terms,
             exact_match=exact_match,
             case_sensitive=case_sensitive,
+            labels_only=labels_only,
         )
         row_h = state.list.row_height
         rows = list(iter_flat_list_layout(nodes, row_h))
@@ -905,6 +913,7 @@ def focus_list_on_active_node(op: NODEMAP_OT_navigate, context: Context) -> None
         search_terms=search_terms,
         exact_match=exact_match,
         case_sensitive=case_sensitive,
+        labels_only=labels_only,
     )
     effective_expanded = effective_expanded or set()
     filtered_children = filtered_children or {}

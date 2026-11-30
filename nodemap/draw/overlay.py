@@ -1018,6 +1018,7 @@ def draw_minimap() -> None:
         show_zone_fills=bool(settings.show_zone_fills),
         search_exact_match=settings.search_exact_match,
         search_case_sensitive=settings.search_case_sensitive,
+        search_labels_only=settings.search_labels_only,
     )
 
     try:

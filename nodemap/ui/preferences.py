@@ -702,6 +702,13 @@ class NODEMAP_PG_settings(PropertyGroup):
         update=_update_invalidate_all,
     )
 
+    search_labels_only: BoolProperty(
+        name="Labels Only",
+        description="Match node labels only, not node names, in the node list search",
+        default=False,
+        update=_update_invalidate_all,
+    )
+
     use_follow_active: BoolProperty(
         name="Scroll to Active",
         description="Scroll the type list to reveal the active node whenever it changes",
@@ -972,6 +979,7 @@ class NODEMAP_AddonPreferences(AddonPreferences):
         col.prop(settings, "show_search_bar", text="Search")
         col.prop(settings, "search_exact_match")
         col.prop(settings, "search_case_sensitive")
+        col.prop(settings, "search_labels_only")
         col.prop(settings, "show_filter_chips", text="Filter Chips")
         sub = col.row()
         sub.active = settings.show_node_colors

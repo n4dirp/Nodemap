@@ -139,17 +139,22 @@ def narrow_by_chips(
     return stats, narrowed
 
 
-def _child_terms(name: str, search_terms: dict[str, tuple[str, ...]] | None) -> tuple[str, ...]:
+def _child_terms(
+    name: str, search_terms: dict[str, tuple[str, ...]] | None, labels_only: bool = False
+) -> tuple[str, ...]:
     """Return the searchable terms for a child node name.
 
     Prefers the caller-provided *search_terms* entry (node name plus its
-    display label) and falls back to the bare name when absent.
+    display label) and falls back to the bare name when absent. With
+    *labels_only* the bare node name is left out, so only labels match.
     """
     if search_terms is not None:
         terms = search_terms.get(name)
         if terms is not None:
+            if labels_only:
+                return tuple(term for term in terms if term != name)
             return terms
-    return (name,)
+    return () if labels_only else (name,)
 
 
 def filter_matching_nodes(
@@ -159,6 +164,7 @@ def filter_matching_nodes(
     search_terms: dict[str, tuple[str, ...]] | None = None,
     exact_match: bool = False,
     case_sensitive: bool = False,
+    labels_only: bool = False,
 ) -> frozenset[str] | None:
     """Return the node names to keep under *query*, or None when not filtering.
 
@@ -179,7 +185,7 @@ def filter_matching_nodes(
             keep.update(names)
             continue
         for name in names:
-            if matches(norm, _child_terms(name, search_terms), exact_match, case_sensitive):
+            if matches(norm, _child_terms(name, search_terms, labels_only), exact_match, case_sensitive):
                 keep.add(name)
     return frozenset(keep)
 
@@ -192,6 +198,7 @@ def filter_type_list(
     search_terms: dict[str, tuple[str, ...]] | None = None,
     exact_match: bool = False,
     case_sensitive: bool = False,
+    labels_only: bool = False,
 ) -> tuple[list[tuple[str, int]], set[str], dict[str, list[str]]]:
     """Filter node-type rows by *query* and resolve the effective expansion.
 
@@ -216,7 +223,7 @@ def filter_type_list(
         return [(label, count) for label, count in type_stats.items()], set(expanded), dict(children)
 
     def _child_match(name: str) -> bool:
-        return matches(norm, _child_terms(name, search_terms), exact_match, case_sensitive)
+        return matches(norm, _child_terms(name, search_terms, labels_only), exact_match, case_sensitive)
 
     def _label_rank(label: str) -> int:
         value = label if case_sensitive else label.lower()
@@ -260,6 +267,7 @@ def flat_type_nodes(
     search_terms: dict[str, tuple[str, ...]] | None = None,
     exact_match: bool = False,
     case_sensitive: bool = False,
+    labels_only: bool = False,
 ) -> list[tuple[str, str]]:
     """Return ``(label, node_name)`` rows for the ungrouped type list.
 
@@ -276,7 +284,7 @@ def flat_type_nodes(
             rows.extend((label, name) for name in names)
             continue
         for name in names:
-            if not norm or matches(norm, _child_terms(name, search_terms), exact_match, case_sensitive):
+            if not norm or matches(norm, _child_terms(name, search_terms, labels_only), exact_match, case_sensitive):
                 rows.append((label, name))
     rows.sort(key=lambda row: row[1] if case_sensitive else row[1].lower())
     return rows

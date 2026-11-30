@@ -666,6 +666,7 @@ def _ensure_minimap_batches(
     show_zone_fills: bool = True,
     search_exact_match: bool = False,
     search_case_sensitive: bool = False,
+    search_labels_only: bool = False,
 ):
     """Bake content batches in map-local space, rebuilding only when stale."""
     shared = minimap_state.shared
@@ -695,6 +696,7 @@ def _ensure_minimap_batches(
         chips,
         search_exact_match,
         search_case_sensitive,
+        search_labels_only,
     )
     bake_scale = minimap_state.cache.batch_scale
     anchor_x, anchor_y = minimap_state.cache.batch_anchor
@@ -718,6 +720,7 @@ def _ensure_minimap_batches(
         chips,
         search_exact_match,
         search_case_sensitive,
+        search_labels_only,
     )
     wires_fresh = wire_key == minimap_state.cache.wire_key and minimap_state.cache.wire_scale == bake_scale
     # Milliseconds, so the settle window below lines up with ZOOM_SETTLE_MS.
@@ -808,6 +811,7 @@ def _ensure_minimap_batches(
                 tree_data.get("type_search_terms") or None,
                 exact_match=search_exact_match,
                 case_sensitive=search_case_sensitive,
+                labels_only=search_labels_only,
             )
         elif keep is not None:
             filter_names = keep

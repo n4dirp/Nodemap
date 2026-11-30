@@ -7,6 +7,7 @@
 - Quick filter chips above the node list to narrow it to selected, in-view, muted or hidden, and unlinked nodes, composing with the search query
 - Filter Chips toggle in the list popover, with a checkable entry for each filter
 - Exact Match and Case Sensitive search options in the list popover
+- Labels Only search option in the list popover to match node labels instead of node names
 - A translucent background behind the node list, search bar, and buttons that hides nodes underneath them
 
 ### Changed

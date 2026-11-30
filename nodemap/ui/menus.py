@@ -178,6 +178,7 @@ class NODEMAP_PT_list_popover(Panel):
             col = body.column()
             col.prop(settings, "search_exact_match", text="Exact Match")
             col.prop(settings, "search_case_sensitive", text="Case Sensitive")
+            col.prop(settings, "search_labels_only", text="Labels Only")
 
         header, body = layout.panel("NODEMAP_PT_list_filters")
         header.prop(settings, "show_filter_chips", text="Filter Bar")

@@ -197,6 +197,7 @@ def _type_list_cache_key(
         state.list.search_query,
         settings.search_exact_match,
         settings.search_case_sensitive,
+        settings.search_labels_only,
         chips,
         view_key,
         ui_scale,
@@ -234,6 +235,7 @@ def _build_type_list_cache(
     search_terms = tree_data.get("type_search_terms") or None
     exact_match = settings.search_exact_match
     case_sensitive = settings.search_case_sensitive
+    labels_only = bool(getattr(settings, "search_labels_only", False))
     meta_by_name = tree_data.get("type_node_meta") or {}
 
     # Quick-filter chips narrow the same inputs the query stage consumes, so
@@ -266,6 +268,7 @@ def _build_type_list_cache(
             search_terms=search_terms,
             exact_match=exact_match,
             case_sensitive=case_sensitive,
+            labels_only=labels_only,
         )
         rows = tuple(iter_flat_list_layout(nodes, row_h))
 
@@ -322,6 +325,7 @@ def _build_type_list_cache(
         search_terms=search_terms,
         exact_match=exact_match,
         case_sensitive=case_sensitive,
+        labels_only=labels_only,
     )
 
     effective_expanded = effective_expanded or set()
@@ -2042,6 +2046,7 @@ def _draw_type_list(
                 search_terms=tree_data.get("type_search_terms"),
                 exact_match=settings.search_exact_match,
                 case_sensitive=settings.search_case_sensitive,
+                labels_only=bool(getattr(settings, "search_labels_only", False)),
             )
             rows = tuple(iter_flat_list_layout(nodes, row_h))
         total_h = len(rows) * row_h

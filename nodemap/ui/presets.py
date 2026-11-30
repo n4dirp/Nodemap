@@ -51,6 +51,7 @@ class NODEMAP_OT_preset(AddPresetBase, Operator):
         "settings.show_search_bar",
         "settings.search_exact_match",
         "settings.search_case_sensitive",
+        "settings.search_labels_only",
         "settings.show_filter_chips",
         "settings.use_follow_active",
         "settings.show_frame_all_button",

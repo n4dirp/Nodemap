@@ -30,6 +30,7 @@ settings.type_list_position = "AUTO"
 settings.show_search_bar = True
 settings.search_exact_match = False
 settings.search_case_sensitive = False
+settings.search_labels_only = False
 settings.show_filter_chips = True
 settings.use_follow_active = True
 settings.show_frame_all_button = True
