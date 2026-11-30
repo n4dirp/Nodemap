@@ -884,7 +884,9 @@ def draw_minimap() -> None:
     state.view.rect = (map_x, map_y, map_w, map_h)
     state.view.outer_margin = y_margin
     state.view.inner_padding = padding
-    state.view.button_inset = _button_row_inset(settings, ui_scale, state.buttons.auto_hidden)
+    state.view.button_inset = _button_row_inset(
+        settings, ui_scale, state.buttons.auto_hidden, state.list.list_placement, state.list.list_width
+    )
 
     # Per-tree view persistence: the framed world rect is saved per tree, so a
     # revisit shows the same region whatever the panel and list sizes are.
