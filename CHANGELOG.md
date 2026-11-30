@@ -9,6 +9,7 @@
 - Exact Match and Case Sensitive search options in the list popover
 - Labels Only search option in the list popover to match node labels instead of node names
 - A translucent background behind the node list, search bar, and buttons that hides nodes underneath them
+- The Minimap toggle now switches to a dark icon on light themed buttons
 
 ### Changed
 - The node list options now open in a popover with collapsible sections that stays open while adjusting them

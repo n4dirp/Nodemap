@@ -8,7 +8,7 @@ from bl_ui.utils import PresetPanel
 from bpy.types import Panel
 
 from ..core.helpers import get_addon_preferences
-from ..core.icons import _icon_id
+from ..core.icons import _nodemap_icon_id
 from ..core.state import _state
 from .presets import PRESET_SUBDIR
 
@@ -46,7 +46,7 @@ class NODEMAP_PT_settings(NodemapSidebarPanel):
             "nodemap.toggle",
             text="Minimap",
             depress=minimap_state.enabled,
-            icon_value=_icon_id("NODEMAP_ICON"),
+            icon_value=_nodemap_icon_id(),
         )
         layout.operator("nodemap.open_preferences", text="Preferences", icon="PREFERENCES")
 
@@ -336,7 +336,7 @@ def draw_minimap_header_button(self, context):
 
     row = layout.row(align=True)
     row.active = space_node_editor.node_tree is not None and space_node_editor.overlay.show_overlays
-    row.operator("nodemap.toggle", text="", depress=minimap_state.enabled, icon_value=_icon_id("NODEMAP_ICON"))
+    row.operator("nodemap.toggle", text="", depress=minimap_state.enabled, icon_value=_nodemap_icon_id())
 
 
 class NODEMAP_PT_presets(PresetPanel, Panel):
