@@ -819,9 +819,10 @@ def _ensure_minimap_batches(
     hovered_node_name = minimap_state.interaction.hovered_node_id
     highlight_outline = None
     if (hovered_type or hovered_node_name) and highlight_border is not None:
-        highlight_outline = _srgb_to_linear(_alpha_mul(highlight_border, master_alpha))
+        highlight_outline = _srgb_to_linear(_alpha_mul(highlight_border, 0.8 * master_alpha))
+
     highlight_margin = 2.0 * ui_scale
-    highlight_line_width = 2.0
+    highlight_line_width = highlight_margin
 
     # Cull window in baked space: the map interior plus slack for anchor
     # drift between rebuilds (nodes outside never reach the GPU batches).

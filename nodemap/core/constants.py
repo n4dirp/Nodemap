@@ -13,7 +13,7 @@ MIN_MAP_HEIGHT: int = 100
 # ---------------------------------------------------------------------------
 # Grab width of the resize hit areas. Visual only for hit-testing; the gap
 # between the minimap frame and its content is CONTENT_PADDING below.
-HANDLE_THICKNESS: int = 6
+HANDLE_THICKNESS: int = 5
 
 # Half-width of the grab band for resizing the type-list height when the
 # list sits on top; the band centers on the strip's bottom edge.
@@ -26,7 +26,7 @@ LIST_TOP_RESIZE_HALF_WIDTH: int = 5
 # area, type-list zone, edge pills). Scrollbars keep their own
 # SCROLLBAR_INSET/SCROLLBAR_THICKNESS metrics. Spacing between the elements
 # themselves uses ELEMENT_GAP below.
-CONTENT_PADDING: int = 6
+CONTENT_PADDING: int = 5
 
 # ---------------------------------------------------------------------------
 # Element gap
@@ -119,8 +119,8 @@ TYPE_LIST_ANIM_DURATION: float = 0.08
 EMPTY_FINGERPRINT: tuple = (0, 0.0, "", 0, 0, 0, 0.0, 0.0, 0, 0, 0)
 
 # Scrollbar appearance
-SCROLLBAR_THICKNESS: float = 3.0
-SCROLLBAR_THICKNESS_HOVER: float = 6.0
+SCROLLBAR_THICKNESS: float = 2.0
+SCROLLBAR_THICKNESS_HOVER: float = 5.0
 SCROLLBAR_INSET: float = 2.0
 SCROLLBAR_MIN_THUMB: float = 9.0
 SCROLLBAR_ALPHA: float = 0.2
@@ -132,14 +132,16 @@ TYPE_LIST_ROW_HEIGHT_OFFSET: float = 8.0
 # height exceeds width multiplied by this ratio (auto position only).
 TYPE_LIST_ASPECT_THRESHOLD: float = 1.0
 
-# Maximum width of the search bar pill in the list-zone toolbar (pixels).
+# Width limits of the search bar pill in the list-zone toolbar (pixels):
+# the pill hides below the minimum width instead of collapsing, and clamps
+# at the maximum width.
+SEARCH_BAR_MIN_WIDTH: float = 80.0
 SEARCH_BAR_MAX_WIDTH: float = 116.0
 
 # Quick-filter chip row metrics: fixed chip height (clear of the largest
-# type-list font), horizontal text padding, and the gap between chips.
+# type-list font) and horizontal text padding.
 CHIP_HEIGHT: int = 16
-CHIP_PAD_X: float = 6.0
-CHIP_GAP: float = 3.0
+CHIP_PAD_X: float = 4.0
 
 # ---------------------------------------------------------------------------
 # Animations

@@ -988,9 +988,7 @@ def draw_minimap() -> None:
     )
     state.view.map_scale = scale
     highlight_border = (
-        _alpha_mul(colors["node_active"], 0.4)
-        if (state.list.hovered_type_label or state.interaction.hovered_node_id)
-        else None
+        colors["outliner_match"] if (state.list.hovered_type_label or state.interaction.hovered_node_id) else None
     )
     wire_curvature = _get_wire_curvature(settings)
     wire_thickness = settings.wire_thickness

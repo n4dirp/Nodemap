@@ -13,6 +13,7 @@
 - A Layout panel in the Node Editor sidebar with the dock mode and position options
 
 ### Changed
+- In a narrow toolbar, the search bar and list buttons that no longer fit are hidden instead of stretching or overlapping
 - The node list font size is now fixed to the standard size; the Font Size setting was removed and is ignored
 - The node list options now open in a popover with collapsible sections that stays open while adjusting them
 - The node list footer now shows node, type, and selection counts instead of the standalone total count

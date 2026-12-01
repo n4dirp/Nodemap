@@ -22,6 +22,7 @@ from ..core.constants import (
     SCROLLBAR_INSET,
     SCROLLBAR_THICKNESS_HOVER,
     SEARCH_BAR_MAX_WIDTH,
+    SEARCH_BAR_MIN_WIDTH,
     TYPE_LIST_ANIM_AWAIT_TIMEOUT,
     TYPE_LIST_FONT_ID,
     TYPE_LIST_FONT_SIZE,
@@ -1061,6 +1062,16 @@ def _compute_zone_geometry(
     # Toolbar buttons anchor to the zone edges; the search pill fills the
     # span between them (the full zone width when it is alone). Right-side
     # buttons pack from the corner: the grip first, then the options button.
+    # In a tight toolbar, right chrome that would overlap the toggle is
+    # hidden (options first, then grip), and the search pill hides below
+    # its minimum width instead of collapsing onto the buttons.
+    left_w = toolbar_h if show_toggle else 0.0
+    if show_options:
+        right_w = toolbar_h * (2 if show_grip else 1) + (toolbar_gap if show_grip else 0.0)
+        if left_w + toolbar_gap + right_w > zone_w:
+            show_options = False
+    if show_grip and left_w + toolbar_gap + toolbar_h > zone_w:
+        show_grip = False
     toolbar_rects: dict[str, tuple[float, float, float, float]] = {}
     if show_toggle:
         toolbar_rects["LIST"] = (zone_x, toolbar_bottom, toolbar_h, toolbar_h)
@@ -1076,16 +1087,26 @@ def _compute_zone_geometry(
     if settings.show_search_bar:
         search_left = zone_x + toolbar_h + toolbar_gap if show_toggle else zone_x
         search_right = (right_cursor - toolbar_gap) if (show_grip or show_options) else right_cursor
-        span = max(search_right - search_left, 0.0)
-        search_w = min(span, SEARCH_BAR_MAX_WIDTH * ui_scale)
-        if state.list.list_placement == "TOP":
-            # Center on the panel rather than the gap between the toolbar
-            # buttons, clamping into the free span when space is tight.
-            panel_center = map_x + map_w / 2.0
-            centered_x = panel_center - search_w / 2.0
-            search_x = round(min(max(centered_x, search_left), search_right - search_w))
+        span = search_right - search_left
+        if span < SEARCH_BAR_MIN_WIDTH * ui_scale:
+            # Too narrow to keep: hiding the pill (search_w of 0 clears its
+            # hit rect below) also drops any stale focus and hover state.
+            search_x = 0.0
+            search_w = 0.0
+            search_draw_h = 0.0
+            state.list.search_focused = False
+            state.list.search_hovered = False
+            state.list.search_clear_hovered = False
         else:
-            search_x = round(search_left + (span - search_w) / 2.0)
+            search_w = min(span, SEARCH_BAR_MAX_WIDTH * ui_scale)
+            if state.list.list_placement == "TOP":
+                # Center on the panel rather than the gap between the toolbar
+                # buttons, clamping into the free span when space is tight.
+                panel_center = map_x + map_w / 2.0
+                centered_x = panel_center - search_w / 2.0
+                search_x = round(min(max(centered_x, search_left), search_right - search_w))
+            else:
+                search_x = round(search_left + (span - search_w) / 2.0)
     else:
         search_x = 0.0
         search_w = 0.0
@@ -1217,7 +1238,7 @@ def _compute_zone_geometry(
 
     search_text_x = search_x + pad_x
 
-    if settings.show_search_bar and state.list.search_query:
+    if settings.show_search_bar and state.list.search_query and search_w > 0:
         # The clear glyph uses the shared icon size and its own hit rect, so
         # centering it in the pill once keeps it aligned at any interface scale
         # (centering it on a smaller slot and rounding twice drifted it).
@@ -1613,6 +1634,7 @@ def _draw_list_text(
     search_pill_y = geo["search_pill_y"]
     search_pad_v = geo["search_pad_v"]
     search_draw_h = geo["search_draw_h"]
+    search_w = geo["search_w"]
     search_text_x = geo["search_text_x"]
 
     view_top = geo["view_top"]
@@ -1647,7 +1669,7 @@ def _draw_list_text(
     case_sensitive = settings.search_case_sensitive
     norm_query = normalize_query(search_query, case_sensitive)
 
-    if settings.show_search_bar:
+    if settings.show_search_bar and search_w > 0:
         search_cursor = min(max(state.list.search_cursor, 0), len(search_query))
         search_text_y = search_pill_y + search_pad_v
 
