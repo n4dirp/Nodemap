@@ -904,7 +904,7 @@ class NODEMAP_AddonPreferences(AddonPreferences):
         _draw_wires_settings(box, settings, advanced=True)
         group.separator()
         box = group.box()
-        box.label(text="Panel")
+        box.label(text="Buttons")
         _draw_button_settings(box, settings)
         group.separator()
         self._draw_type_list(group.box())

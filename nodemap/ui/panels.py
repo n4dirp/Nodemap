@@ -70,7 +70,6 @@ class NODEMAP_PT_navigation(NodemapSidebarPanel):
     """Expose minimap navigation settings."""
 
     bl_label = "Navigation"
-    bl_order = 1
 
     def draw(self, context):
         """Draw navigation options."""
@@ -89,7 +88,6 @@ class NODEMAP_PT_overlays(NodemapSidebarPanel):
     """Group the panels that control what appears on the minimap."""
 
     bl_label = "Overlays"
-    bl_order = 2
 
     def draw(self, context):
         """Leave the content to the child panels."""
@@ -100,7 +98,6 @@ class NODEMAP_PT_objects(NodemapSidebarPanel):
 
     bl_label = "Objects"
     bl_parent_id = "NODEMAP_PT_overlays"
-    bl_order = 0
 
     def draw(self, context):
         """Draw object visibility options and their subpanels."""
@@ -130,7 +127,6 @@ class NODEMAP_PT_type_list(NodemapSidebarPanel):
 
     bl_label = "Node List"
     bl_parent_id = "NODEMAP_PT_overlays"
-    bl_order = 1
 
     @classmethod
     def poll(cls, context):
@@ -169,7 +165,6 @@ class NODEMAP_PT_search(NodemapSidebarPanel):
 
     bl_label = "Search"
     bl_parent_id = "NODEMAP_PT_type_list"
-    bl_order = 0
 
     def draw_header(self, context):
         """Draw the search bar toggle in the panel header."""
@@ -199,7 +194,6 @@ class NODEMAP_PT_frame(NodemapSidebarPanel):
 
     bl_label = "Frame Nodes"
     bl_parent_id = "NODEMAP_PT_navigation"
-    bl_order = 0
 
     def draw(self, context):
         """Draw the frame operators."""
@@ -215,9 +209,8 @@ class NODEMAP_PT_frame(NodemapSidebarPanel):
 class NODEMAP_PT_buttons(NodemapSidebarPanel):
     """Expose minimap overlay button settings."""
 
-    bl_label = "Panel"
+    bl_label = "Buttons"
     bl_parent_id = "NODEMAP_PT_overlays"
-    bl_order = 2
 
     @classmethod
     def poll(cls, context):
@@ -247,7 +240,6 @@ class NODEMAP_PT_theme(NodemapSidebarPanel):
     """Expose minimap theme settings."""
 
     bl_label = "Theme"
-    bl_order = 3
 
     def draw(self, context):
         """Draw opacity, highlight, and background options."""
@@ -269,7 +261,6 @@ class NODEMAP_PT_layout(NodemapSidebarPanel):
     """Expose minimap layout and docking settings."""
 
     bl_label = "Layout"
-    bl_order = 4
 
     def draw(self, context):
         """Draw dock mode and position options."""
@@ -312,6 +303,7 @@ class NODEMAP_PT_presets(PresetPanel, Panel):
 classes = (
     NODEMAP_PT_presets,
     NODEMAP_PT_settings,
+    NODEMAP_PT_layout,
     NODEMAP_PT_navigation,
     NODEMAP_PT_frame,
     NODEMAP_PT_overlays,
@@ -320,5 +312,4 @@ classes = (
     NODEMAP_PT_search,
     NODEMAP_PT_buttons,
     NODEMAP_PT_theme,
-    NODEMAP_PT_layout,
 )

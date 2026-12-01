@@ -154,7 +154,7 @@ def _draw_button_settings(layout, settings) -> None:
     layout.separator()
     col = layout.column(heading="Options")
     col.prop(settings, "reserve_button_space", text="Reserve Space")
-    col.prop(settings, "use_auto_hide_buttons", text="Auto Hide Buttons")
+    col.prop(settings, "use_auto_hide_buttons", text="Auto Hide")
     if settings.use_auto_hide_buttons:
         col.prop(settings, "buttons_hide_delay", text="Delay")
 
