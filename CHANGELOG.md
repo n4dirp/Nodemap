@@ -10,8 +10,10 @@
 - Labels Only search option in the list popover to match node labels instead of node names
 - A translucent background behind the node list, search bar, and buttons that hides nodes underneath them
 - The Minimap toggle now switches to a dark icon on light themed buttons
+- A Layout panel in the Node Editor sidebar with the dock mode and position options
 
 ### Changed
+- The node list font size is now fixed to the standard size; the Font Size setting was removed and is ignored
 - The node list options now open in a popover with collapsible sections that stays open while adjusting them
 - The node list footer now shows node, type, and selection counts instead of the standalone total count
 - Move Nodemap settings from header popup to the node editor sidebar

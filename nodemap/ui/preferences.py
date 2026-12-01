@@ -8,9 +8,19 @@ from bpy.types import AddonPreferences, PropertyGroup
 
 from .. import __package__ as base_package
 from ..core.constants import MIN_MAP_HEIGHT, MIN_MAP_WIDTH, TYPE_LIST_MIN_WIDTH
-from ..core.helpers import _reduce_motion_enabled, get_addon_preferences
+from ..core.helpers import get_addon_preferences
 from ..core.state import _suppress_update
 from .panels import NODEMAP_PT_presets
+from .settings_draw import (
+    _draw_button_settings,
+    _draw_layout_settings,
+    _draw_navigation_settings,
+    _draw_node_settings,
+    _draw_search_settings,
+    _draw_theme_settings,
+    _draw_type_list_settings,
+    _draw_wires_settings,
+)
 
 TRACE_LEVEL = 5
 logging.addLevelName(TRACE_LEVEL, "TRACE")
@@ -633,13 +643,14 @@ class NODEMAP_PG_settings(PropertyGroup):
         default="NAME",
     )
 
+    # Deprecated. Kept so saved preferences still load; the type list font
+    # size now comes from the TYPE_LIST_FONT_SIZE constant.
     type_list_font_size: IntProperty(
-        name="Type List Font Size",
-        description="Font size for the node-type list entries (pixels)",
+        name="Type List Font Size (Deprecated)",
+        description="Deprecated, the node-type list font size is fixed",
         default=11,
         min=8,
         max=15,
-        update=_update_invalidate_all,
     )
 
     type_list_width: IntProperty(
@@ -865,9 +876,9 @@ class NODEMAP_AddonPreferences(AddonPreferences):
 
         NODEMAP_PT_presets.draw_panel_header(row)
 
-        layout.prop(settings, "show_by_default", text="Show in New Editors")
+        layout.prop(settings, "show_by_default")
         layout.separator()
-        self._draw_shortcuts(layout, context)
+        self._draw_shortcuts(layout.box(), context)
         layout.separator()
 
     def _draw_layout(self, layout):
@@ -875,90 +886,28 @@ class NODEMAP_AddonPreferences(AddonPreferences):
         self._section_header(layout, "show_layout", "Layout")
         if not self.show_layout:
             return
-        settings = self.settings
         group = layout.column()
-        group.row().prop(settings, "dock_mode", text="Dock Mode", expand=True)
-        col = group.column(align=True)
-        if settings.dock_mode == "CORNER":
-            col.prop(settings, "corner_position", text="Corner")
-        elif settings.dock_mode == "EDGE":
-            col.prop(settings, "edge_position", text="Edge")
-        else:  # FREE
-            col.prop(settings, "offset_x", text="Offset X")
-            col.prop(settings, "offset_y", text="Y")
-            group.prop(settings, "use_snap_to_borders", text="Snap to Borders")
-        group.separator()
-        col = group.column(align=True)
-        col.prop(settings, "minimap_width", text="Size X")
-        col.prop(settings, "minimap_height", text="Y")
-        if settings.show_type_list:
-            col = group.column(align=True)
-            col.prop(settings, "minimap_width_with_list", text="Size X (with List)")
-            col.prop(settings, "minimap_height_with_list", text="Y")
-        group.separator()
-        col = group.column(align=True)
-        col.prop(settings, "max_width_percent", text="Max Width")
-        col.prop(settings, "max_height_percent", text="Max Height")
+        _draw_layout_settings(group, self.settings, advanced=True)
 
     def _draw_objects(self, layout):
         """Draw the Objects section for node, type-list, and wire display."""
         self._section_header(layout, "show_objects", "Objects")
         if not self.show_objects:
             return
+        settings = self.settings
         group = layout.column(align=True)
-        self._draw_show_column(group)
+        _draw_node_settings(group, settings)
         group.separator()
-        self._draw_buttons_column(group.box())
+        box = group.box()
+        box.label(text="Wires")
+        box.prop(settings, "show_wires", text="Show Wires")
+        _draw_wires_settings(box, settings, advanced=True)
+        group.separator()
+        box = group.box()
+        box.label(text="Panel")
+        _draw_button_settings(box, settings)
         group.separator()
         self._draw_type_list(group.box())
-        group.separator()
-        self._draw_wires(group.box())
-
-    def _draw_show_column(self, layout):
-        """Draw the Show column for node and wire visibility."""
-        settings = self.settings
-
-        col = layout.column(heading="Nodes")
-        col.prop(settings, "show_node_colors", text="Node Colors")
-        col.prop(settings, "show_node_outline", text="Node Outline")
-        col.prop(settings, "show_socket_indicators", text="Node Sockets")
-
-        layout.separator()
-        col = layout.column(heading="Labels")
-        col.prop(settings, "show_node_labels", text="Node Labels")
-        sub = col.row()
-        sub.active = settings.show_node_labels
-        sub.prop(settings, "compact_node_labels", text="Node Name Initials")
-        if settings.show_frames:
-            col.prop(settings, "show_frame_labels", text="Frame Labels")
-
-        layout.separator()
-        col = layout.column(heading="Layout")
-        col.prop(settings, "show_frames", text="Frames")
-        col.prop(settings, "show_reroutes", text="Reroutes")
-        col.prop(settings, "show_zone_fills", text="Zone Fills")
-
-    def _draw_buttons_column(self, row):
-        """Draw the Buttons column for the minimap action buttons."""
-        settings = self.settings
-        group = row.column()
-        group.label(text="Overlays")
-        col = row.column()
-        col.active = settings.use_interactive
-        col.prop(settings, "show_list_toggle_button", text="List Toggle")
-        col.prop(settings, "show_follow_view_button", text="Follow View")
-        col.prop(settings, "show_frame_all_button", text="Frame All")
-        col.prop(settings, "show_frame_view_button", text="Frame View")
-        col.prop(settings, "show_frame_selected_button", text="Frame Selected")
-        col.prop(settings, "show_zoom_buttons", text="Zoom Buttons")
-        col.prop(settings, "show_move_button", text="Move Handle")
-
-        col = row.column()
-        col.prop(settings, "reserve_button_space", text="Reserve Space")
-        col.prop(settings, "use_auto_hide_buttons", text="Auto Hide")
-        sub = col.row(align=True)
-        sub.active = settings.use_auto_hide_buttons
-        sub.prop(settings, "buttons_hide_delay", text="Delay")
 
     def _draw_type_list(self, group):
         """Draw the Type List subsection within the Objects group."""
@@ -971,142 +920,28 @@ class NODEMAP_AddonPreferences(AddonPreferences):
         sub.prop(settings, "show_type_list", text="Show Node List")
         group.separator()
 
-        col = group.column()
-        col.active = settings.show_type_list
-        col.row().prop(settings, "type_list_position", text="Position", expand=True)
-        col.prop(settings, "type_list_font_size", text="Font Size")
-        col.prop(settings, "show_node_count", text="Status Bar")
-        col.prop(settings, "show_search_bar", text="Search")
-        col.prop(settings, "search_exact_match")
-        col.prop(settings, "search_case_sensitive")
-        col.prop(settings, "search_labels_only")
-        col.prop(settings, "show_filter_chips", text="Filter Chips")
-        sub = col.row()
-        sub.active = settings.show_node_colors
-        sub.prop(settings, "show_type_colors", text="Type Colors")
-        col.prop(settings, "use_follow_active")
+        _draw_type_list_settings(group, settings, advanced=True)
 
-        col.separator()
-        col.prop(settings, "use_group_by_type")
-        if settings.use_group_by_type:
-            col.row().prop(settings, "type_list_sort", text="Sort", expand=True)
-
-    def _draw_wires(self, group):
-        """Draw the Wires subsection within the Objects group."""
-        settings = self.settings
-        group = group.column()
-        group.label(text="Wires")
-        group.prop(settings, "show_wires", text="Show Wires")
         group.separator()
-        col = group.column()
-        col.active = settings.show_wires
-        col.prop(settings, "show_wire_color", text="Wire Colors")
-        col.prop(settings, "show_dashed_wires", text="Dashed Fields")
-        col.prop(settings, "show_wires_selected", text="Highlight Selections")
-        sub = col.column(heading="Custom Curving")
-        row = sub.row(align=True, heading="")
-        row.prop(settings, "use_custom_noodle_curving", text="")
-        sub = row.row(align=True)
-        sub.active = settings.use_custom_noodle_curving
-        sub.row().prop(settings, "noodle_curving", text="", expand=True)
-        col.prop(settings, "wire_thickness", text="Thickness")
-        col.prop(settings, "wire_opacity", text="Opacity", slider=True)
+        group.prop(settings, "show_search_bar", text="Search Bar")
+        if settings.show_search_bar:
+            _draw_search_settings(group, settings)
 
     def _draw_theme(self, layout):
         """Draw the Theme section for opacity and colors."""
         self._section_header(layout, "show_theme", "Theme")
         if not self.show_theme:
             return
-        settings = self.settings
         group = layout.column()
-        group.prop(settings, "opacity", text="Opacity")
-        group.separator()
-
-        group.row().prop(settings, "background_type", text="Background Type", expand=True)
-        group.prop(settings, "use_custom_background", text="Custom Colors")
-        sub = group.column()
-        if settings.use_custom_background:
-            if settings.background_type in {"LINEAR", "VIGNETTE"}:
-                sub.prop(settings, "high_gradient", text="Gradient High")
-                sub.prop(settings, "low_gradient", text="Gradient Low")
-            else:
-                sub.prop(settings, "high_gradient", text="Color")
-
-        group.separator()
-
-        row = group.row(align=True)
-        row.prop(settings, "use_passepartout", text="Passepartout")
-        sub = row.row(align=True)
-        sub.active = settings.use_passepartout
-        sub.prop(settings, "passepartout_alpha", text="", slider=True)
-
-        row = group.row()
-        row.prop(settings, "use_custom_viewport_fill", text="Custom View Highlight")
-        sub = row.row(align=True)
-        sub.active = settings.use_custom_viewport_fill
-        sub.prop(settings, "viewport_fill_color", text="")
-
-        group.prop(settings, "show_text_shadow", text="Text Outline")
+        _draw_theme_settings(group, self.settings, advanced=True)
 
     def _draw_navigation(self, layout, context):
         """Draw the Navigation section for interaction and input mapping."""
         self._section_header(layout, "show_navigation", "Navigation")
         if not self.show_navigation:
             return
-        settings = self.settings
         group = layout.column()
-
-        col = group.column()
-        col.prop(settings, "use_auto_zoom", text="Auto Zoom")
-        col.prop(settings, "use_follow_view", text="Follow View")
-        col.separator()
-
-        col = group.column()
-        col.prop(settings, "use_interactive", text="Interactive Map")
-
-        sub = col.column()
-        sub.active = settings.use_interactive and not _reduce_motion_enabled()
-        sub.prop(settings, "use_animations", text="Animation Effects")
-
-        group.separator()
-        interaction_column = group.column()
-        interaction_column.active = settings.use_interactive
-        col = interaction_column.column(align=False)
-        col.prop(settings, "left_click_action", text="Left Click")
-        col.prop(settings, "right_click_action", text="Right Click")
-        interaction_column.separator()
-        col = interaction_column.column(align=False)
-        col.prop(settings, "left_drag_action", text="Left Drag")
-        col.prop(settings, "right_drag_action", text="Right Drag")
-        interaction_column.separator()
-        interaction_column.row().prop(settings, "scroll_wheel_mode", expand=True)
-
-        interaction_column.separator()
-        self._draw_key_modifiers(interaction_column)
-
-    def _draw_key_modifiers(self, column):
-        """Draw the key-modifiers reference box."""
-        split = column.split(factor=0.4)
-
-        row = split.row(align=True)
-        row.alignment = "RIGHT"
-
-        box = split.box().column()
-        box.active = False
-        box.label(text="Key Modifiers", icon="INFO")
-        box.separator(type="LINE")
-
-        shortcuts = [
-            ("Ctrl Drag", "Pan View"),
-            ("Shift Drag", "Frame Region (Minimap)"),
-            ("Alt Drag", "Frame Region (Editor)"),
-            ("Alt Scroll", "Toggle Zoom"),
-        ]
-
-        for shortcut, action in shortcuts:
-            split = box.split(factor=0.2, align=True)
-            split.label(text=shortcut)
-            split.label(text=action)
+        _draw_navigation_settings(group, self.settings, advanced=True)
 
     def _draw_shortcuts(self, layout, context):
         """Draw the Shortcuts section reflecting the user keymap."""

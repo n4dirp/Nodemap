@@ -24,6 +24,7 @@ from ..core.constants import (
     SEARCH_BAR_MAX_WIDTH,
     TYPE_LIST_ANIM_AWAIT_TIMEOUT,
     TYPE_LIST_FONT_ID,
+    TYPE_LIST_FONT_SIZE,
     TYPE_LIST_MIN_LABEL_W,
     TYPE_LIST_ROW_HEIGHT_OFFSET,
 )
@@ -101,8 +102,7 @@ def _step_list_width(state: MinimapState, settings, panel_w: float, panel_h: flo
 
     state.list.list_placement = _list_placement(panel_w, panel_h, str(getattr(settings, "type_list_position", "AUTO")))
 
-    list_font_size = settings.type_list_font_size
-    target_width = _get_type_list_width(settings, state, panel_w, ui_scale, list_font_size, panel_h)
+    target_width = _get_type_list_width(settings, state, panel_w, ui_scale, TYPE_LIST_FONT_SIZE, panel_h)
 
     # During an interactive width drag, the live pixel width wins.
     if state.list.dragging_width is not None:
@@ -228,7 +228,7 @@ def _build_type_list_cache(
     type_stats = tree_data.get("type_stats") or {}
 
     font_id = TYPE_LIST_FONT_ID
-    font_size = int(settings.type_list_font_size * ui_scale)
+    font_size = int(TYPE_LIST_FONT_SIZE * ui_scale)
     blf.size(font_id, font_size)
 
     children = tree_data.get("type_nodes") or {}
@@ -1838,7 +1838,7 @@ def _draw_list_footer(
 
     clip_x, clip_y, clip_w, clip_h = footer_scissor
     font_id = TYPE_LIST_FONT_ID
-    font_size = int(settings.type_list_font_size * ui_scale)
+    font_size = int(TYPE_LIST_FONT_SIZE * ui_scale)
     blf.size(font_id, font_size)
 
     with_shadow = settings.show_text_shadow
@@ -2020,7 +2020,7 @@ def _draw_type_list(
     meta_by_name = tree_data.get("type_node_meta") or {}
     layout = state.cache.list_layout or {}
 
-    font_size = layout.get("font_size", int(settings.type_list_font_size * ui_scale))
+    font_size = layout.get("font_size", int(TYPE_LIST_FONT_SIZE * ui_scale))
     row_h = layout.get("row_h", 16.0)
     line_h = layout.get("line_h", 12.0)
     widest_count = layout.get("widest_count", 0.0)

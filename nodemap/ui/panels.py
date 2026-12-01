@@ -11,6 +11,16 @@ from ..core.helpers import get_addon_preferences
 from ..core.icons import _nodemap_icon_id
 from ..core.state import _state
 from .presets import PRESET_SUBDIR
+from .settings_draw import (
+    _draw_button_settings,
+    _draw_layout_settings,
+    _draw_navigation_settings,
+    _draw_node_settings,
+    _draw_search_settings,
+    _draw_theme_settings,
+    _draw_type_list_settings,
+    _draw_wires_settings,
+)
 
 
 class NodemapSidebarPanel(Panel):
@@ -40,7 +50,10 @@ class NODEMAP_PT_settings(NodemapSidebarPanel):
     def draw(self, context):
         """Draw the minimap toggle with preset and preferences shortcuts."""
         layout = self.layout
+        layout.use_property_split = True
+        layout.use_property_decorate = False
         minimap_state = _state()
+        prefs = get_addon_preferences(context)
 
         layout.operator(
             "nodemap.toggle",
@@ -49,6 +62,8 @@ class NODEMAP_PT_settings(NodemapSidebarPanel):
             icon_value=_nodemap_icon_id(),
         )
         layout.operator("nodemap.open_preferences", text="Preferences", icon="PREFERENCES")
+        layout.separator()
+        layout.prop(prefs.settings, "show_by_default", text="Show by Default")
 
 
 class NODEMAP_PT_navigation(NodemapSidebarPanel):
@@ -66,16 +81,8 @@ class NODEMAP_PT_navigation(NodemapSidebarPanel):
         prefs = get_addon_preferences(context)
         if prefs is None:
             return
-        settings = prefs.settings
         layout.active = _state().enabled
-
-        flow = layout.grid_flow(row_major=False, columns=1, even_columns=True, even_rows=True, align=True)
-        flow.prop(settings, "use_interactive", text="Interactive Map")
-        sub = flow.row(align=True)
-        sub.active = settings.use_interactive
-        sub.prop(settings, "use_animations", text="Animation Effects")
-        flow.prop(settings, "use_follow_view", text="Follow View")
-        flow.prop(settings, "use_auto_zoom", text="Auto Zoom")
+        _draw_navigation_settings(layout, prefs.settings)
 
 
 class NODEMAP_PT_overlays(NodemapSidebarPanel):
@@ -91,7 +98,7 @@ class NODEMAP_PT_overlays(NodemapSidebarPanel):
 class NODEMAP_PT_objects(NodemapSidebarPanel):
     """Expose which editor objects appear on the minimap."""
 
-    bl_label = "Map Objects"
+    bl_label = "Objects"
     bl_parent_id = "NODEMAP_PT_overlays"
     bl_order = 0
 
@@ -106,42 +113,16 @@ class NODEMAP_PT_objects(NodemapSidebarPanel):
         layout.use_property_split = True
         layout.use_property_decorate = False
 
-        col = layout.column()
-        col.prop(settings, "show_frames", text="Frames")
-        col.prop(settings, "show_node_colors", text="Node Colors")
-        col.prop(settings, "show_node_outline", text="Node Outline")
-        col.prop(settings, "show_socket_indicators", text="Node Sockets")
-        col.prop(settings, "show_reroutes", text="Wire Reroutes")
-        col.prop(settings, "show_zone_fills", text="Zone Fills")
-
-        header, body = layout.panel("NODEMAP_PT_labels", default_closed=True)
-        header.label(text="Labels")
-        if body:
-            col = body.column()
-            col.prop(settings, "show_frame_labels", text="Frame Labels")
-            col.prop(settings, "show_node_labels", text="Node Labels")
-            col.prop(settings, "compact_node_labels", text="Name Initials")
+        _draw_node_settings(layout, settings)
 
         header, body = layout.panel("NODEMAP_PT_wires", default_closed=True)
         header.use_property_split = False
         header.prop(settings, "show_wires", text="Wires")
         if body:
             body.active = settings.show_wires
-            col = body.column()
-            col.use_property_split = True
-            col.use_property_decorate = False
-
-            col.prop(settings, "show_wire_color", text="Wire Colors")
-            col.prop(settings, "show_dashed_wires", text="Dashed Wires")
-            col.prop(settings, "wire_opacity", text="Opacity", slider=True)
-
-            row = col.row(heading="Curving")
-            row.prop(settings, "use_custom_noodle_curving", text="")
-            sub = row.row()
-            sub.active = settings.use_custom_noodle_curving
-            sub.prop(settings, "noodle_curving", text="", slider=True)
-
-            col.prop(settings, "wire_thickness", text="Thickness", slider=True)
+            body.use_property_split = True
+            body.use_property_decorate = False
+            _draw_wires_settings(body, settings)
 
 
 class NODEMAP_PT_type_list(NodemapSidebarPanel):
@@ -177,18 +158,10 @@ class NODEMAP_PT_type_list(NodemapSidebarPanel):
 
         body = layout.column()
         body.active = settings.show_type_list
+        body.use_property_split = True
+        body.use_property_decorate = False
 
-        col = body.column()
-        col.use_property_split = True
-        col.use_property_decorate = False
-
-        col.prop(settings, "use_follow_active", text="Scroll to Active")
-        col.prop(settings, "use_group_by_type")
-        col.prop(settings, "show_node_count", text="Status Bar")
-        sub = col.row(align=True)
-        sub.active = settings.show_node_colors
-        sub.prop(settings, "show_type_colors", text="Type Colors")
-        col.prop(settings, "type_list_position", text="Position")
+        _draw_type_list_settings(body, settings)
 
 
 class NODEMAP_PT_search(NodemapSidebarPanel):
@@ -218,9 +191,7 @@ class NODEMAP_PT_search(NodemapSidebarPanel):
         col.use_property_split = True
         col.use_property_decorate = False
 
-        col.prop(settings, "search_exact_match", text="Exact Match")
-        col.prop(settings, "search_case_sensitive", text="Case Sensitive")
-        col.prop(settings, "search_labels_only", text="Labels Only")
+        _draw_search_settings(col, settings)
 
 
 class NODEMAP_PT_frame(NodemapSidebarPanel):
@@ -244,7 +215,7 @@ class NODEMAP_PT_frame(NodemapSidebarPanel):
 class NODEMAP_PT_buttons(NodemapSidebarPanel):
     """Expose minimap overlay button settings."""
 
-    bl_label = "Panel Overlays"
+    bl_label = "Panel"
     bl_parent_id = "NODEMAP_PT_overlays"
     bl_order = 2
 
@@ -269,17 +240,7 @@ class NODEMAP_PT_buttons(NodemapSidebarPanel):
         col.use_property_split = True
         col.use_property_decorate = False
 
-        col.prop(settings, "show_list_toggle_button", text="List Toggle")
-        col.prop(settings, "show_follow_view_button", text="Follow View")
-        col.prop(settings, "show_frame_selected_button", text="Frame Selected")
-        col.prop(settings, "show_frame_view_button", text="Frame View")
-        col.prop(settings, "show_frame_all_button", text="Frame All")
-        col.prop(settings, "show_zoom_buttons", text="Zoom Control")
-        col.prop(settings, "show_move_button", text="Move Handle")
-
-        col.separator()
-        col.prop(settings, "reserve_button_space", text="Reserve Space")
-        col.prop(settings, "use_auto_hide_buttons", text="Auto Hide")
+        _draw_button_settings(col, settings)
 
 
 class NODEMAP_PT_theme(NodemapSidebarPanel):
@@ -301,29 +262,29 @@ class NODEMAP_PT_theme(NodemapSidebarPanel):
         col.use_property_split = True
         col.use_property_decorate = False
 
-        col.prop(settings, "opacity", text="Opacity")
+        _draw_theme_settings(col, settings)
 
-        row = col.row(align=True, heading="View Highlight")
-        row.prop(settings, "use_custom_viewport_fill", text="")
-        sub = row.row(align=True)
-        sub.active = settings.use_custom_viewport_fill
-        sub.prop(settings, "viewport_fill_color", text="")
 
-        row = col.row(align=True, heading="Passepartout")
-        row.prop(settings, "use_passepartout", text="")
-        sub = row.row(align=True)
-        sub.active = settings.use_passepartout
-        sub.prop(settings, "passepartout_alpha", text="")
+class NODEMAP_PT_layout(NodemapSidebarPanel):
+    """Expose minimap layout and docking settings."""
 
-        col.prop(settings, "background_type", text="Background")
-        col.prop(settings, "use_custom_background", text="Custom Colors")
+    bl_label = "Layout"
+    bl_order = 4
 
-        if settings.use_custom_background:
-            if settings.background_type in {"LINEAR", "VIGNETTE"}:
-                col.prop(settings, "high_gradient", text="High")
-                col.prop(settings, "low_gradient", text="Low")
-            else:
-                col.prop(settings, "high_gradient", text="Color")
+    def draw(self, context):
+        """Draw dock mode and position options."""
+        layout = self.layout
+        prefs = get_addon_preferences(context)
+        if prefs is None:
+            return
+        settings = prefs.settings
+        layout.active = _state().enabled
+
+        col = layout.column()
+        col.use_property_split = True
+        col.use_property_decorate = False
+
+        _draw_layout_settings(col, settings)
 
 
 def draw_minimap_header_button(self, context):
@@ -359,4 +320,5 @@ classes = (
     NODEMAP_PT_search,
     NODEMAP_PT_buttons,
     NODEMAP_PT_theme,
+    NODEMAP_PT_layout,
 )

@@ -23,7 +23,6 @@ settings.show_type_list = False
 settings.show_type_colors = True
 settings.use_group_by_type = True
 settings.type_list_sort = "NAME"
-settings.type_list_font_size = 11
 settings.type_list_width = 256
 settings.type_list_height = 160
 settings.type_list_position = "AUTO"

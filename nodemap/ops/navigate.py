@@ -21,6 +21,7 @@ from ..core.constants import (
     SCROLLBAR_HIT_PAD,
     SMOOTH_DAMP_STILL,
     TYPE_LIST_FONT_ID,
+    TYPE_LIST_FONT_SIZE,
     WHEEL_ZOOM_IN,
     WHEEL_ZOOM_OUT,
 )
@@ -1158,7 +1159,7 @@ class NODEMAP_OT_navigate(Operator):
                             state.list.search_query,
                             self._mouse_x,
                             state.list.search_text_start_x,
-                            settings.type_list_font_size,
+                            TYPE_LIST_FONT_SIZE,
                         )
                     else:
                         state.list.search_cursor = len(state.list.search_query)
