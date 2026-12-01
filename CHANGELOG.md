@@ -14,6 +14,7 @@
 - A Layout panel in the Node Editor sidebar with the dock mode and position options
 
 ### Changed
+- The Unlinked filter and `[U]` marker now find nodes with no outgoing links, including dead ends with connected inputs, instead of only fully isolated nodes
 - Quick filter chips are now separate rounded buttons with a gap between them instead of one joined bar
 - In a narrow toolbar, the search bar and list buttons that no longer fit are hidden instead of stretching or overlapping
 - The node list font size is now fixed to the standard size; the Font Size setting was removed and is ignored

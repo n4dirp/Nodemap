@@ -116,7 +116,7 @@ LIST_COUNT_GAP: float = 4.0
 LIST_FOOTER_HEIGHT: float = 16.0
 SCROLLBAR_HIT_PAD: float = 6.0
 TYPE_LIST_ANIM_DURATION: float = 0.08
-EMPTY_FINGERPRINT: tuple = (0, 0.0, "", 0, 0, 0, 0.0, 0.0, 0, 0, 0)
+EMPTY_FINGERPRINT: tuple = (0, 0.0, "", 0, 0, 0, 0.0, 0.0, 0, 0, 0, 0)
 
 # Scrollbar appearance
 SCROLLBAR_THICKNESS: float = 2.0

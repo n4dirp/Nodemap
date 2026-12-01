@@ -392,10 +392,12 @@ def _get_tree_snapshot(
 ) -> tuple[tuple, tuple[float, float, float, float], int, tuple[float, float, float, float] | None]:
     """Return ``(fingerprint, raw bounds, drawable node count, selected_bounds)`` in a single RNA pass.
 
-    The fingerprint matches :func:`get_tree_fingerprint`; bounds use the same
-    clamped dims as :func:`_get_node_tree_bounds`; the count excludes FRAME
-    and REROUTE nodes. ``selected_bounds`` is the bounding box of selected
-    nodes or ``None`` when nothing is selected.
+    The fingerprint matches :func:`get_tree_fingerprint` and includes an
+    order-independent link endpoint signature, so rewires that keep the link
+    count stable still invalidate the compile. Bounds use the same clamped
+    dims as :func:`_get_node_tree_bounds`; the count excludes FRAME and
+    REROUTE nodes. ``selected_bounds`` is the bounding box of selected nodes
+    or ``None`` when nothing is selected.
     """
     if not node_tree or not hasattr(node_tree, "nodes") or len(node_tree.nodes) == 0:
         return EMPTY_FINGERPRINT, (0.0, 0.0, 200.0, 200.0), 0, None
@@ -473,7 +475,18 @@ def _get_tree_snapshot(
         if node_y > max_y:
             max_y = node_y
 
-    links_count = len(node_tree.links) if hasattr(node_tree, "links") else 0
+    links_count = 0
+    link_sum = 0
+    if hasattr(node_tree, "links"):
+        links = node_tree.links
+        links_count = len(links)
+        # An order-independent endpoint signature catches link rewires that
+        # keep the link count unchanged.
+        for link in links:
+            from_node = link.from_node
+            to_node = link.to_node
+            if from_node and to_node:
+                link_sum += hash((from_node.name, to_node.name))
     active_node_name = ""
     if include_selection:
         active_node = nodes.active
@@ -492,6 +505,7 @@ def _get_tree_snapshot(
         links_count,
         label_sum,
         color_sum,
+        link_sum,
     )
     bounds = (min_x, min_y, max_x, max_y) if min_x != float("inf") else (0.0, 0.0, 200.0, 200.0)
     selected_bounds = (sel_min_x, sel_min_y, sel_max_x, sel_max_y) if sel_min_x != float("inf") else None

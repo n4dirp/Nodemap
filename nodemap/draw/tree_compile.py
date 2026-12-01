@@ -254,7 +254,9 @@ def _classify_nodes(
     return node_data, bounds, origin, sorted_items
 
 
-def _build_node_infos(sorted_items, node_data, active_node, linked_names, colors, settings, master_alpha) -> dict:
+def _build_node_infos(
+    sorted_items, node_data, active_node, linked_output_names, colors, settings, master_alpha
+) -> dict:
     """Assemble per-node info, socket dots, wire endpoints, and type stats."""
     # Hoisted settings lookups (avoid repeated attribute lookups in loops)
     show_frames = settings.show_frames
@@ -343,7 +345,7 @@ def _build_node_infos(sorted_items, node_data, active_node, linked_names, colors
             traits |= TRAIT_MUTED
         if getattr(node, "hide", False):
             traits |= TRAIT_HIDDEN
-        if node.name not in linked_names:
+        if not is_frame and len(node.outputs) > 0 and node.name not in linked_output_names:
             traits |= TRAIT_UNLINKED
         if is_frame:
             traits |= TRAIT_FRAME
@@ -774,17 +776,17 @@ def _compile_tree_data(shared: SharedTreeCache, node_tree, colors, settings, mas
     tree_data["bounds"] = bounds
     tree_data["origin"] = origin
 
-    # Nodes touched by at least one link; the Unlinked chip reads this set.
-    linked_names: set[str] = set()
+    # Nodes whose output feeds at least one link. The Unlinked trait reads this
+    # set, so a dead end with connected inputs still counts as unlinked.
+    linked_output_names: set[str] = set()
     for link in node_tree.links:
         from_node = link.from_node
         to_node = link.to_node
         if not from_node or not to_node:
             continue
-        linked_names.add(from_node.name)
-        linked_names.add(to_node.name)
+        linked_output_names.add(from_node.name)
 
-    built = _build_node_infos(sorted_items, node_data, active_node, linked_names, colors, settings, master_alpha)
+    built = _build_node_infos(sorted_items, node_data, active_node, linked_output_names, colors, settings, master_alpha)
     out_pos = built["out_pos"]
     in_pos = built["in_pos"]
     default_socket_color = built["default_socket_color"]
@@ -858,7 +860,7 @@ def _compile_tree_data(shared: SharedTreeCache, node_tree, colors, settings, mas
                 traits |= TRAIT_MUTED
             if getattr(node, "hide", False):
                 traits |= TRAIT_HIDDEN
-            if node.name not in linked_names:
+            if len(node.outputs) > 0 and node.name not in linked_output_names:
                 traits |= TRAIT_UNLINKED
             reroute_traits[node.name] = traits
             reroute_node_meta[node.name] = _node_display_meta(node, active_node)
