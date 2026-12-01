@@ -139,9 +139,10 @@ SEARCH_BAR_MIN_WIDTH: float = 80.0
 SEARCH_BAR_MAX_WIDTH: float = 116.0
 
 # Quick-filter chip row metrics: fixed chip height (clear of the largest
-# type-list font) and horizontal text padding.
+# type-list font), horizontal text padding, and the gap between chips.
 CHIP_HEIGHT: int = 16
 CHIP_PAD_X: float = 4.0
+CHIP_GAP: float = 3.0
 
 # ---------------------------------------------------------------------------
 # Animations

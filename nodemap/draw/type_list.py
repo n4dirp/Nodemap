@@ -37,6 +37,9 @@ from ..core.list_filter import (
     _ROW_CHILD,
     _ROW_HEADER,
     CHIP_IN_VIEW,
+    TRAIT_FRAME,
+    TRAIT_MUTED,
+    TRAIT_UNLINKED,
     _iter_type_list_layout,
     filter_chip_nodes,
     filter_type_list,
@@ -68,8 +71,41 @@ from .scrollbar import _draw_list_scrollbar_core, _scrollbar_thickness
 
 _DEFAULT_ENTRY = ("", 0.0, 1)
 
+# State suffixes appended to list row labels so muted and unlinked nodes stay
+# recognizable while their minimap tint alone would not tell them apart.
+_MUTED_SUFFIX = " [M]"
+_UNLINKED_SUFFIX = " [U]"
+
 # Caret width in the search bar, in ui_scale units.
 _CARET_WIDTH: float = 2.0
+
+
+def _node_state_suffix(traits: int) -> str:
+    """Return the state suffix for a node's compile-time trait flags."""
+    suffix = ""
+    if traits & TRAIT_MUTED:
+        suffix += _MUTED_SUFFIX
+    # Frames are unlinked by nature, so the flag would be noise on every frame.
+    if traits & TRAIT_UNLINKED and not traits & TRAIT_FRAME:
+        suffix += _UNLINKED_SUFFIX
+    return suffix
+
+
+def _common_group_traits(label: str, count: int, children: dict, traits: dict) -> int:
+    """Return the trait flags shared by every node in a type group.
+
+    A group header only shows a state when all of its nodes carry it; a
+    single-node group (no child rows) simply shows that node's state.
+    """
+    names = children.get(label, ())
+    if not names:
+        return 0
+    if count <= 1:
+        return traits.get(names[0], 0)
+    common = traits.get(names[0], 0)
+    for name in names[1:]:
+        common &= traits.get(name, 0)
+    return common
 
 
 def _footer_stats_text(node_count: int, selected_count: int) -> str:
@@ -238,13 +274,14 @@ def _build_type_list_cache(
     case_sensitive = settings.search_case_sensitive
     labels_only = bool(getattr(settings, "search_labels_only", False))
     meta_by_name = tree_data.get("type_node_meta") or {}
+    traits = tree_data.get("type_node_traits") or {}
 
     # Quick-filter chips narrow the same inputs the query stage consumes, so
     # counts, groups, and child rows compose without touching the matcher.
     keep = filter_chip_nodes(
         children,
         state.list.chips,
-        tree_data.get("type_node_traits") or {},
+        traits,
         tree_data.get("type_node_bounds") or {},
         state.list.view_rect,
     )
@@ -275,7 +312,7 @@ def _build_type_list_cache(
 
         widest_child = 0.0
         for _kind, label, node_name, _local_y in rows:
-            text_w = blf.dimensions(font_id, _child_label_text(node_name, meta_by_name, label))[0]
+            text_w = blf.dimensions(font_id, _child_label_text(node_name, meta_by_name, label, traits))[0]
             widest_child = max(widest_child, text_w)
 
         footer_selected = sum(1 for _label, node_name in nodes if _node_is_selected(meta_by_name, node_name))
@@ -381,7 +418,7 @@ def _build_type_list_cache(
     for kind, label, node_name, _local_y in rows:
         if kind == _ROW_HEADER:
             full_count = entry_map.get(label, _DEFAULT_ENTRY)[2]
-            text = _type_header_text(label, full_count, filtered_children, meta_by_name)
+            text = _type_header_text(label, full_count, filtered_children, meta_by_name, traits)
             width = blf.dimensions(font_id, text)[0]
             if full_count > 1:
                 widest_header_count = max(widest_header_count, width)
@@ -389,7 +426,8 @@ def _build_type_list_cache(
                 widest_header_plain = max(widest_header_plain, width)
         else:
             widest_child = max(
-                widest_child, blf.dimensions(font_id, _child_label_text(node_name, meta_by_name, label))[0]
+                widest_child,
+                blf.dimensions(font_id, _child_label_text(node_name, meta_by_name, label, traits))[0],
             )
 
     state.cache.list_key = key
@@ -708,39 +746,72 @@ def _header_is_fully_active(
     return label == type_active and selected_count >= full_count
 
 
-def _type_header_text(label: str, count: int, children: dict, meta_by_name: dict) -> str:
-    """Return header text, appending the lone node's title only when it adds information."""
-    if count != 1:
-        return label
-
+def _type_header_parts(
+    label: str,
+    count: int,
+    children: dict,
+    meta_by_name: dict,
+    traits: dict | None = None,
+) -> tuple[str, str]:
+    """Return header text split into its label and its state suffix."""
+    text = label
     names = children.get(label, ())
-    if not names:
-        return label
 
-    meta = (meta_by_name or {}).get(names[0])
-    if meta is None:
-        return label
+    if count == 1 and names:
+        meta = (meta_by_name or {}).get(names[0])
+        if meta is not None:
+            node_label, tree_name = meta[0], meta[1]
+            if node_label and node_label != label:
+                text = f"{label} ({node_label})"
+            elif tree_name and tree_name != label:
+                text = f"{label} ({tree_name})"
 
-    node_label, tree_name = meta[0], meta[1]
-    if node_label and node_label != label:
-        return f"{label} ({node_label})"
-    if tree_name and tree_name != label:
-        return f"{label} ({tree_name})"
-    return label
+    return text, _node_state_suffix(_common_group_traits(label, count, children, traits or {}))
 
 
-def _child_label_text(node_name: str, meta_by_name: dict, type_label: str = "") -> str:
-    """Return child row text, appending the title only when it adds information."""
+def _type_header_text(
+    label: str,
+    count: int,
+    children: dict,
+    meta_by_name: dict,
+    traits: dict | None = None,
+) -> str:
+    """Return full header text, appending the lone node's title and shared states."""
+    text, suffix = _type_header_parts(label, count, children, meta_by_name, traits)
+    return text + suffix
+
+
+def _child_label_parts(
+    node_name: str,
+    meta_by_name: dict,
+    type_label: str = "",
+    traits: dict | None = None,
+) -> tuple[str, str]:
+    """Return child row text split into its label and its state suffix."""
     meta = (meta_by_name or {}).get(node_name)
     if meta is None:
-        return node_name
+        text = node_name
+    else:
+        label, tree_name = meta[0], meta[1]
+        if label and label != tree_name and label != type_label:
+            text = f"{node_name} ({label})"
+        elif tree_name:
+            text = tree_name
+        else:
+            text = node_name
 
-    label, tree_name = meta[0], meta[1]
-    if label and label != tree_name and label != type_label:
-        return f"{node_name} ({label})"
-    if tree_name:
-        return tree_name
-    return node_name
+    return text, _node_state_suffix((traits or {}).get(node_name, 0))
+
+
+def _child_label_text(
+    node_name: str,
+    meta_by_name: dict,
+    type_label: str = "",
+    traits: dict | None = None,
+) -> str:
+    """Return full child row text, appending the title and node states when they add information."""
+    text, suffix = _child_label_parts(node_name, meta_by_name, type_label, traits)
+    return text + suffix
 
 
 def _active_node_name(meta_by_name: dict | None) -> str | None:
@@ -1221,6 +1292,7 @@ def _compute_zone_geometry(
     tree_data = state.tree_data() or {}
     type_colors = tree_data.get("type_colors") or {}
     type_node_colors = tree_data.get("type_node_colors") or {}
+    type_node_traits = tree_data.get("type_node_traits") or {}
     type_selected_counts = layout.get("selected_counts")
     if type_selected_counts is None:
         type_selected_counts = tree_data.get("type_selected_counts") or {}
@@ -1330,6 +1402,7 @@ def _compute_zone_geometry(
         "active_border_color": active_border_color,
         "type_colors": type_colors,
         "type_node_colors": type_node_colors,
+        "type_node_traits": type_node_traits,
         "type_selected_counts": type_selected_counts,
         "type_active": type_active,
         "hover_color": hover_color,
@@ -1626,9 +1699,11 @@ def _draw_list_text(
     selection_color = geo["selection_color"]
     active_color = geo["active_color"]
     match_color = geo["match_color"]
+    state_color = geo["footer_color"]
 
     type_active = geo["type_active"]
     type_selected_counts = geo["type_selected_counts"]
+    traits = geo.get("type_node_traits") or {}
     children = geo["children"]
 
     search_pill_y = geo["search_pill_y"]
@@ -1790,7 +1865,7 @@ def _draw_list_text(
             else:
                 label_color = text_color
 
-            header_text = _type_header_text(label, full_count, children, meta_by_name)
+            header_text, state_suffix = _type_header_parts(label, full_count, children, meta_by_name, traits)
 
             # Headers without a count use the full zone width; the view
             # scissor clips them at the zone edge instead of the count column.
@@ -1807,6 +1882,12 @@ def _draw_list_text(
                 norm_query,
                 case_sensitive,
             )
+
+            if state_suffix:
+                state_x = label_x + blf.dimensions(font_id, header_text)[0]
+                blf.position(font_id, state_x, text_y, 0)
+                blf.color(font_id, *state_color)
+                blf.draw(font_id, state_suffix)
 
             # Single-node groups already show the node's name in the header
             # text, so their redundant count of 1 is omitted.
@@ -1826,7 +1907,7 @@ def _draw_list_text(
 
             blf.clipping(font_id, content_left, clip_top, row_clip_right, clip_bottom)
 
-            label_text = _child_label_text(node_name, meta_by_name, label)
+            label_text, state_suffix = _child_label_parts(node_name, meta_by_name, label, traits)
 
             _draw_text_with_match(
                 font_id,
@@ -1838,6 +1919,12 @@ def _draw_list_text(
                 norm_query,
                 case_sensitive,
             )
+
+            if state_suffix:
+                state_x = child_label_x + blf.dimensions(font_id, label_text)[0]
+                blf.position(font_id, state_x, text_y, 0)
+                blf.color(font_id, *state_color)
+                blf.draw(font_id, state_suffix)
 
     blf.disable(font_id, blf.CLIPPING)
 

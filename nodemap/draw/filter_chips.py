@@ -3,16 +3,11 @@
 import blf
 import gpu
 
-from ..core.buttons import _row_hover_geometry, _row_radii
-from ..core.constants import BUTTON_HOVER_ALPHA, CHIP_HEIGHT, CHIP_PAD_X, TYPE_LIST_FONT_ID
+from ..core.constants import BUTTON_HOVER_ALPHA, CHIP_GAP, CHIP_HEIGHT, CHIP_PAD_X, TYPE_LIST_FONT_ID
 from ..core.list_filter import CHIP_LABELS, FILTER_CHIPS
 from ..core.state import MinimapState
 from ..core.theme import _alpha_mul
-from .gpu_draw import (
-    _draw_filled_rounded_rect,
-    _draw_filled_rounded_rect_varying,
-    _draw_rounded_rect_border_varying_sides,
-)
+from .gpu_draw import _draw_filled_rounded_rect, _draw_rounded_rect_border
 from .minimap_buttons import _resolve_button_theme
 
 # Text alpha of an inactive chip label.
@@ -41,34 +36,41 @@ def _layout_filter_chips(
     """Return the chip row height and the hit rects of the chips that fit.
 
     The visible chips (In View, Muted, Unlinked, Selected, in priority
-    order) split the zone width evenly, edge to edge, so the row always
-    spans the full toolbar width. Chips that would fall below their label's
-    minimum width are culled, lowest priority first, so a narrow minimap
-    keeps the most useful chips. A zone too narrow for even the first chip
-    reserves no band, so the list keeps its full height instead of an empty
-    strip.
+    order) are laid out as separate buttons with a gap between them. They
+    split the available width evenly, so a chip never shrinks below its
+    label's minimum width. Chips that would not fit are culled, lowest
+    priority first, so a narrow minimap keeps the most useful chips. A zone
+    too narrow for even the first chip reserves no band, so the list keeps
+    its full height instead of an empty strip.
     """
     chip_h = _chip_row_height(ui_scale)
+    gap = round(CHIP_GAP * ui_scale)
     min_widths = [_chip_width(CHIP_LABELS[chip], font_id, font_size, ui_scale) for chip in FILTER_CHIPS]
-    cursor = 0
+
+    # Add chips while the even split still covers the widest label kept so far.
     count = 0
+    widest = 0.0
     for min_width in min_widths:
-        if cursor + min_width > zone_w:
+        next_count = count + 1
+        free_w = zone_w - (next_count - 1) * gap
+        next_widest = max(widest, min_width)
+        if free_w < next_count * next_widest:
             break
-        cursor += min_width
-        count += 1
+        widest = next_widest
+        count = next_count
     if count == 0:
         return 0.0, {}
 
-    # Even split across the full zone width; the last chip absorbs the
-    # rounding remainder so the row spans exactly zone_x .. zone_x + zone_w.
-    base_w = round(zone_w / count)
+    # Even split across the free width after the gaps; the last chip absorbs
+    # the rounding remainder so the row spans exactly zone_x .. zone_x + zone_w.
+    free_w = zone_w - (count - 1) * gap
+    base_w = round(free_w / count)
     rects: dict[str, tuple[float, float, float, float]] = {}
     x = zone_x
     for index in range(count):
-        width = base_w if index < count - 1 else round(zone_w - index * base_w)
+        width = base_w if index < count - 1 else round(zone_x + zone_w - x)
         rects[FILTER_CHIPS[index]] = (x, row_top - chip_h, width, chip_h)
-        x += width
+        x += width + gap
     return chip_h, rects
 
 
@@ -83,14 +85,14 @@ def _draw_filter_chips(
 ) -> None:
     """Paint the quick-filter chips and their active state.
 
-    The chips form one combined row like the frame buttons: edge to edge,
-    only the row's external corners round, and each seam is stroked once.
+    Each chip is a standalone regular button: its own rounded fill, border,
+    and hover overlay, with a gap to the next chip.
     """
     rects = state.list.chip_rects
     if not rects:
         return
 
-    # The row shares the regular button chrome: the wider fill radius keeps
+    # The chips share the regular button chrome: the wider fill radius keeps
     # the anti-aliased edge smooth while the border keeps the base radius.
     theme = _resolve_button_theme(colors, master_alpha, ui_scale)
 
@@ -100,52 +102,44 @@ def _draw_filter_chips(
     text_color = theme.regular_text_selected
     inactive_text = _alpha_mul(colors["regular_text"], _INACTIVE_TEXT_ALPHA * master_alpha)
 
-    ordered = list(rects)
-    count = len(ordered)
-
     # Paint all chrome before any label: text drawing resets GPU blending to
     # NONE, which would render later fills and text shadows as solid blocks.
     gpu.state.blend_set("ALPHA")
 
-    # Row shadow, matching the frame-row chrome.
-    if count > 1:
-        shadow_color = (0, 0, 0, 0.15 * master_alpha)
-        row_x = rects[ordered[0]][0]
-        row_y = rects[ordered[0]][1]
-        row_w = sum(rects[chip][2] for chip in ordered)
-        _draw_filled_rounded_rect(
-            row_x + theme.radius, row_y - 1, row_w - 2 * theme.radius, 1, 0, shadow_color, mvp=mvp
-        )
-
-    for index, chip in enumerate(ordered):
-        chip_x, chip_y, chip_w, chip_h = rects[chip]
+    for chip, (chip_x, chip_y, chip_w, chip_h) in rects.items():
         active = chip in state.list.chips
-        fill_radii = _row_radii(index, count, theme.fill_radius)
-        _draw_filled_rounded_rect_varying(
-            chip_x, chip_y, chip_w, chip_h, fill_radii, active_fill if active else inactive_fill, mvp=mvp
-        )
-        border_radii = _row_radii(index, count, theme.radius)
-        _draw_rounded_rect_border_varying_sides(
+        _draw_filled_rounded_rect(
             chip_x,
             chip_y,
             chip_w,
             chip_h,
-            border_radii,
+            theme.fill_radius,
+            active_fill if active else inactive_fill,
+            mvp=mvp,
+        )
+        _draw_rounded_rect_border(
+            chip_x,
+            chip_y,
+            chip_w,
+            chip_h,
+            theme.radius,
             theme.regular_border,
             theme.border_width,
-            skip_left=index > 0,
             mvp=mvp,
         )
 
-    for index, chip in enumerate(ordered):
+    for chip, (chip_x, chip_y, chip_w, chip_h) in rects.items():
         active = chip in state.list.chips
         if state.list.hovered_chip != chip or active:
             continue
-        chip_x, chip_y, chip_w, chip_h = rects[chip]
-        hover_radius = max(2.0, theme.fill_radius - 1)
-        hover_x, hover_width, hover_radii = _row_hover_geometry(chip_x, chip_w, index, count, hover_radius)
-        _draw_filled_rounded_rect_varying(
-            hover_x, chip_y + 1, hover_width, chip_h - 2, hover_radii, hover_fill, mvp=mvp
+        _draw_filled_rounded_rect(
+            chip_x + 1,
+            chip_y + 1,
+            chip_w - 2,
+            chip_h - 2,
+            max(2.0, theme.fill_radius - 1),
+            hover_fill,
+            mvp=mvp,
         )
 
     font_id = TYPE_LIST_FONT_ID
