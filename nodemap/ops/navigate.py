@@ -822,9 +822,13 @@ class NODEMAP_OT_navigate(Operator):
                         return {"RUNNING_MODAL"}
                     state.interaction.pressed = True
                     self._anim.cancel_smooth(context)
-                    if _in_list_zone(self._mouse_x, self._mouse_y, state):
+                    if _in_list_view(self._mouse_x, self._mouse_y, state):
                         self._list_mmb_dragging = True
                         self._list_mmb_drag_start = (self._mouse_x, self._mouse_y)
+                    elif _in_list_zone(self._mouse_x, self._mouse_y, state):
+                        # Middle-drag over the list chrome (toolbar, chips,
+                        # footer) does nothing.
+                        return {"RUNNING_MODAL"}
                     elif _is_in_navigation_area(self._mouse_x, self._mouse_y, state):
                         self._mmb_dragging = True
                         self._mmb_drag_start = (self._mouse_x, self._mouse_y)
