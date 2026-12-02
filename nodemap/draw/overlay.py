@@ -17,7 +17,6 @@ from ..core.constants import (
     CONTENT_PADDING,
     CORNER_POSITIONS,
     ELEMENT_GAP,
-    MIN_MAP_HEIGHT,
     MIN_MAP_WIDTH,
 )
 from ..core.helpers import (
@@ -54,6 +53,7 @@ from ..geo.transforms import (
     _get_visible_rect,
     _map_duo_size,
     _map_settled_size,
+    _min_map_height,
     _refit_framed_view,
 )
 from . import content_draw
@@ -157,8 +157,12 @@ def _compute_minimap_rect(
     map_w, map_h = panel_size if panel_size is not None else _map_duo_size(state, settings, ui_scale)
     max_width_pct = settings.max_width_percent / 100.0
     max_height_pct = settings.max_height_percent / 100.0
-    map_w = min(map_w, (safe_width - x_margin) * max_width_pct)
-    map_h = min(map_h, (safe_height - y_margin - margin) * max_height_pct)
+    max_w = (safe_width - x_margin) * max_width_pct
+    max_h = (safe_height - y_margin - margin) * max_height_pct
+    map_w = min(map_w, max_w)
+    # A top-placed type list needs a taller panel than the plain minimum so its
+    # toolbar and first row stay clear of the minimap buttons below.
+    map_h = min(max(map_h, _min_map_height(settings, ui_scale, map_w, map_h)), max_h)
 
     padding = CONTENT_PADDING * ui_scale
 
@@ -198,7 +202,7 @@ def _compute_minimap_rect(
         map_h = round(min(map_h, float(safe_y_max) - map_y - y_margin))
 
         min_dim_width = MIN_MAP_WIDTH * ui_scale
-        min_dim_height = MIN_MAP_HEIGHT * ui_scale
+        min_dim_height = _min_map_height(settings, ui_scale, map_w, map_h)
         if map_w < min_dim_width or map_h < min_dim_height:
             state.view.rect = (0.0, 0.0, 0.0, 0.0)
             return None
@@ -217,7 +221,7 @@ def _compute_minimap_rect(
 
     # Only bail if the minimap would be too small to be useful
     min_dim_width = MIN_MAP_WIDTH * ui_scale
-    min_dim_height = MIN_MAP_HEIGHT * ui_scale
+    min_dim_height = _min_map_height(settings, ui_scale, map_w, map_h)
     if map_w < min_dim_width or map_h < min_dim_height:
         state.view.rect = (0.0, 0.0, 0.0, 0.0)
         return None

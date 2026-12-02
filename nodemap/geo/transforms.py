@@ -11,6 +11,8 @@ from .. import __package__ as base_package
 from ..core.constants import (
     ELEMENT_GAP,
     MAX_MAP_SCALE,
+    MIN_MAP_HEIGHT,
+    MIN_MAP_HEIGHT_TOP_LIST,
     MIN_MAP_SCALE,
     NODE_ZONE_PADDING,
     TYPE_LIST_ASPECT_THRESHOLD,
@@ -42,6 +44,20 @@ def _list_placement(map_w: float, map_h: float, position: str = "AUTO") -> str:
 def _list_top_inset(list_width: float, ui_scale: float) -> float:
     """Return the top inset reserved by the list strip."""
     return ELEMENT_GAP * ui_scale + list_width
+
+
+def _min_map_height(settings, ui_scale: float, map_w: float, map_h: float) -> float:
+    """Return the minimum drawn minimap height for the current list state.
+
+    A type list on top needs enough height for its toolbar and at least one
+    row above the reserved minimap area, so a short panel cannot push the
+    list chrome into the buttons below.
+    """
+    show_list = bool(getattr(settings, "show_type_list", False)) and bool(getattr(settings, "use_interactive", False))
+    position = str(getattr(settings, "type_list_position", "AUTO"))
+    if show_list and _list_placement(map_w, map_h, position) == "TOP":
+        return MIN_MAP_HEIGHT_TOP_LIST * ui_scale
+    return MIN_MAP_HEIGHT * ui_scale
 
 
 def _map_size_pair(settings, ui_scale: float) -> tuple[float, float, float, float]:

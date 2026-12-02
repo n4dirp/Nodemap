@@ -12,6 +12,7 @@ from gpu_extras.batch import batch_for_shader
 from ..core.constants import (
     BUTTON_ICON_SIZE,
     BUTTON_SIZE,
+    CHIP_HEIGHT,
     CONTENT_PADDING,
     ELEMENT_GAP,
     LIST_COUNT_GAP,
@@ -1117,7 +1118,14 @@ def _compute_zone_geometry(
     chip_top = toolbar_bottom - toolbar_gap
     chip_h = 0.0
     chip_rects: dict[str, tuple[float, float, float, float]] = {}
-    if bool(getattr(settings, "show_filter_chips", True)):
+    show_chips = bool(getattr(settings, "show_filter_chips", True))
+    if show_chips and state.list.list_placement == "TOP":
+        # A short top strip hides the chips first so the toolbar and at least
+        # one list row still fit instead of spilling into the minimap below.
+        chip_need = round(CHIP_HEIGHT * ui_scale)
+        if zone_h < toolbar_h + 2 * toolbar_gap + row_h + chip_need:
+            show_chips = False
+    if show_chips:
         chip_h, chip_rects = _layout_filter_chips(
             TYPE_LIST_FONT_ID,
             font_size,

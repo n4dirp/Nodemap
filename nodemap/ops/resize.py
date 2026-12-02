@@ -13,6 +13,7 @@ from ..core.constants import (
     MAP_SNAP_CENTER_ZONE_PCT,
     MAP_SNAP_TOLERANCE,
     MIN_MAP_HEIGHT,
+    MIN_MAP_HEIGHT_TOP_LIST,
     MIN_MAP_WIDTH,
     TYPE_LIST_MIN_WIDTH,
     TYPE_LIST_RESERVE_LEFT,
@@ -348,6 +349,14 @@ def resize_apply_delta(op: NODEMAP_OT_navigate, context: Context, event: Event) 
     max_w = max(MIN_MAP_WIDTH, int((safe_w - 2 * x_margin) * max_width_pct))
     max_h = max(MIN_MAP_HEIGHT, int((safe_h - y_margin - margin) * max_height_pct))
 
+    # A top-placed list raises the height floor so the strip keeps its toolbar
+    # and first row above the minimap buttons.
+    list_on_top = bool(
+        op._state is not None and op._state.list.list_width > 0 and op._state.list.list_placement == "TOP"
+    )
+    min_h = MIN_MAP_HEIGHT_TOP_LIST if list_on_top else MIN_MAP_HEIGHT
+    max_h = max(min_h, max_h)
+
     d_w, d_h, d_anchor_x, d_anchor_y = _grab_deltas(op._resize_handle, dx, dy, ui_scale)
 
     # Border docks keep the map centered on their free axis, so a grab there
@@ -361,7 +370,7 @@ def resize_apply_delta(op: NODEMAP_OT_navigate, context: Context, event: Event) 
             d_h *= 2.0
 
     new_w = max(MIN_MAP_WIDTH, min(max_w, int(w0 + d_w / ui_scale))) if d_w else None
-    new_h = max(MIN_MAP_HEIGHT, min(max_h, int(h0 + d_h / ui_scale))) if d_h else None
+    new_h = max(min_h, min(max_h, int(h0 + d_h / ui_scale))) if d_h else None
 
     # FREE mode anchors the map by its bottom-left offset, so a grabbed edge
     # that presses against a region border must not push the opposite edge.
@@ -402,7 +411,7 @@ def resize_apply_delta(op: NODEMAP_OT_navigate, context: Context, event: Event) 
                 room_limit = None
             if room_limit is not None:
                 room_capped_h = new_h > room_limit
-                new_h = max(MIN_MAP_HEIGHT, min(new_h, room_limit))
+                new_h = max(min_h, min(new_h, room_limit))
 
     from ..core.state import suppress_update_callbacks
 
@@ -449,7 +458,7 @@ def resize_apply_delta(op: NODEMAP_OT_navigate, context: Context, event: Event) 
     current_w = new_w if new_w is not None else old_w
     current_h = new_h if new_h is not None else old_h
     state.view.width_clamped = current_w <= MIN_MAP_WIDTH or current_w >= max_w or room_capped_w
-    state.view.height_clamped = current_h <= MIN_MAP_HEIGHT or current_h >= max_h or room_capped_h
+    state.view.height_clamped = current_h <= min_h or current_h >= max_h or room_capped_h
 
 
 def apply_list_width_drag(op: NODEMAP_OT_navigate, context: Context) -> None:

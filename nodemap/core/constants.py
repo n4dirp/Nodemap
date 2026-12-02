@@ -7,6 +7,11 @@ from __future__ import annotations
 # ---------------------------------------------------------------------------
 MIN_MAP_WIDTH: int = 160
 MIN_MAP_HEIGHT: int = 100
+# Minimum height while the type list sits on top and is open. The strip needs
+# room for its toolbar and at least one row above the reserved minimap area;
+# a shorter panel would push the list chrome into the buttons below. The chip
+# row hides before this limit is reached.
+MIN_MAP_HEIGHT_TOP_LIST: int = 150
 
 # ---------------------------------------------------------------------------
 # Interaction handles
@@ -135,7 +140,7 @@ TYPE_LIST_ASPECT_THRESHOLD: float = 1.0
 # Width limits of the search bar pill in the list-zone toolbar (pixels):
 # the pill hides below the minimum width instead of collapsing, and clamps
 # at the maximum width.
-SEARCH_BAR_MIN_WIDTH: float = 80.0
+SEARCH_BAR_MIN_WIDTH: float = 64.0
 SEARCH_BAR_MAX_WIDTH: float = 116.0
 
 # Quick-filter chip row metrics: fixed chip height (clear of the largest
