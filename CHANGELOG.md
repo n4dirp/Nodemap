@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Double-clicking a group node row in the type list selects the node and opens it for editing
 - Node rows in the type list now show dimmed `[M]` and `[U]` markers next to their names for muted and unlinked nodes, and group headers show those markers when every node in the group shares them
 - Reroutes now appear in the type list as their own group, with counts, and can be expanded, filtered, searched, and selected like other node types
 - Quick filter chips above the node list to narrow it to selected, in-view, muted or hidden, and unlinked nodes, composing with the search query
@@ -14,6 +15,7 @@
 - A Layout panel in the Node Editor sidebar with the dock mode and position options
 
 ### Changed
+- Wheel scrolling and middle-drag panning now apply only over the node list rows, not over its toolbar, filter chips, or footer
 - The Unlinked filter and `[U]` marker now find nodes with no outgoing links, including dead ends with connected inputs, instead of only fully isolated nodes
 - Quick filter chips are now separate rounded buttons with a gap between them instead of one joined bar
 - In a narrow toolbar, the search bar and list buttons that no longer fit are hidden instead of stretching or overlapping

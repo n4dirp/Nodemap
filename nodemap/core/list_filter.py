@@ -25,6 +25,7 @@ TRAIT_MUTED: int = 2
 TRAIT_HIDDEN: int = 4
 TRAIT_UNLINKED: int = 8
 TRAIT_FRAME: int = 16
+TRAIT_GROUP: int = 32
 
 
 def normalize_query(query: str, case_sensitive: bool = False) -> str:

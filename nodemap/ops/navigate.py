@@ -38,6 +38,7 @@ from ..core.helpers import (
     redraw_ui,
     start_list_width_animation,
 )
+from ..core.list_filter import TRAIT_GROUP
 from ..core.state import (
     MinimapState,
     ResizeHandle,
@@ -71,6 +72,9 @@ logger = logging.getLogger(base_package)
 
 # Longest type-list search query, in characters.
 _SEARCH_MAX_LENGTH: int = 64
+
+# Largest cursor drift, in pixels, still counted as a double click.
+_DOUBLE_CLICK_DISTANCE: int = 5
 
 # Actions that zoom the minimap by one button step, mapped to their zoom factor.
 _ZOOM_ACTIONS: dict[str, float] = {"ZOOM_IN": BUTTON_ZOOM_IN, "ZOOM_OUT": BUTTON_ZOOM_OUT}
@@ -608,6 +612,11 @@ class NODEMAP_OT_navigate(Operator):
     _list_row_pressed: str | None = None
     _list_child_pressed: tuple[str, str] | None = None
     _list_toggle_pressed: str | None = None
+    _list_group_edit_pressed: bool = False
+    _list_last_click_target: tuple[str, str] | None = None
+    _list_last_click_time: float = 0.0
+    _list_last_click_x: int = 0
+    _list_last_click_y: int = 0
     _list_chip_pressed: str | None = None
     _list_scroll_pressed: bool = False
     _list_scroll_grab: float = 0.0
@@ -1204,6 +1213,11 @@ class NODEMAP_OT_navigate(Operator):
                 # so it does not fall through to the map click handler.
                 self._list_child_pressed = None
                 return {"RUNNING_MODAL"}
+            if self._list_group_edit_pressed:
+                # The group edit already ran on press; just consume the
+                # release so it does not fall through to the map click.
+                self._list_group_edit_pressed = False
+                return {"RUNNING_MODAL"}
             if self._list_toggle_pressed:
                 label = self._list_toggle_pressed
                 self._list_toggle_pressed = None
@@ -1404,6 +1418,11 @@ class NODEMAP_OT_navigate(Operator):
                     self._list_h_scroll_pressed = True
                     state.list.h_scrollbar_dragging = True
                     self._redraw_ui()
+                    return {"RUNNING_MODAL"}
+                group_target = self._list_group_node_at(self._mouse_x, self._mouse_y, state)
+                if group_target is not None and self._is_list_double_click(group_target):
+                    self._list_group_edit_pressed = True
+                    self._edit_group_node(context, group_target[1])
                     return {"RUNNING_MODAL"}
                 child_row = _list_child_at(self._mouse_x, self._mouse_y, state)
                 if child_row:
@@ -1995,6 +2014,75 @@ class NODEMAP_OT_navigate(Operator):
             start_list_width_animation(state, settings)
         self._redraw_ui()
 
+    def _list_group_node_at(self, region_x: int, region_y: int, state: MinimapState) -> tuple[str, str] | None:
+        """Return the group node row under the cursor as ``(label, node_name)``.
+
+        A single-node group sits in its own header row; a multi-node group
+        lists the node as a child row. Only those rows can be opened.
+        """
+        traits = (state.tree_data() or {}).get("type_node_traits") or {}
+
+        child_row = _list_child_at(region_x, region_y, state)
+        if child_row is not None:
+            return child_row if traits.get(child_row[1], 0) & TRAIT_GROUP else None
+
+        label = _list_row_at(region_x, region_y, state)
+        if label is None:
+            return None
+
+        entry_map = (state.cache.list_layout or {}).get("entry_map") or {}
+        full_count = entry_map.get(label, (None, None, 0))[2]
+        if full_count > 1:
+            return None
+
+        children = state.cache.list_filtered_children or state.cache.list_children or {}
+        names = children.get(label, ())
+        if names and traits.get(names[0], 0) & TRAIT_GROUP:
+            return label, names[0]
+        return None
+
+    def _is_list_double_click(self, target: tuple[str, str]) -> bool:
+        """Return True when *target* was pressed again within the double-click time."""
+        now = time.perf_counter()
+        timeout = float(bpy.context.preferences.inputs.mouse_double_click_time) / 1000.0
+        is_double = (
+            self._list_last_click_target == target
+            and now - self._list_last_click_time <= timeout
+            and abs(self._mouse_x - self._list_last_click_x) <= _DOUBLE_CLICK_DISTANCE
+            and abs(self._mouse_y - self._list_last_click_y) <= _DOUBLE_CLICK_DISTANCE
+        )
+
+        if is_double:
+            self._list_last_click_target = None
+            self._list_last_click_time = 0.0
+        else:
+            self._list_last_click_target = target
+            self._list_last_click_time = now
+            self._list_last_click_x = self._mouse_x
+            self._list_last_click_y = self._mouse_y
+        return is_double
+
+    def _edit_group_node(self, context: Context, node_name: str) -> None:
+        """Enter a group node from the type list via ``node.group_edit``.
+
+        The node is selected first so it becomes active: the operator resolves
+        its target from the active node, so it only enters when that node is a
+        group with a valid tree.
+        """
+        selection.select_single_node(self, context, node_name)
+        node_tree = self._space.edit_tree if self._space else None
+        if not node_tree:
+            return
+        active = node_tree.nodes.active
+        if active is None or active.type == "FRAME":
+            return
+        try:
+            with self._override_ctx(context):
+                bpy.ops.node.group_edit(exit=False)
+        except RuntimeError:
+            pass
+        self._redraw_ui()
+
     def _activate_armed_button(self, context: Context, settings) -> None:
         """Release the armed minimap button; run its action when still under the cursor."""
         button_id = self._armed_button
@@ -2347,6 +2435,7 @@ class NODEMAP_OT_navigate(Operator):
         self._list_row_pressed = None
         self._list_child_pressed = None
         self._list_toggle_pressed = None
+        self._list_group_edit_pressed = False
         self._list_chip_pressed = None
         self._list_scroll_pressed = False
         self._list_scroll_grab = 0.0

@@ -14,6 +14,7 @@ from ..core.helpers import (
 )
 from ..core.list_filter import (
     TRAIT_FRAME,
+    TRAIT_GROUP,
     TRAIT_HIDDEN,
     TRAIT_MUTED,
     TRAIT_SELECTED,
@@ -429,6 +430,8 @@ def _build_node_infos(
                     type_selected_counts[label] = type_selected_counts.get(label, 0) + 1
                 if node == active_node:
                     type_active_label = label
+                if node.type == "GROUP" and getattr(node, "node_tree", None) is not None:
+                    type_node_traits[node.name] |= TRAIT_GROUP
 
             if node.mute:
                 info["fill_color"] = _srgb_to_linear(_alpha_mul(node_color, MUTE_ALPHA * master_alpha))
