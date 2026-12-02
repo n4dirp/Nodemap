@@ -146,7 +146,7 @@ def _get_map_content_rect_for_width(
         return map_x + padding, map_y + padding, max(map_w - 2 * padding, 1.0), max(map_h - padding - top_inset, 1.0)
     left_inset = padding + list_width
     if list_width > 0:
-        left_inset += 4.0 * ui_scale
+        left_inset += ELEMENT_GAP * ui_scale
     return (
         map_x + left_inset,
         map_y + padding,

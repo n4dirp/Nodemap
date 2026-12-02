@@ -551,7 +551,7 @@ def _draw_resize_handles(
             w, h = zone_w, thickness
         else:  # LEFT
             view = state.view
-            zone_right = view.rect[0] + view.inner_padding + list_state.list_width - 2.0 * ui_scale
+            zone_right = view.rect[0] + view.inner_padding + list_state.list_width
             x, y = round(zone_right + 1 + ELEMENT_GAP * half_scale - half_handle), zone_y
             w, h = thickness, zone_h
 
@@ -992,7 +992,9 @@ def draw_minimap() -> None:
     )
     state.view.map_scale = scale
     highlight_border = (
-        colors["outliner_match"] if (state.list.hovered_type_label or state.interaction.hovered_node_id) else None
+        _alpha_mul(colors["node_active"], 0.5 * master_alpha)
+        if (state.list.hovered_type_label or state.interaction.hovered_node_id)
+        else None
     )
     wire_curvature = _get_wire_curvature(settings)
     wire_thickness = settings.wire_thickness
@@ -1102,9 +1104,10 @@ def draw_minimap() -> None:
     # Cover any nodes that strayed under the list, search header, or buttons
     # while keeping the framed node area clear.
     _draw_chrome_background(state, map_x, map_y, map_w, map_h, colors, master_alpha, panel_roundness, mvp=base_mvp)
-    _draw_content_outline(
-        state, map_x, map_y, map_w, map_h, colors, master_alpha, ui_scale, panel_roundness, mvp=base_mvp
-    )
+    if settings.reserve_button_space:
+        _draw_content_outline(
+            state, map_x, map_y, map_w, map_h, colors, master_alpha, ui_scale, panel_roundness, mvp=base_mvp
+        )
 
     if not state.view.moving:
         _draw_minimap_scrollbars(

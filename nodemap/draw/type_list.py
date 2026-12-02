@@ -1099,7 +1099,7 @@ def _compute_zone_geometry(
         zone_y = round(map_y + map_h - handle_pad - zone_h)
         zone_w = map_w - 2 * handle_pad
     else:
-        zone_w = map_x + padding + state.list.list_width - 2 * ui_scale - zone_x
+        zone_w = map_x + padding + state.list.list_width - zone_x
         zone_h = map_h - 2 * handle_pad
         zone_y = round(map_y + map_h - zone_h - handle_pad)
     state.list.list_zone_rect = (zone_x, zone_y, zone_w, zone_h)
