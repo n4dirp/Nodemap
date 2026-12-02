@@ -989,6 +989,7 @@ def _clear_list_interaction(state: MinimapState) -> None:
     state.list.h_scrollbar_thumb = None
     state.list.h_scrollbar_track = None
     state.list.list_zone_rect = None
+    state.list.list_view_rect = None
     state.list.search_rect = None
     state.list.search_clear_rect = None
     state.list.search_clear_hovered = False
@@ -1233,6 +1234,7 @@ def _compute_zone_geometry(
     view_top = content_top - row_pad_v + 1 - ui_scale
     view_bottom = footer_top + row_pad_v + 1
     view_h = max(view_top - view_bottom, row_h)
+    state.list.list_view_rect = (zone_x, view_bottom, zone_w, view_top - view_bottom)
 
     header_slot_bottom = {
         label: view_top + state.list.scroll + local_bottom for label, local_bottom in header_local_bottom.items()

@@ -255,6 +255,19 @@ def _in_list_zone(region_x: int, region_y: int, state: MinimapState) -> bool:
     return zone_x <= region_x <= zone_x + zone_w and zone_y <= region_y <= zone_y + zone_h
 
 
+def _in_list_view(region_x: int, region_y: int, state: MinimapState) -> bool:
+    """Return True when the cursor is over the type-list row viewport.
+
+    The row viewport excludes the toolbar, chip row, and footer; wheel
+    scrolling applies only over the rows themselves.
+    """
+    view_rect = state.list.list_view_rect
+    if view_rect is None:
+        return _in_list_zone(region_x, region_y, state)
+    x, y, w, h = view_rect
+    return x <= region_x <= x + w and y <= region_y <= y + h
+
+
 def _list_row_at(region_x: int, region_y: int, state: MinimapState) -> str | None:
     """Return the type label of the type-list row under the cursor, if any."""
     for x, y, w, h, label in state.list.row_rects:
@@ -1905,7 +1918,7 @@ class NODEMAP_OT_navigate(Operator):
             self._blur_search_consume(context, state)
             self._search_blur_consumed = False
             return {"RUNNING_MODAL"}
-        if in_minimap and _in_list_zone(self._mouse_x, self._mouse_y, state):
+        if in_minimap and _in_list_view(self._mouse_x, self._mouse_y, state):
             if state.list.search_focused:
                 return {"RUNNING_MODAL"}
             direction = -1 if event.type == "WHEELUPMOUSE" else 1
@@ -1915,6 +1928,9 @@ class NODEMAP_OT_navigate(Operator):
             over_bar = _list_scrollbar_hit(self._mouse_x, self._mouse_y, state)
             state.list.hovered_type_label = None if over_bar else _list_row_at(self._mouse_x, self._mouse_y, state)
             self._redraw_ui()
+            return {"RUNNING_MODAL"}
+        if in_minimap and _in_list_zone(self._mouse_x, self._mouse_y, state):
+            # Wheeling over the list chrome (toolbar, chips, footer) does nothing.
             return {"RUNNING_MODAL"}
         if in_minimap:
             if not _is_in_navigation_area(self._mouse_x, self._mouse_y, state):
