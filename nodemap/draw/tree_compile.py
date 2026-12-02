@@ -894,6 +894,9 @@ def _compile_tree_data(shared: SharedTreeCache, node_tree, colors, settings, mas
             if show_reroutes:
                 reroute_by_name[node.name] = (pill_color, center_x, center_y)
                 reroute_half[node.name] = (node_w / 2, node_h / 2)
+                # Record list-filter bounds like any other node so the In View
+                # chip can restrict reroutes instead of passing them all.
+                tree_data["type_node_bounds"][node.name] = (top_x, top_y - node_h, node_w, node_h)
                 reroute_items.setdefault(pill_color, []).append((center_x, center_y))
                 if show_node_labels:
                     label = getattr(node, "label", "") or ""

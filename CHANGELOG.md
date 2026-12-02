@@ -26,6 +26,7 @@
 - The type-list footer shows node and selected counts with `|` separators and dimmer text
 
 ### Fixed
+- The In View filter now narrows reroutes in the node list to the ones in view instead of listing every reroute
 - The In View filter now narrows only the node list and no longer dims or hides nodes, reroutes, or wires on the minimap
 - Reroutes now match the Muted, Unlinked, and Selected filters and the search query like other nodes, dimming with their wires when they do not match
 - Clicking a type in the node list now selects only the nodes shown by the active filter chips and search query when Group by Type is on
