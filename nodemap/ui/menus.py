@@ -28,39 +28,11 @@ def _active_chips(context) -> set[str]:
 def _draw_filter_toggles(layout, context, settings) -> None:
     """Draw one toggle per quick-filter chip for the list popover."""
     active = _active_chips(context)
-    options = layout.column()
+    options = layout.column(align=True)
     options.active = settings.show_type_list
     for chip in FILTER_CHIPS:
-        icon = "CHECKBOX_HLT" if chip in active else "CHECKBOX_DEHLT"
-        options.operator(_TOGGLE_CHIP_ID, text=CHIP_LABELS[chip], icon=icon).chip = chip
-
-
-def _draw_list_toggles(layout, settings) -> None:
-    """Draw type-list toggles for the list button menu."""
-    options = layout.column()
-    options.active = settings.show_type_list
-    options.prop(settings, "use_group_by_type", text="Group by Type")
-    options.prop(settings, "show_filter_chips", text="Filter Chips")
-    options.prop(settings, "use_follow_active", text="Scroll to Active")
-    options.prop(settings, "show_type_colors", text="Type Colors")
-
-
-def _draw_move_toggles(layout, settings) -> None:
-    """Draw move-related toggles for the move handle menu."""
-    layout.prop(settings, "use_snap_to_borders", text="Snap to Borders")
-
-
-def _draw_frame_toggles(layout, settings) -> None:
-    """Draw frame-related toggles for the frame button menu."""
-    layout.prop(settings, "use_auto_zoom", text="Auto Zoom")
-    layout.prop(settings, "use_follow_view", text="Follow View")
-
-
-_MENU_SECTION_BUILDERS = {
-    "list": _draw_list_toggles,
-    "move": _draw_move_toggles,
-    "frame": _draw_frame_toggles,
-}
+        depress = True if chip in active else False
+        options.operator(_TOGGLE_CHIP_ID, text=CHIP_LABELS[chip], depress=depress).chip = chip
 
 
 class NODEMAP_OT_toggle_filter_chip(Operator):
@@ -98,13 +70,7 @@ class NODEMAP_MT_minimap_button(Menu):
         prefs = get_addon_preferences(context)
         if prefs is None:
             return
-        settings = prefs.settings
         layout = self.layout
-        button_def = BUTTONS.get(_context_button_id) if _context_button_id else None
-        menu_group = button_def.menu_group if button_def is not None else "frame"
-
-        # Options
-        _MENU_SECTION_BUILDERS[menu_group](layout, settings)
 
         # Button toggles
         layout.separator()
@@ -166,10 +132,12 @@ class NODEMAP_PT_list_popover(Panel):
             col = body.column()
             col.prop(settings, "use_follow_active")
             col.prop(settings, "use_group_by_type", text="Group by Type")
+            col.prop(settings, "show_filter_chips", text="Filter Bar")
+            col.prop(settings, "show_node_count", text="Status Bar")
+
             sub = col.row()
             sub.active = settings.show_node_colors
             sub.prop(settings, "show_type_colors", text="Type Colors")
-            col.prop(settings, "show_node_count", text="Status Bar")
 
         header, body = layout.panel("NODEMAP_PT_list_search")
         header.prop(settings, "show_search_bar", text="Search")
@@ -181,7 +149,7 @@ class NODEMAP_PT_list_popover(Panel):
             col.prop(settings, "search_labels_only", text="Labels Only")
 
         header, body = layout.panel("NODEMAP_PT_list_filters")
-        header.prop(settings, "show_filter_chips", text="Filter Bar")
+        header.label(text="Filter")
         if body:
             _draw_filter_toggles(body, context, settings)
 
