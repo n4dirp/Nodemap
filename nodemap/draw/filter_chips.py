@@ -36,39 +36,43 @@ def _layout_filter_chips(
     """Return the chip row height and the hit rects of the chips that fit.
 
     The visible chips (In View, Muted, Unlinked, Selected, in priority
-    order) are laid out as separate buttons with a gap between them. They
-    split the available width evenly, so a chip never shrinks below its
-    label's minimum width. Chips that would not fit are culled, lowest
-    priority first, so a narrow minimap keeps the most useful chips. A zone
-    too narrow for even the first chip reserves no band, so the list keeps
-    its full height instead of an empty strip.
+    order) are laid out left to right as separate buttons with a gap
+    between them. Each chip starts at its label's width plus padding, and
+    the kept chips expand in proportion to their label widths to fill the
+    zone. Chips that would not
+    fit are culled, lowest priority first, so a narrow minimap keeps the
+    most useful chips. A zone too narrow for even the first chip reserves
+    no band, so the list keeps its full height instead of an empty strip.
     """
     chip_h = _chip_row_height(ui_scale)
     gap = round(CHIP_GAP * ui_scale)
-    min_widths = [_chip_width(CHIP_LABELS[chip], font_id, font_size, ui_scale) for chip in FILTER_CHIPS]
+    chip_widths = [_chip_width(CHIP_LABELS[chip], font_id, font_size, ui_scale) for chip in FILTER_CHIPS]
 
-    # Add chips while the even split still covers the widest label kept so far.
+    # Add chips while the row of label-sized chips still fits the zone.
     count = 0
-    widest = 0.0
-    for min_width in min_widths:
-        next_count = count + 1
-        free_w = zone_w - (next_count - 1) * gap
-        next_widest = max(widest, min_width)
-        if free_w < next_count * next_widest:
+    used = 0.0
+    for width in chip_widths:
+        next_used = used + count * gap + width
+        if next_used > zone_w:
             break
-        widest = next_widest
-        count = next_count
+        used = next_used
+        count += 1
     if count == 0:
         return 0.0, {}
 
-    # Even split across the free width after the gaps; the last chip absorbs
-    # the rounding remainder so the row spans exactly zone_x .. zone_x + zone_w.
+    # Expand the kept chips to span the zone: the spare width after the gaps
+    # is distributed in proportion to each label's width, so wider labels
+    # keep more of it. The last chip absorbs the rounding remainder so the
+    # row spans exactly zone_x .. zone_x + zone_w.
     free_w = zone_w - (count - 1) * gap
-    base_w = round(free_w / count)
+    base_total = sum(chip_widths[:count])
     rects: dict[str, tuple[float, float, float, float]] = {}
     x = zone_x
     for index in range(count):
-        width = base_w if index < count - 1 else round(zone_x + zone_w - x)
+        width = chip_widths[index] + (free_w - base_total) * chip_widths[index] / base_total
+        if index == count - 1:
+            width = round(zone_x + zone_w - x)
+        width = round(width)
         rects[FILTER_CHIPS[index]] = (x, row_top - chip_h, width, chip_h)
         x += width + gap
     return chip_h, rects
