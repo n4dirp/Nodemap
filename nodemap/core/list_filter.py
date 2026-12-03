@@ -80,7 +80,7 @@ def _chip_matches(chip: str, traits: int, bounds, view_rect) -> bool:
     if chip == CHIP_SELECTED:
         return bool(traits & TRAIT_SELECTED)
     if chip == CHIP_MUTED:
-        return bool(traits & (TRAIT_MUTED | TRAIT_HIDDEN))
+        return bool(traits & TRAIT_MUTED)
     if chip == CHIP_UNLINKED:
         return not (traits & TRAIT_FRAME) and bool(traits & TRAIT_UNLINKED)
     if chip == CHIP_IN_VIEW:

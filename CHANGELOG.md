@@ -7,7 +7,7 @@
 - Double-clicking a group node row in the type list selects the node and opens it for editing
 - Node rows in the type list now show dimmed `[M]` and `[U]` markers next to their names for muted and unlinked nodes, and group headers show those markers when every node in the group shares them
 - Reroutes now appear in the type list as their own group, with counts, and can be expanded, filtered, searched, and selected like other node types
-- Quick filter chips above the node list to narrow it to selected, in-view, muted or hidden, and unlinked nodes, composing with the search query
+- Quick filter chips above the node list to narrow it to selected, in-view, muted, and unlinked nodes, composing with the search query
 - Filter Chips toggle in the list popover, with a checkable entry for each filter
 - Exact Match and Case Sensitive search options in the list popover
 - Labels Only search option in the list popover to match node labels instead of node names
@@ -28,6 +28,7 @@
 - The list toggle, search bar, and type-list options now sit in a toolbar above the node list
 
 ### Fixed
+- The Muted quick filter now lists only nodes that are actually muted, instead of also including hidden nodes
 - Zooming out now works on node trees large enough that the whole tree fits below the minimap's minimum node scale, instead of stopping at the frame-all extent
 - A short minimap no longer lets a top-placed node list overlap its buttons and content: the minimap now keeps a taller minimum height while the list is on top, and the filter chips hide first when the list strip is too short
 - The In View filter now narrows reroutes in the node list to the ones in view instead of listing every reroute
