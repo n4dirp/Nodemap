@@ -16,17 +16,16 @@
 - A Layout panel in the Node Editor sidebar with the dock mode and position options
 
 ### Changed
-- Wheel scrolling and middle-drag panning now apply only over the node list rows, not over its toolbar, filter chips, or footer
+- Wheel scrolling and middle-drag panning now apply only over the node list rows, not over its toolbar or filter chips
 - The Unlinked filter and `[U]` marker now find nodes with no outgoing links, including dead ends with connected inputs, instead of only fully isolated nodes
 - Quick filter chips are now separate rounded buttons with a gap between them instead of one joined bar
 - In a narrow toolbar, the search bar and list buttons that no longer fit are hidden instead of stretching or overlapping
 - The node list font size is now fixed to the standard size; the Font Size setting was removed and is ignored
 - The node list options now open in a popover with collapsible sections that stays open while adjusting them
-- The node list footer now shows node, type, and selection counts instead of the standalone total count
+- The node count is back in the bottom-right corner of the minimap, with an outline to match the other overlay text, and reads `selected / total` while nodes are selected; frames and reroutes are counted too
 - Move Nodemap settings from header popup to the node editor sidebar
 - Zoom buttons now sit to the left of the Follow View button in the minimap button row
 - The list toggle, search bar, and type-list options now sit in a toolbar above the node list
-- The type-list footer shows node and selected counts with `|` separators and dimmer text
 
 ### Fixed
 - Zooming out now works on node trees large enough that the whole tree fits below the minimap's minimum node scale, instead of stopping at the frame-all extent

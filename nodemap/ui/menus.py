@@ -133,7 +133,6 @@ class NODEMAP_PT_list_popover(Panel):
             col.prop(settings, "use_follow_active")
             col.prop(settings, "use_group_by_type", text="Group by Type")
             col.prop(settings, "show_filter_chips", text="Filter Bar")
-            col.prop(settings, "show_node_count", text="Status Bar")
 
             sub = col.row()
             sub.active = settings.show_node_colors

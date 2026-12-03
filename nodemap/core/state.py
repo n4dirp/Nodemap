@@ -173,7 +173,7 @@ class ListState:
     h_scrollbar_thumb: Rect | None = None
     h_scrollbar_track: Rect | None = None
     list_zone_rect: Rect | None = None
-    # Row viewport of the type list (excludes toolbar, chips, and footer).
+    # Row viewport of the type list (excludes toolbar and chips).
     list_view_rect: Rect | None = None
     visible_row_keys: list[tuple] = field(default_factory=list)
     visible_row_index_map: dict[tuple, int] = field(default_factory=dict)

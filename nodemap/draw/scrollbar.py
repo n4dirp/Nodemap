@@ -31,6 +31,16 @@ def _scrollbar_thickness(ui_scale: float, active: bool = False) -> int:
     return max(thick + 1, int(SCROLLBAR_THICKNESS_HOVER * ui_scale))
 
 
+def _scrollbar_corner_margin(ui_scale: float) -> float:
+    """Return the corner clearance that keeps other chrome clear of the minimap scrollbars.
+
+    The vertical bar hugs the right edge and the horizontal bar the bottom
+    edge at the same inset, so a single margin works for both corners and
+    stays clear even while a bar is hovered and drawn thicker.
+    """
+    return CONTENT_PADDING * ui_scale + SCROLLBAR_INSET + _scrollbar_thickness(ui_scale, True)
+
+
 def _scrollbar_track_color(colors: dict, master_alpha: float, active: bool) -> tuple:
     """Return the scrollbar track fill, brightened while hovered or dragged."""
     inner = colors["scroll_inner"]

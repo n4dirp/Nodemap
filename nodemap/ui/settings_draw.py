@@ -116,6 +116,9 @@ def _draw_node_settings(layout, settings) -> None:
     col.prop(settings, "show_reroutes", text="Reroutes")
     col.prop(settings, "show_zone_fills", text="Zone Fills")
 
+    layout.separator()
+    col.prop(settings, "show_node_count", text="Node Count")
+
 
 def _draw_wires_settings(layout, settings, advanced: bool = False) -> None:
     """Draw the wire display options below the Show Wires toggle."""
@@ -164,10 +167,7 @@ def _draw_type_list_settings(layout, settings, advanced: bool = False) -> None:
     col = layout.column()
     col.active = settings.show_type_list
     col.row().prop(settings, "type_list_position", text="Position", expand=advanced)
-
     col.prop(settings, "show_filter_chips", text="Filter Bar")
-    col.prop(settings, "show_node_count", text="Status Bar")
-
     col.prop(settings, "use_follow_active", text="Scroll to Active")
 
     sub = col.row()

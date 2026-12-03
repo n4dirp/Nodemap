@@ -264,8 +264,8 @@ def _in_list_zone(region_x: int, region_y: int, state: MinimapState) -> bool:
 def _in_list_view(region_x: int, region_y: int, state: MinimapState) -> bool:
     """Return True when the cursor is over the type-list row viewport.
 
-    The row viewport excludes the toolbar, chip row, and footer; wheel
-    scrolling applies only over the rows themselves.
+    The row viewport excludes the toolbar and chip row; wheel scrolling
+    applies only over the rows themselves.
     """
     view_rect = state.list.list_view_rect
     if view_rect is None:
@@ -363,9 +363,9 @@ def _apply_list_scroll_drag(mouse_x: int, mouse_y: int, grab: float, state: Mini
 def _list_h_scrollbar_hit(region_x: int, region_y: int, state: MinimapState) -> bool:
     """Return True when the cursor is over the horizontal type-list scrollbar.
 
-    The hit pad never bleeds past the zone edges: with the list on top and no
-    footer, the bar hugs the zone bottom and the pad would reach the LIST
-    divider band where the resize handle owns hover.
+    The hit pad never bleeds past the zone edges: with the list on top, the
+    bar hugs the zone bottom and the pad would reach the LIST divider band
+    where the resize handle owns hover.
     """
     scrollbar_track = state.list.h_scrollbar_track
     if not scrollbar_track or state.list.h_scroll_max <= 0:
@@ -986,8 +986,8 @@ class NODEMAP_OT_navigate(Operator):
                         self._list_mmb_dragging = True
                         self._list_mmb_drag_start = (self._mouse_x, self._mouse_y)
                     elif _in_list_zone(self._mouse_x, self._mouse_y, state):
-                        # Middle-drag over the list chrome (toolbar, chips,
-                        # footer) does nothing.
+                        # Middle-drag over the list chrome (toolbar, chips)
+                        # does nothing.
                         return {"RUNNING_MODAL"}
                     elif _is_in_navigation_area(self._mouse_x, self._mouse_y, state):
                         self._mmb_dragging = True
@@ -2190,7 +2190,7 @@ class NODEMAP_OT_navigate(Operator):
             self._redraw_ui()
             return {"RUNNING_MODAL"}
         if in_minimap and _in_list_zone(self._mouse_x, self._mouse_y, state):
-            # Wheeling over the list chrome (toolbar, chips, footer) does nothing.
+            # Wheeling over the list chrome (toolbar, chips) does nothing.
             return {"RUNNING_MODAL"}
         if in_minimap:
             if not _is_in_navigation_area(self._mouse_x, self._mouse_y, state):

@@ -397,10 +397,10 @@ class NODEMAP_PG_settings(PropertyGroup):
     )
 
     # Identifier kept for preset compatibility; the option now drives the
-    # node-list footer summary instead of the old standalone count.
+    # node count in the minimap corner instead of the old list footer.
     show_node_count: BoolProperty(
         name="Status Bar",
-        description="Show node and selection counts in the node list footer",
+        description="Show the node count in the bottom-right corner of the minimap",
         default=True,
         update=_update_invalidate_batches,
     )

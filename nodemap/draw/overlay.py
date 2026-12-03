@@ -6,6 +6,7 @@ import logging
 import time
 from typing import Any
 
+import blf
 import bpy
 import gpu
 
@@ -17,6 +18,7 @@ from ..core.constants import (
     CONTENT_PADDING,
     CORNER_POSITIONS,
     ELEMENT_GAP,
+    FONT_SIZE,
     MIN_MAP_WIDTH,
 )
 from ..core.helpers import (
@@ -67,6 +69,7 @@ from .gpu_draw import (
     _draw_filled_rounded_rect_with_hole,
     _draw_pill,
     _draw_rounded_rect_border,
+    _draw_text_with_outline,
 )
 from .minimap_buttons import (
     _layout_buttons,
@@ -74,7 +77,7 @@ from .minimap_buttons import (
     _paint_buttons,
     _resolve_button_theme,
 )
-from .scrollbar import _draw_minimap_scrollbars
+from .scrollbar import _draw_minimap_scrollbars, _scrollbar_corner_margin
 from .tree_compile import (
     _debounced_compile,
     _is_bounds_stable_diff,
@@ -663,6 +666,43 @@ def _draw_viewport_overlay(
         _draw_rounded_rect_border(view_x, view_y, view_w, view_h, node_roundness, outline_color, border_width, mvp=mvp)
 
 
+def _node_count_text(node_count: int, selected_count: int) -> str:
+    """Return the corner status text: the total, or ``selected / total``."""
+    if selected_count > 0:
+        return f"{selected_count} / {node_count}"
+    return str(node_count)
+
+
+def _draw_node_count(
+    settings,
+    node_count: int,
+    selected_count: int,
+    map_x: float,
+    map_y: float,
+    map_w: float,
+    colors: dict,
+    master_alpha: float,
+    ui_scale: float,
+) -> None:
+    """Draw the node count text in the bottom-right corner of the minimap."""
+    if not settings.show_node_count:
+        return
+
+    info_text = _node_count_text(node_count, selected_count)
+    font_id = 0
+    font_size = int(FONT_SIZE * ui_scale)
+    blf.size(font_id, font_size)
+    text_w, _ = blf.dimensions(font_id, info_text)
+    # Stay clear of both scrollbars, including their thicker hover state.
+    margin = _scrollbar_corner_margin(ui_scale)
+    text_x = round(map_x + map_w - text_w - margin)
+    text_y = round(map_y + margin)
+
+    text_color = _alpha_mul(colors["node_text"], master_alpha)
+
+    _draw_text_with_outline(font_id, info_text, text_x, text_y, text_color, font_size, settings.show_text_shadow)
+
+
 def _draw_marquee(
     state: MinimapState,
     map_x: float,
@@ -812,16 +852,18 @@ def draw_minimap() -> None:
     state.list.view_rect = visible
 
     show_borders = settings.show_node_outline
-    # The list footer reports selected nodes, so keep selection in the
-    # fingerprint while the footer is visible or the count can go stale. The
-    # Selected chip reads the same flags, so it needs them too.
+    # The corner status text reports selected nodes, and the Selected chip
+    # reads the same flags, so both need selection in the fingerprint or the
+    # counts can go stale.
     include_selection = (
         show_borders
         or settings.show_wires_selected
-        or (settings.show_type_list and settings.show_node_count)
+        or settings.show_node_count
         or (settings.show_type_list and bool(state.list.chips))
     )
-    current_fingerprint, raw_bounds, _, selected_bounds = _get_tree_snapshot(node_tree, include_selection)
+    current_fingerprint, raw_bounds, node_count, selected_bounds, selected_count = _get_tree_snapshot(
+        node_tree, include_selection
+    )
     if raw_bounds[2] - raw_bounds[0] <= 0 or raw_bounds[3] - raw_bounds[1] <= 0:
         return
 
@@ -1140,6 +1182,18 @@ def draw_minimap() -> None:
     state.buttons.rects.update(button_layout.rects)
     button_theme = _resolve_button_theme(colors, master_alpha, ui_scale)
     _paint_buttons(button_layout, button_theme, state, settings, ui_scale, master_alpha, mvp=base_mvp)
+
+    _draw_node_count(
+        settings,
+        node_count,
+        selected_count,
+        map_x,
+        map_y,
+        map_w,
+        colors,
+        master_alpha,
+        ui_scale,
+    )
 
     # Persist current view for this tree so it can be restored when revisiting.
     try:

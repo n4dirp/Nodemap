@@ -127,7 +127,7 @@ def narrow_by_chips(
     """Return type counts and child lists restricted to the *keep* node names.
 
     Groups without a kept node are dropped, and each count becomes the number
-    of kept children so headers and the footer report the filtered totals.
+    of kept children so headers report the filtered totals.
     """
     stats: dict[str, int] = {}
     narrowed: dict[str, list[str]] = {}

@@ -123,8 +123,6 @@ LIST_PAD_X: float = 6.0
 LIST_SWATCH: float = 10.0
 LIST_SWATCH_GAP: float = 5.0
 LIST_COUNT_GAP: float = 4.0
-# Height of the summary strip pinned to the bottom of the node-list zone.
-LIST_FOOTER_HEIGHT: float = 16.0
 SCROLLBAR_HIT_PAD: float = 6.0
 TYPE_LIST_ANIM_DURATION: float = 0.08
 EMPTY_FINGERPRINT: tuple = (0, 0.0, "", 0, 0, 0, 0.0, 0.0, 0, 0, 0, 0)

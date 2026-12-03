@@ -389,18 +389,25 @@ def _schedule_list_anim_redraw(minimap_state) -> None:
 
 def _get_tree_snapshot(
     node_tree, include_selection: bool = True
-) -> tuple[tuple, tuple[float, float, float, float], int, tuple[float, float, float, float] | None]:
-    """Return ``(fingerprint, raw bounds, drawable node count, selected_bounds)`` in a single RNA pass.
+) -> tuple[
+    tuple,
+    tuple[float, float, float, float],
+    int,
+    tuple[float, float, float, float] | None,
+    int,
+]:
+    """Return ``(fingerprint, raw bounds, node count, selected_bounds, selected count)``.
 
     The fingerprint matches :func:`get_tree_fingerprint` and includes an
     order-independent link endpoint signature, so rewires that keep the link
     count stable still invalidate the compile. Bounds use the same clamped
-    dims as :func:`_get_node_tree_bounds`; the count excludes FRAME and
-    REROUTE nodes. ``selected_bounds`` is the bounding box of selected nodes
-    or ``None`` when nothing is selected.
+    dims as :func:`_get_node_tree_bounds`; the counts cover every node in the
+    tree, including frames and reroutes. ``selected_bounds`` is the bounding
+    box of selected nodes or ``None`` when nothing is selected; the selected
+    count is ``0`` when *include_selection* is off.
     """
     if not node_tree or not hasattr(node_tree, "nodes") or len(node_tree.nodes) == 0:
-        return EMPTY_FINGERPRINT, (0.0, 0.0, 200.0, 200.0), 0, None
+        return EMPTY_FINGERPRINT, (0.0, 0.0, 200.0, 200.0), 0, None, 0
     nodes = node_tree.nodes
     ui_scale = _get_ui_scale()
 
@@ -412,7 +419,6 @@ def _get_tree_snapshot(
     select_sum = 0
     label_sum = 0
     color_sum = 0
-    content_count = 0
 
     min_x = min_y = float("inf")
     max_x = max_y = float("-inf")
@@ -459,8 +465,6 @@ def _get_tree_snapshot(
                 sel_min_y = node_y - bounds_h
             if node_y > sel_max_y:
                 sel_max_y = node_y
-        if node.type not in ("FRAME", "REROUTE"):
-            content_count += 1
         label_sum += hash(_label_fingerprint_parts(node))
         color_sum += hash((node.use_custom_color, node.color_tag, *node.color))
 
@@ -509,7 +513,7 @@ def _get_tree_snapshot(
     )
     bounds = (min_x, min_y, max_x, max_y) if min_x != float("inf") else (0.0, 0.0, 200.0, 200.0)
     selected_bounds = (sel_min_x, sel_min_y, sel_max_x, sel_max_y) if sel_min_x != float("inf") else None
-    return fingerprint, bounds, content_count, selected_bounds
+    return fingerprint, bounds, len(nodes), selected_bounds, select_sum
 
 
 def get_tree_fingerprint(node_tree, include_selection: bool = True) -> tuple:
