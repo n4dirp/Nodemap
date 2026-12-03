@@ -84,14 +84,15 @@ def select_node_via_operator(
 ) -> bool:
     """Select *node* via the native ``node.select`` operator.
 
+    A native pick keeps Blender's active-node side effects (active output,
+    image texture, viewer) that a plain ``node.select`` assignment skips.
     Projects candidate tree positions into the editor's region coordinates
     and passes those to ``bpy.ops.node.select``, emulating a standard UI
-    click. This avoids the NodeTree "modified" tag that Python property
-    assignment (``node.select = True``) triggers, which forces a full EEVEE
-    material rebuild. Probes run from the node center to its header edge
-    and each pick is verified against ``node.select``, so a silent miss
-    retries instead of reporting success; returns False only when no probe
-    selects the node so callers can fall back to the property API.
+    click. Probes run from the node center to its header edge and each pick
+    is verified against ``node.select``, so a silent miss retries instead of
+    reporting success; a probe that lands on an overlapping node is reverted
+    before the next try. Returns False only when no probe selects the node so
+    callers can fall back to the property API.
     """
     if not op._region or not op._region.view2d:
         return False
@@ -101,14 +102,15 @@ def select_node_via_operator(
         probes.append(fallback)
 
     tree_nodes = getattr(getattr(node, "id_data", None), "nodes", None)
-    for probe_index, (probe_tx, probe_ty) in enumerate(probes):
+    # Snapshot before any probe so a pick that lands on an overlapping node
+    # (a frame at low zoom, say) can be reverted instead of joining the
+    # selection alongside the intended node.
+    keep = {other.name for other in tree_nodes if other.select} if tree_nodes else set()
+    for probe_tx, probe_ty in probes:
         projected = project_tree_to_region(op._region, probe_tx, probe_ty)
         if projected is None:
             continue
         proj_x, proj_y = projected
-        keep = None
-        if probe_index and extend and tree_nodes:
-            keep = {n.name for n in tree_nodes if n.select}
         kwargs: dict = {"extend": extend, "location": (proj_x, proj_y), "deselect_all": deselect_all}
         try:
             with op._override_ctx(context):
@@ -116,16 +118,20 @@ def select_node_via_operator(
         except Exception as e:
             logger.debug("Failed to select via operator: %s", e)
             continue
+        if tree_nodes:
+            # Release neighbors an overlapping probe picked up unintentionally.
+            for other in tree_nodes:
+                if other.select and other.name != node.name and other.name not in keep:
+                    other.select = False
         try:
             if not node.select:
                 continue
         except ReferenceError:
             return False
-        if keep is not None and tree_nodes:
-            # Release neighbors an overlapping retry probe picked up unintentionally.
-            for other in tree_nodes:
-                if other.select and other.name != node.name and other.name not in keep:
-                    other.select = False
+        if tree_nodes is not None and tree_nodes.active != node:
+            # A probe that landed on a neighbor may have made that neighbor
+            # active; the requested node is selected, so make it active too.
+            tree_nodes.active = node
         return True
     return False
 
@@ -278,11 +284,8 @@ def select_type_nodes(
                     node.select = False
             op._redraw_ui()
             return
-        else:
-            deselect = False
-            extend = True
-    else:
-        deselect = not extend
+        extend = True
+    deselect = not extend
 
     if deselect:
         try:
@@ -290,24 +293,22 @@ def select_type_nodes(
                 bpy.ops.node.select_all(action="DESELECT")
         except RuntimeError:
             pass
-    # After the upfront deselect the selection is empty, so every
-    # addition must use extend to accumulate the whole group. Passing
-    # extend=False would replace the previous node on each iteration
-    # and leave only the last one selected (and framed).
-    node_extend = extend or deselect
-    first_node = None
-    for name in names:
+    first_node = node_tree.nodes.get(names[0])
+    # One native pick gives Blender's active-node side effects for the group's
+    # first node; the rest are set directly. Selecting every name through the
+    # operator costs a hit-test per node and, at low zoom, can land on an
+    # overlapping frame instead of the tiny node.
+    if first_node is not None and not select_node_via_operator(
+        op, context, first_node, extend=extend, deselect_all=False
+    ):
+        first_node.select = True
+    for name in names[1:]:
         node = node_tree.nodes.get(name)
-        if node:
-            if first_node is None:
-                first_node = node
-            # Native operator keeps selection/additive state and sets the
-            # active node without tagging the NodeTree for an EEVEE rebuild.
-            if not select_node_via_operator(op, context, node, extend=node_extend, deselect_all=False):
-                node.select = True
+        if node is not None:
+            node.select = True
     if first_node is not None:
-        # Each operator pick above re-targets the active node, leaving the
-        # last one active; pin the group's first item instead.
+        # The native pick already made the first node active; pin it in case a
+        # later direct assignment left a different node as the active one.
         node_tree.nodes.active = first_node
     op._redraw_ui()
 

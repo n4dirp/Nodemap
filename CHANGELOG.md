@@ -28,6 +28,7 @@
 - The list toggle, search bar, and type-list options now sit in a toolbar above the node list
 
 ### Fixed
+- Selecting a type group in the node list, such as Reroute, now selects only that group instead of also dragging in overlapping frames, and no longer takes about a second
 - The Muted quick filter now lists only nodes that are actually muted, instead of also including hidden nodes
 - Zooming out now works on node trees large enough that the whole tree fits below the minimap's minimum node scale, instead of stopping at the frame-all extent
 - A short minimap no longer lets a top-placed node list overlap its buttons and content: the minimap now keeps a taller minimum height while the list is on top, and the filter chips hide first when the list strip is too short
