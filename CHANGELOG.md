@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Interactive scrollbars on the minimap while zoomed in: drag the thumb or click the trough to pan the map, with hover feedback
 - Double-clicking a group node row in the type list selects the node and opens it for editing
 - Node rows in the type list now show dimmed `[M]` and `[U]` markers next to their names for muted and unlinked nodes, and group headers show those markers when every node in the group shares them
 - Reroutes now appear in the type list as their own group, with counts, and can be expanded, filtered, searched, and selected like other node types

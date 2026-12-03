@@ -379,7 +379,7 @@ def _draw_chrome_background(
 ) -> None:
     """Fill the chrome zones, leaving the node content area uncovered."""
     inner_x, inner_y, inner_w, inner_h = _clamped_map_content_rect(state, map_x, map_y, map_w, map_h)
-    fill_color = _alpha_mul(colors["background"], 0.75 * master_alpha)
+    fill_color = _alpha_mul(colors["background"], 0.9 * master_alpha)
     if inner_w > 0 and inner_h > 0:
         _draw_filled_rounded_rect_with_hole(
             map_x,
@@ -416,7 +416,7 @@ def _draw_content_outline(
     if inner_w <= 0 or inner_h <= 0:
         return
     radius = min(panel_roundness, inner_w / 2.0, inner_h / 2.0)
-    border_color = _alpha_mul(colors["background_border"], master_alpha)
+    border_color = _alpha_mul(colors["background_border"], 0.5 * master_alpha)
     _draw_rounded_rect_border(inner_x, inner_y, inner_w, inner_h, radius, border_color, 0.5 * ui_scale, mvp=mvp)
 
 
@@ -658,7 +658,7 @@ def _draw_viewport_overlay(
     # Outline the viewport extent when it overlaps the minimap
     if hole_width > 0 and hole_height > 0:
         outline_color = _alpha_mul(colors["active_view_color"], master_alpha)
-        border_width = 1.5 * ui_scale
+        border_width = 0.5 * ui_scale
 
         _draw_rounded_rect_border(view_x, view_y, view_w, view_h, node_roundness, outline_color, border_width, mvp=mvp)
 
@@ -729,6 +729,8 @@ def _minimap_has_focus(state: MinimapState) -> bool:
         or interaction.marquee_active
         or interaction.resize_active is not None
         or state.view.moving
+        or state.view.scrollbar_dragging
+        or state.view.h_scrollbar_dragging
         or list_state.search_focused
         or list_state.dragging_width is not None
         or list_state.scrollbar_dragging
@@ -1104,13 +1106,13 @@ def draw_minimap() -> None:
     # Cover any nodes that strayed under the list, search header, or buttons
     # while keeping the framed node area clear.
     _draw_chrome_background(state, map_x, map_y, map_w, map_h, colors, master_alpha, panel_roundness, mvp=base_mvp)
-    if settings.reserve_button_space:
-        _draw_content_outline(
-            state, map_x, map_y, map_w, map_h, colors, master_alpha, ui_scale, panel_roundness, mvp=base_mvp
-        )
+    _draw_content_outline(
+        state, map_x, map_y, map_w, map_h, colors, master_alpha, ui_scale, panel_roundness, mvp=base_mvp
+    )
 
     if not state.view.moving:
         _draw_minimap_scrollbars(
+            state,
             map_x,
             map_y,
             map_w,
@@ -1121,7 +1123,10 @@ def draw_minimap() -> None:
             scale,
             tree_center_x,
             tree_center_y,
-            raw_bounds,
+            # Margin-expanded bounds (same rect the frame operators use) so
+            # the thumb limits leave breathing room at the content border
+            # instead of parking the nodes on it.
+            state.view.tree_bounds,
             colors,
             ui_scale,
             master_alpha,

@@ -68,7 +68,7 @@ from .gpu_draw import (
 )
 from .icon_textures import _get_chevron_texture, _get_clear_texture, _get_search_texture
 from .minimap_buttons import ButtonLayout, _paint_buttons, _resolve_button_theme
-from .scrollbar import _draw_list_scrollbar_core, _scrollbar_thickness
+from .scrollbar import _draw_scrollbar, _scrollbar_thickness
 
 _DEFAULT_ENTRY = ("", 0.0, 1)
 
@@ -2011,7 +2011,7 @@ def _draw_list_scrollbar(
     track_y = base_y + h_reserve
     track_h = max(geo["view_top"] - base_y - h_reserve, 0.0)
 
-    state.list.scrollbar_thumb, state.list.scrollbar_track = _draw_list_scrollbar_core(
+    state.list.scrollbar_thumb, state.list.scrollbar_track = _draw_scrollbar(
         track_x,
         track_y,
         track_h,
@@ -2059,7 +2059,7 @@ def _draw_list_h_scrollbar(
 
     active = state.list.hovered_h_scrollbar or state.list.h_scrollbar_dragging
 
-    state.list.h_scrollbar_thumb, state.list.h_scrollbar_track = _draw_list_scrollbar_core(
+    state.list.h_scrollbar_thumb, state.list.h_scrollbar_track = _draw_scrollbar(
         track_x,
         track_y,
         track_w,

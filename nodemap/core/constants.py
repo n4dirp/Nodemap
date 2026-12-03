@@ -124,11 +124,13 @@ TYPE_LIST_ANIM_DURATION: float = 0.08
 EMPTY_FINGERPRINT: tuple = (0, 0.0, "", 0, 0, 0, 0.0, 0.0, 0, 0, 0, 0)
 
 # Scrollbar appearance
-SCROLLBAR_THICKNESS: float = 2.0
-SCROLLBAR_THICKNESS_HOVER: float = 5.0
+SCROLLBAR_THICKNESS: float = 3.0
+SCROLLBAR_THICKNESS_HOVER: float = 6.0
 SCROLLBAR_INSET: float = 2.0
 SCROLLBAR_MIN_THUMB: float = 9.0
 SCROLLBAR_ALPHA: float = 0.2
+# Tree-unit slack when deciding a scrollbar's extent already fits the camera.
+SCROLLBAR_FIT_EPSILON: float = 1e-6
 TYPE_LIST_ANIM_AWAIT_TIMEOUT: float = 1.0
 TYPE_LIST_MIN_LABEL_W: float = 32.0
 TYPE_LIST_ROW_HEIGHT_OFFSET: float = 8.0

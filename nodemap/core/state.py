@@ -82,6 +82,17 @@ class ViewState:
     height_clamped: bool = False
     moving: bool = False
     snapped: bool = False
+    # Minimap scrollbar geometry and interaction: the draw pass records the
+    # track/thumb rects (right edge = vertical, top strip = horizontal) and
+    # the modal reads them for hover, grabbing, and panning.
+    hovered_scrollbar: bool = False
+    scrollbar_dragging: bool = False
+    hovered_h_scrollbar: bool = False
+    h_scrollbar_dragging: bool = False
+    scrollbar_thumb: Rect | None = None
+    scrollbar_track: Rect | None = None
+    h_scrollbar_thumb: Rect | None = None
+    h_scrollbar_track: Rect | None = None
 
 
 @dataclass

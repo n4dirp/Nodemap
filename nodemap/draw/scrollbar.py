@@ -5,12 +5,15 @@ from typing import Any
 import gpu
 
 from ..core.constants import (
+    CONTENT_PADDING,
     SCROLLBAR_ALPHA,
+    SCROLLBAR_FIT_EPSILON,
     SCROLLBAR_INSET,
     SCROLLBAR_MIN_THUMB,
     SCROLLBAR_THICKNESS,
     SCROLLBAR_THICKNESS_HOVER,
 )
+from ..core.state import MinimapState
 from ..core.theme import _alpha_mul
 from .gpu_draw import _draw_filled_rounded_rect, _draw_pill
 
@@ -31,11 +34,11 @@ def _scrollbar_thickness(ui_scale: float, active: bool = False) -> int:
 def _scrollbar_track_color(colors: dict, master_alpha: float, active: bool) -> tuple:
     """Return the scrollbar track fill, brightened while hovered or dragged."""
     inner = colors["scroll_inner"]
-    alpha = (min(inner[3], 0.15) if not active else max(inner[3], 0.15)) * master_alpha
+    alpha = (min(inner[3], 0.15) if not active else max(inner[3], 0.3)) * master_alpha
     return (inner[0], inner[1], inner[2], alpha)
 
 
-def _draw_list_scrollbar_core(
+def _draw_scrollbar(
     track_x: float,
     track_y: float,
     track_len: float,
@@ -53,8 +56,10 @@ def _draw_list_scrollbar_core(
 ) -> tuple[tuple[float, float, float, float], tuple[float, float, float, float]]:
     """Draw a scrollbar track background and thumb, returning `(thumb_rect, track_rect)`.
 
-    ``track_len`` sizes the background along the scroll direction; the thumb
-    slides along ``(thumb_x, thumb_y, thumb_track_len)``.
+    The track fill brightens while ``active`` (hover or drag), matching the
+    type-list and minimap scrollbars. ``track_len`` sizes the background
+    along the scroll direction; the thumb slides along
+    ``(thumb_x, thumb_y, thumb_track_len)``.
     """
     gpu.state.blend_set("ALPHA")
     thick = _scrollbar_thickness(ui_scale, active)
@@ -127,6 +132,7 @@ def _draw_scrollbar_thumb(
 
 
 def _draw_minimap_scrollbars(
+    state: MinimapState,
     map_x,
     map_y,
     map_w,
@@ -144,13 +150,24 @@ def _draw_minimap_scrollbars(
     content_rect: tuple[float, float, float, float] | None = None,
     mvp: Any = None,
 ):
-    """Draw horizontal/vertical minimap scrollbar thumbs when zoomed in.
+    """Draw the interactive minimap scrollbar thumbs when zoomed in.
 
     ``content_rect`` is the reduced node content area ``(left, bottom, width,
     height)`` already reserved for the type-list zone; both bars confine their
     tracks and thumb math to it. When ``None``, fall back to the full map inner
-    rect.
+    rect. The drawn track and thumb rects are recorded on ``state.view`` so the
+    modal operator can hit-test, hover, and drag the bars.
     """
+    view = state.view
+    view.scrollbar_thumb = None
+    view.scrollbar_track = None
+    view.h_scrollbar_thumb = None
+    view.h_scrollbar_track = None
+
+    # Tuck the bars just inside the content rect: the outer CONTENT_PADDING
+    # strip belongs to the resize handles, so keep the bars clear of it.
+    chrome_inset = CONTENT_PADDING * ui_scale + SCROLLBAR_INSET
+
     if content_rect is None:
         inner_l = map_x + padding
         inner_b = map_y + padding
@@ -173,6 +190,11 @@ def _draw_minimap_scrollbars(
     tree_b = tree_center_y + (inner_b - map_anchor_y) / scale
     tree_t = tree_center_y + (inner_t - map_anchor_y) / scale
 
+    # The thumb shows the portion of the extent the camera actually covers, so
+    # content panned out of view keeps its bar and shortens the thumb. The
+    # intersection is only used for sizing; the drag maps the track one-to-one
+    # onto the extent, so the grabbed point stays under the cursor while the
+    # clipped thumb shrinks or grows.
     v_left = max(bbox_l, min(bbox_r, tree_l))
     v_right = max(bbox_l, min(bbox_r, tree_r))
     v_bottom = max(bbox_b, min(bbox_t, tree_b))
@@ -180,37 +202,69 @@ def _draw_minimap_scrollbars(
 
     visible_w = v_right - v_left
     visible_h = v_top - v_bottom
+    fits_w = visible_w >= bbox_w - SCROLLBAR_FIT_EPSILON
+    fits_h = visible_h >= bbox_h - SCROLLBAR_FIT_EPSILON
 
-    if visible_w >= bbox_w and visible_h >= bbox_h:
+    # A scrollbar never disappears while its own drag is active: a follow-view
+    # zoom step can grow the camera window past the whole extent, and the bar
+    # must stay under the cursor until release.
+    drag_v = view.scrollbar_dragging
+    drag_h = view.h_scrollbar_dragging
+    if not drag_v and not drag_h and fits_w and fits_h:
         return
+    show_h = drag_h or not fits_w
+    show_v = drag_v or not fits_h
 
-    bar_thickness, bar_offset = _get_scrollbar_style(ui_scale)
-
-    if visible_w < bbox_w:
-        frac_h = (v_left - bbox_l) / (bbox_w - visible_w)
-        _draw_scrollbar_thumb(
-            inner_l,
-            map_y + bar_offset,
-            inner_w,
-            visible_w / bbox_w,
+    if show_h:
+        if fits_w:
+            size_h, frac_h = 1.0, 0.0
+        else:
+            size_h = visible_w / bbox_w
+            frac_h = min(max((v_left - bbox_l) / (bbox_w - visible_w), 0.0), 1.0)
+        active = view.hovered_h_scrollbar or view.h_scrollbar_dragging
+        track_x = inner_l + chrome_inset
+        track_y = map_y + chrome_inset
+        track_len = inner_w - 2 * chrome_inset
+        view.h_scrollbar_thumb, view.h_scrollbar_track = _draw_scrollbar(
+            track_x,
+            track_y,
+            track_len,
+            track_x,
+            track_y,
+            track_len,
+            size_h,
             frac_h,
             colors,
             master_alpha,
             ui_scale,
+            active,
             horizontal=True,
             mvp=mvp,
         )
 
-    if visible_h < bbox_h:
-        frac_v = (v_bottom - bbox_b) / (bbox_h - visible_h)
-        _draw_scrollbar_thumb(
-            map_x + map_w - bar_offset - bar_thickness,
-            inner_b,
-            inner_h,
-            visible_h / bbox_h,
+    if show_v:
+        if fits_h:
+            size_v, frac_v = 1.0, 0.0
+        else:
+            size_v = visible_h / bbox_h
+            frac_v = min(max((v_bottom - bbox_b) / (bbox_h - visible_h), 0.0), 1.0)
+        active = view.hovered_scrollbar or view.scrollbar_dragging
+        bar_thickness = _scrollbar_thickness(ui_scale, active)
+        track_x = map_x + map_w - chrome_inset - bar_thickness
+        track_y = inner_b + chrome_inset
+        track_len = inner_h - 2 * chrome_inset
+        view.scrollbar_thumb, view.scrollbar_track = _draw_scrollbar(
+            track_x,
+            track_y,
+            track_len,
+            track_x,
+            track_y,
+            track_len,
+            size_v,
             frac_v,
             colors,
             master_alpha,
             ui_scale,
+            active,
             mvp=mvp,
         )
