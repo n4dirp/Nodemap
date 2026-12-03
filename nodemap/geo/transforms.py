@@ -11,6 +11,7 @@ from .. import __package__ as base_package
 from ..core.constants import (
     ELEMENT_GAP,
     MAX_MAP_SCALE,
+    MIN_MAP_FIT_ZOOM_OUT,
     MIN_MAP_HEIGHT,
     MIN_MAP_HEIGHT_TOP_LIST,
     MIN_MAP_SCALE,
@@ -170,12 +171,15 @@ def _clamp_minimap_zoom(zoom: float, base_scale: float) -> float:
 
     Convert ``MIN_MAP_SCALE``/``MAX_MAP_SCALE`` (pixels per tree unit) into
     zoom multipliers by dividing by ``base_scale`` so the usable range is
-    independent of tree size. Zooms of 1.0 or higher are always permitted so
-    framing the whole tree is never blocked.
+    independent of tree size. Trees wide enough to fit below ``MIN_MAP_SCALE``
+    would hit a floor above zoom 1.0, so the floor never rises above
+    ``MIN_MAP_FIT_ZOOM_OUT`` of the fitted view; that keeps a margin around the
+    bounds reachable by zooming out. Zooms of 1.0 or higher are always
+    permitted so framing the whole tree is never blocked.
     """
     if base_scale <= 0:
         return zoom
-    zoom_min = min(MIN_MAP_SCALE / base_scale, 1.0)
+    zoom_min = min(MIN_MAP_SCALE / base_scale, MIN_MAP_FIT_ZOOM_OUT)
     zoom_max = max(MAX_MAP_SCALE / base_scale, 1.0)
     return max(zoom_min, min(zoom, zoom_max))
 

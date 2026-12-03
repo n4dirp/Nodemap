@@ -29,6 +29,7 @@
 - The type-list footer shows node and selected counts with `|` separators and dimmer text
 
 ### Fixed
+- Zooming out now works on node trees large enough that the whole tree fits below the minimap's minimum node scale, instead of stopping at the frame-all extent
 - A short minimap no longer lets a top-placed node list overlap its buttons and content: the minimap now keeps a taller minimum height while the list is on top, and the filter chips hide first when the list strip is too short
 - The In View filter now narrows reroutes in the node list to the ones in view instead of listing every reroute
 - The In View filter now narrows only the node list and no longer dims or hides nodes, reroutes, or wires on the minimap

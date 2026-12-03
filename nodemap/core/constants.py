@@ -80,6 +80,12 @@ EDITOR_FIT_MARGIN: float = 0.15
 MAX_MAP_SCALE: float = 2.0
 MIN_MAP_SCALE: float = 0.02
 
+# Zoom-out floor as a fraction of the frame-all fit. Very large trees fit
+# below MIN_MAP_SCALE, where the absolute floor would pin the view at zoom 1.0
+# and block zooming out entirely; this always leaves a margin around the
+# bounds instead.
+MIN_MAP_FIT_ZOOM_OUT: float = 0.25
+
 # Wheel zoom steps the view by this factor per notch.
 WHEEL_ZOOM_IN: float = 1.15
 WHEEL_ZOOM_OUT: float = 0.85
