@@ -9,6 +9,7 @@ import gpu
 from mathutils import Matrix
 
 from ..core.theme import _srgb_to_linear
+from .batch_build import build_hover_highlight_batch
 from .content_layers import CONTENT_LAYERS
 from .gpu_draw import (
     _draw_text_with_outline,
@@ -165,14 +166,21 @@ def _draw_layer_borders(state: MinimapState, settings: NODEMAP_PG_settings, mvp:
 
 
 def _draw_layer_highlight(state: MinimapState, settings: NODEMAP_PG_settings, mvp: Any, params: dict[str, Any]) -> None:
-    """Draw list-hover outside outlines (rendered above regular borders)."""
-    highlight_borders_batch = state.cache.highlight_borders_batch
-    if not highlight_borders_batch:
+    """Draw list-hover outside outlines (rendered above regular borders).
+
+    The outline batch is rebuilt per frame from the hovered node or type
+    bounds, so hover changes never invalidate the baked content batches.
+    """
+    highlight_border = params["highlight_border"]
+    if not highlight_border:
+        return
+    batch = build_hover_highlight_batch(state, params["ui_scale"], params["master_alpha"], highlight_border)
+    if not batch:
         return
     border_shader = _get_batch_rect_border_shader()
     border_shader.bind()
     border_shader.uniform_float("ModelViewProjectionMatrix", mvp)
-    highlight_borders_batch.draw(border_shader)
+    batch.draw(border_shader)
 
 
 def _draw_layer_markers(state: MinimapState, settings: NODEMAP_PG_settings, mvp: Any, params: dict[str, Any]) -> None:
@@ -254,6 +262,8 @@ def draw_content_batches(
     map_anchor_y: float,
     master_alpha: float,
     wire_curvature: Any,
+    ui_scale: float,
+    highlight_border: tuple | None,
 ) -> None:
     """Draw all map-content batches in the order given by CONTENT_LAYERS."""
     origin, content_scale_factor, pivot_x, pivot_y = _content_pivot(state, scale, tree_center_x, tree_center_y)
@@ -277,6 +287,8 @@ def draw_content_batches(
         "pivot_x": pivot_x,
         "pivot_y": pivot_y,
         "origin": origin,
+        "ui_scale": ui_scale,
+        "highlight_border": highlight_border,
     }
     mvp: Any = None
     gpu.matrix.push()

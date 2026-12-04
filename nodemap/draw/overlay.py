@@ -1103,7 +1103,6 @@ def draw_minimap() -> None:
         colors["frame_node"],
         show_borders,
         bool(settings.show_type_list),
-        highlight_border,
         wire_curvature,
         wire_thickness,
         node_outline=colors["node_outline"],
@@ -1151,6 +1150,8 @@ def draw_minimap() -> None:
         map_anchor_y,
         master_alpha,
         wire_curvature,
+        ui_scale,
+        highlight_border,
     )
 
     _draw_viewport_overlay(

@@ -181,11 +181,6 @@ class _BakeContext:
     show_borders: bool
     node_backdrop: tuple
     frame_backdrop: tuple
-    hovered_type: str | None
-    hovered_node_name: str | None
-    highlight_outline: tuple | None
-    highlight_margin: float
-    highlight_line_width: float
     filter_names: frozenset[str] | None
     frame_label_entries: list
     node_labels: list
@@ -193,11 +188,10 @@ class _BakeContext:
     frame_fill_attr: dict
     border_attr: dict
     frame_border_attr: dict
-    highlight_attr: dict
 
 
 def _emit_node(ctx: "_BakeContext", info: dict) -> None:
-    """Emit one node's fill/border/highlight quads plus its label scratch entries."""
+    """Emit one node's fill/border quads plus its label scratch entries."""
     node_w_raw = info["tree_w"] * ctx.bake_scale
     node_h_raw = info["tree_h"] * ctx.bake_scale
     bx = (info["tree_x"] - ctx.origin_x) * ctx.bake_scale
@@ -231,17 +225,6 @@ def _emit_node(ctx: "_BakeContext", info: dict) -> None:
 
     border_color = info["border_color"]
     border_w = info["border_w"]
-    # The normal node border is left as-is (active/selection styling);
-    # list hover instead gets a separate outside outline (see below).
-    if ctx.highlight_outline:
-        if ctx.hovered_type is not None and info.get("type_label") == ctx.hovered_type:
-            is_hovered = True
-        elif ctx.hovered_node_name is not None and info.get("name") == ctx.hovered_node_name:
-            is_hovered = True
-        else:
-            is_hovered = False
-    else:
-        is_hovered = False
 
     # Borders always emit vertices regardless of on-screen size so they
     # stay visible at any zoom (hover and normal alike); the SDF shader
@@ -259,23 +242,6 @@ def _emit_node(ctx: "_BakeContext", info: dict) -> None:
         if draw_border and not is_filtered_out:
             _emit_quad(
                 ctx.border_attr, bx, by, right, bottom, half_w, half_h, node_r, border_color, line_width=border_w
-            )
-        if is_hovered and not is_filtered_out:
-            outline_x = bx - ctx.highlight_margin
-            outline_y = by - ctx.highlight_margin
-            outline_w = node_w_final + ctx.highlight_margin * 2
-            outline_h = node_h_final + ctx.highlight_margin * 2
-            _emit_quad(
-                ctx.highlight_attr,
-                outline_x,
-                outline_y,
-                outline_x + outline_w,
-                outline_y + outline_h,
-                outline_w / 2,
-                outline_h / 2,
-                node_r,
-                ctx.highlight_outline,
-                line_width=ctx.highlight_line_width,
             )
     else:
         half_w = node_w / 2
@@ -305,23 +271,6 @@ def _emit_node(ctx: "_BakeContext", info: dict) -> None:
                 node_r,
                 border_color,
                 line_width=border_w,
-            )
-        if is_hovered and not is_filtered_out:
-            outline_x = bx - ctx.highlight_margin
-            outline_y = by - ctx.highlight_margin
-            outline_w = node_w + ctx.highlight_margin * 2
-            outline_h = node_h + ctx.highlight_margin * 2
-            _emit_quad(
-                ctx.highlight_attr,
-                outline_x,
-                outline_y,
-                outline_x + outline_w,
-                outline_y + outline_h,
-                outline_w / 2,
-                outline_h / 2,
-                node_r,
-                ctx.highlight_outline,
-                line_width=ctx.highlight_line_width,
             )
 
         if not is_filtered_out and is_frame:
@@ -639,6 +588,111 @@ def _bake_zone_fills(ctx: "_BakeContext", show_zone_fills: bool, master_alpha: f
         cache.zone_fills_batch = None
 
 
+def build_hover_highlight_batch(
+    state: MinimapState,
+    ui_scale: float,
+    master_alpha: float,
+    highlight_border: tuple | None,
+) -> Any:
+    """Build the list-hover outline batch, or None when nothing is hovered.
+
+    Emits one outside rounded-rect outline per hovered node — a node hover
+    covers a single node, a type hover every node of that type — in bake
+    space with the same geometry the baked highlight used to use. Rebuilt
+    per frame by the highlight layer so hover changes never invalidate the
+    baked content batches.
+    """
+    if highlight_border is None:
+        return None
+    tree_data = state.tree_data()
+    if not tree_data:
+        return None
+    origin = tree_data.get("origin")
+    if not origin:
+        return None
+    bake_scale = state.cache.batch_scale
+    if bake_scale <= 0.0:
+        return None
+    hovered_type = state.list.hovered_type_label
+    hovered_node_name = state.interaction.hovered_node_id
+    if hovered_type is None and hovered_node_name is None:
+        return None
+    filter_names = state.cache.filter_names
+
+    origin_x, origin_y = origin
+    highlight_outline = _srgb_to_linear(_alpha_mul(highlight_border, 0.8 * master_alpha))
+    highlight_margin = 2.0 * ui_scale
+    min_dim = 3.0 * ui_scale
+    pos: list = []
+    uv: list = []
+    half_size: list = []
+    radius: list = []
+    color: list = []
+    line_width: list = []
+    attr = {
+        "pos": pos,
+        "uv": uv,
+        "half_size": half_size,
+        "radius": radius,
+        "color": color,
+        "line_width": line_width,
+    }
+
+    for info in tree_data["node_infos"]:
+        name = info.get("name")
+        if hovered_node_name is not None and name == hovered_node_name:
+            pass  # node hover matches by name
+        elif hovered_type is not None and info.get("type_label") == hovered_type:
+            pass  # type hover matches every node of the type
+        else:
+            continue
+        if filter_names is not None and name not in filter_names:
+            continue
+        is_frame = info["is_frame"]
+        node_w = max(info["tree_w"] * bake_scale, 1.0)
+        node_h = max(info["tree_h"] * bake_scale, 1.0)
+        bx = (info["tree_x"] - origin_x) * bake_scale
+        by = (info["tree_y"] - origin_y) * bake_scale
+        if is_frame:
+            node_r = info["node_r_base"] * ui_scale * 1.6
+        else:
+            node_r = info["node_r_base"] * ui_scale * (bake_scale * 2)
+            if node_w < min_dim or node_h < min_dim:
+                node_w = max(node_w, min_dim)
+                node_h = max(node_h, min_dim)
+        outline_w = node_w + highlight_margin * 2
+        outline_h = node_h + highlight_margin * 2
+        _emit_quad(
+            attr,
+            bx - highlight_margin,
+            by - highlight_margin,
+            bx - highlight_margin + outline_w,
+            by - highlight_margin + outline_h,
+            outline_w / 2,
+            outline_h / 2,
+            node_r,
+            highlight_outline,
+            line_width=highlight_margin,
+        )
+
+    num = len(pos) // 4
+    if num <= 0:
+        return None
+    return batch_for_shader(
+        _get_batch_rect_border_shader(),
+        "TRIS",
+        {
+            "pos": pos,
+            "uv": uv,
+            "halfSize": half_size,
+            "radius": radius,
+            "color": color,
+            "lineWidth": line_width,
+        },
+        indices=_create_quad_indices(num),
+    )
+
+
 def _ensure_minimap_batches(
     minimap_state: MinimapState,
     map_x,
@@ -656,7 +710,6 @@ def _ensure_minimap_batches(
     frame_backdrop,
     show_borders,
     list_visible=False,
-    highlight_border=None,
     wire_curvature: int = 5,
     wire_thickness: float = 1.0,
     node_outline: tuple | None = None,
@@ -686,9 +739,6 @@ def _ensure_minimap_batches(
         show_borders,
         bool(show_zone_fills),
         bool((query or chips) and list_visible),
-        minimap_state.list.hovered_type_label,
-        minimap_state.interaction.hovered_node_id,
-        bool(highlight_border),
         query,
         chips,
         search_exact_match,
@@ -815,14 +865,9 @@ def _ensure_minimap_batches(
     # Publish the match count for the corner node-count text: None while no
     # filter is on (nothing is dimmed), else the nodes left bright.
     minimap_state.list.matched_count = len(filter_names) if filter_names is not None else None
-    hovered_type = minimap_state.list.hovered_type_label
-    hovered_node_name = minimap_state.interaction.hovered_node_id
-    highlight_outline = None
-    if (hovered_type or hovered_node_name) and highlight_border is not None:
-        highlight_outline = _srgb_to_linear(_alpha_mul(highlight_border, 0.8 * master_alpha))
-
-    highlight_margin = 2.0 * ui_scale
-    highlight_line_width = highlight_margin
+    # Recorded for the dynamic hover highlight, which skips filtered-out
+    # nodes exactly like the baked highlight used to.
+    minimap_state.cache.filter_names = filter_names
 
     # Cull window in baked space: the map interior plus slack for anchor
     # drift between rebuilds (nodes outside never reach the GPU batches).
@@ -845,13 +890,6 @@ def _ensure_minimap_batches(
     all_radius_border = []
     all_color_border = []
     all_line_width_border = []
-
-    highlight_pos_border = []
-    highlight_uv_border = []
-    highlight_half_size_border = []
-    highlight_radius_border = []
-    highlight_color_border = []
-    highlight_line_width_border = []
 
     frame_pos_fill = []
     frame_uv_fill = []
@@ -900,14 +938,6 @@ def _ensure_minimap_batches(
         "color": frame_color_border,
         "line_width": frame_line_width_border,
     }
-    highlight_attr = {
-        "pos": highlight_pos_border,
-        "uv": highlight_uv_border,
-        "half_size": highlight_half_size_border,
-        "radius": highlight_radius_border,
-        "color": highlight_color_border,
-        "line_width": highlight_line_width_border,
-    }
 
     ctx = _BakeContext(
         state=minimap_state,
@@ -928,11 +958,6 @@ def _ensure_minimap_batches(
         show_borders=show_borders,
         node_backdrop=_srgb_to_linear(_alpha_mul(node_backdrop, master_alpha)),
         frame_backdrop=_srgb_to_linear(_alpha_mul(frame_backdrop, master_alpha)),
-        hovered_type=hovered_type,
-        hovered_node_name=hovered_node_name,
-        highlight_outline=highlight_outline,
-        highlight_margin=highlight_margin,
-        highlight_line_width=highlight_line_width,
         filter_names=filter_names,
         frame_label_entries=frame_label_entries,
         node_labels=node_labels,
@@ -940,7 +965,6 @@ def _ensure_minimap_batches(
         frame_fill_attr=frame_fill_attr,
         border_attr=border_attr,
         frame_border_attr=frame_border_attr,
-        highlight_attr=highlight_attr,
     )
     for info in node_infos:
         _emit_node(ctx, info)
@@ -951,7 +975,6 @@ def _ensure_minimap_batches(
 
     _bake_rect(ctx, ctx.fill_attr, _get_batch_rect_shader, "backdrops_batch", False)
     _bake_rect(ctx, ctx.border_attr, _get_batch_rect_border_shader, "borders_batch", True)
-    _bake_rect(ctx, ctx.highlight_attr, _get_batch_rect_border_shader, "highlight_borders_batch", True)
     _bake_rect(ctx, ctx.frame_fill_attr, _get_batch_rect_shader, "frames_fill_batch", False)
     _bake_rect(ctx, ctx.frame_border_attr, _get_batch_rect_border_shader, "frames_border_batch", True)
     _bake_zone_fills(ctx, show_zone_fills, master_alpha)

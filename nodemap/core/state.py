@@ -239,11 +239,14 @@ class RenderCache:
 
     backdrops_batch: Any = None
     borders_batch: Any = None
-    highlight_borders_batch: Any = None
     frames_fill_batch: Any = None
     frames_border_batch: Any = None
     zone_fills_batch: Any = None
     node_labels: list[tuple[int, str, float, float, tuple[float, ...], float]] | None = None
+    # Node names kept bright by the active search/chip filter, recorded at bake
+    # time. The dynamic hover highlight skips nodes outside it, mirroring the
+    # baked highlight's old filtered-out check.
+    filter_names: frozenset[str] | None = None
     wire_batches: list | None = None
     wire_highlight_batch: Any = None
     marker_batch: Any = None
@@ -276,7 +279,6 @@ class RenderCache:
     _BATCH_FIELDS: tuple[str, ...] = (
         "backdrops_batch",
         "borders_batch",
-        "highlight_borders_batch",
         "frames_fill_batch",
         "frames_border_batch",
         "zone_fills_batch",
