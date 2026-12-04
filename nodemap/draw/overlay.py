@@ -1162,6 +1162,26 @@ def draw_minimap() -> None:
         state, map_x, map_y, map_w, map_h, colors, master_alpha, ui_scale, panel_roundness, mvp=base_mvp
     )
 
+    button_ids = [] if state.buttons.auto_hidden else _visible_button_ids(settings)
+    button_layout = _layout_buttons(state, button_ids, map_x, map_y, map_w, map_h, padding, ui_scale, settings)
+    state.buttons.rects.clear()
+    state.buttons.rects.update(button_layout.rects)
+    button_theme = _resolve_button_theme(colors, master_alpha, ui_scale)
+    _paint_buttons(button_layout, button_theme, state, settings, ui_scale, master_alpha, mvp=base_mvp)
+
+    _draw_node_count(
+        settings,
+        node_count,
+        selected_count,
+        state.list.matched_count,
+        map_x,
+        map_y,
+        map_w,
+        colors,
+        master_alpha,
+        ui_scale,
+    )
+
     if not state.view.moving:
         _draw_minimap_scrollbars(
             state,
@@ -1185,26 +1205,6 @@ def draw_minimap() -> None:
             content_rect=_get_map_content_rect(state),
             mvp=base_mvp,
         )
-
-    button_ids = [] if state.buttons.auto_hidden else _visible_button_ids(settings)
-    button_layout = _layout_buttons(state, button_ids, map_x, map_y, map_w, map_h, padding, ui_scale, settings)
-    state.buttons.rects.clear()
-    state.buttons.rects.update(button_layout.rects)
-    button_theme = _resolve_button_theme(colors, master_alpha, ui_scale)
-    _paint_buttons(button_layout, button_theme, state, settings, ui_scale, master_alpha, mvp=base_mvp)
-
-    _draw_node_count(
-        settings,
-        node_count,
-        selected_count,
-        state.list.matched_count,
-        map_x,
-        map_y,
-        map_w,
-        colors,
-        master_alpha,
-        ui_scale,
-    )
 
     # Persist current view for this tree so it can be restored when revisiting.
     try:
