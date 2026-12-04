@@ -217,6 +217,13 @@ class SharedTreeCache:
     tree_data: dict | None = None
     tree_version: int = 0
     position_version: int = 0
+    # Generation split (Phase 2.2): geometry_version tracks everything the wire
+    # batches consume (positions, link endpoints, structure); style_version
+    # tracks display-only changes (selection, colors, mute/hide, labels) that
+    # must rebuild rects, wire highlights, and markers without re-tessellating
+    # the regular wires.
+    geometry_version: int = 0
+    style_version: int = 0
     tree_ptr: int | None = None
     pending_timer: Any = None
     pending_timer_deadline: float = 0.0
@@ -270,6 +277,10 @@ class RenderCache:
     batch_rect: Rect = (0.0, 0.0, 0.0, 0.0)
     wire_key: Any = None
     wire_scale: float = 1.0
+    # Gate for the marker + wire-highlight batches (style generation plus the
+    # same wire parameters; markers also depend on show_borders).
+    style_key: Any = None
+    style_scale: float = 1.0
     last_seen_scale: float = 0.0
     # Monotonic timestamp in milliseconds of the last scale change.
     scale_last_change_ts: float = 0.0
@@ -291,6 +302,7 @@ class RenderCache:
         "batch_key",
         "batch_rect",
         "wire_key",
+        "style_key",
         "list_key",
         "list_entries",
         "list_layout",

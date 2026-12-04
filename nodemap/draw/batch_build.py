@@ -753,12 +753,28 @@ def _ensure_minimap_batches(
     # indirect scale/anchor change — and it never counts as a zoom defer.
     rect = (map_x, map_y, map_w, map_h)
     rect_changed = rect != minimap_state.cache.batch_rect
-    # A settle bump changes only tree_data_version, so wire/marker freshness
+    # A settle bump changes only the compile generations, so wire freshness
     # must gate the early return too — otherwise wires stay frozen at their
-    # pre-drag positions until an unrelated rebuild trigger fires.
+    # pre-drag positions until an unrelated rebuild trigger fires. The regular
+    # wires ride geometry_version alone (positions, link endpoints, structure);
+    # markers and wire highlights ride both generations, since selection and
+    # color changes repaint them without moving any wire.
     wire_key = (
         tree_id,
-        shared.tree_version,
+        shared.geometry_version,
+        round(ui_scale, 3),
+        int(wire_curvature),
+        round(wire_thickness, 3),
+        query,
+        chips,
+        search_exact_match,
+        search_case_sensitive,
+        search_labels_only,
+    )
+    style_key = (
+        tree_id,
+        shared.geometry_version,
+        shared.style_version,
         round(ui_scale, 3),
         show_borders,
         int(wire_curvature),
@@ -769,7 +785,8 @@ def _ensure_minimap_batches(
         search_case_sensitive,
         search_labels_only,
     )
-    wires_fresh = wire_key == minimap_state.cache.wire_key and minimap_state.cache.wire_scale == bake_scale
+    wire_fresh = wire_key == minimap_state.cache.wire_key and minimap_state.cache.wire_scale == bake_scale
+    style_fresh = style_key == minimap_state.cache.style_key and minimap_state.cache.style_scale == bake_scale
     # Milliseconds, so the settle window below lines up with ZOOM_SETTLE_MS.
     now = time.monotonic() * 1000.0
     # Track active zoom so scale-bucket rebuilds can be deferred until the
@@ -779,7 +796,8 @@ def _ensure_minimap_batches(
     minimap_state.cache.last_seen_scale = scale
     if (
         key == minimap_state.cache.batch_key
-        and wires_fresh
+        and wire_fresh
+        and style_fresh
         and not rect_changed
         and bake_scale > 0.0
         and abs(scale - bake_scale) <= SCALE_REBUILD_REL * max(bake_scale, 1e-6)
@@ -794,7 +812,8 @@ def _ensure_minimap_batches(
     # and label sizes, and the ratio window only ever matches reductions.
     if (
         key == minimap_state.cache.batch_key
-        and wires_fresh
+        and wire_fresh
+        and style_fresh
         and not rect_changed
         and bake_scale > 0.0
         and abs(map_anchor_x - anchor_x) <= BATCH_DRIFT_PX
@@ -808,8 +827,10 @@ def _ensure_minimap_batches(
     reasons = []
     if key != minimap_state.cache.batch_key:
         reasons.append("batch_key mismatch")
-    if not wires_fresh:
+    if not wire_fresh:
         reasons.append("wires stale")
+    if not style_fresh:
+        reasons.append("markers/highlights stale")
     if rect_changed:
         reasons.append("panel rect changed")
     if bake_scale <= 0.0 or abs(scale - bake_scale) > SCALE_REBUILD_REL * max(bake_scale, 1e-6):
@@ -985,19 +1006,40 @@ def _ensure_minimap_batches(
     _bake_sockets(ctx)
     _bake_reroutes(ctx)
 
-    # Wires and markers get their own cache generation so position-only
-    # refreshes (drags) skip the O(links) pill rebake entirely. Wires share
-    # the same bake_scale as rects so the single content matrix scales both
-    # in lockstep; no separate wire tolerance (a larger tolerance would
-    # desync wire/node scale between rebuilds).
-    if wire_key != minimap_state.cache.wire_key or minimap_state.cache.wire_scale != bake_scale:
+    # Wires, markers, and wire highlights get their own cache generations so
+    # position-only refreshes (drags) and style-only refreshes (selection,
+    # colors) each skip the batches they do not affect. Wires share the same
+    # bake_scale as rects so the single content matrix scales both in lockstep;
+    # no separate wire tolerance (a larger tolerance would desync wire/node
+    # scale between rebuilds).
+    if not wire_fresh:
         logger.debug(
-            "WIRE_BATCH rebuild: tree_version=%d, curvature=%d, thickness=%.3f",
-            shared.tree_version,
+            "WIRE_BATCH rebuild: geometry_version=%d, curvature=%d, thickness=%.3f",
+            shared.geometry_version,
             int(wire_curvature),
             wire_thickness,
         )
-        _rebuild_wire_marker_batches(
+        _rebuild_wire_batches(
+            minimap_state,
+            tree_data,
+            origin_x,
+            origin_y,
+            bake_scale,
+            int(wire_curvature),
+            wire_thickness,
+            filter_names,
+        )
+        minimap_state.cache.wire_key = wire_key
+        minimap_state.cache.wire_scale = bake_scale
+    if not style_fresh:
+        logger.debug(
+            "STYLE_BATCH rebuild: geometry_version=%d, style_version=%d, curvature=%d, thickness=%.3f",
+            shared.geometry_version,
+            shared.style_version,
+            int(wire_curvature),
+            wire_thickness,
+        )
+        _rebuild_marker_highlight_batches(
             minimap_state,
             tree_data,
             origin_x,
@@ -1011,8 +1053,8 @@ def _ensure_minimap_batches(
             show_borders,
             _alpha_mul(node_outline, master_alpha) if node_outline else None,
         )
-        minimap_state.cache.wire_key = wire_key
-        minimap_state.cache.wire_scale = bake_scale
+        minimap_state.cache.style_key = style_key
+        minimap_state.cache.style_scale = bake_scale
 
     minimap_state.cache.batch_key = key
     minimap_state.cache.batch_scale = bake_scale
@@ -1095,33 +1137,13 @@ def _bake_dashed_group(
     return [(color, batch, half_thickness, dash_len, dash_gap)]
 
 
-def _rebuild_wire_marker_batches(
-    minimap_state: MinimapState,
-    tree_data: dict,
-    origin_x: float,
-    origin_y: float,
-    bake_scale: float,
-    ui_scale: float,
-    min_dim: float,
-    wire_curvature: int = 5,
-    wire_thickness: float = 1.0,
-    filter_names: frozenset[str] | None = None,
-    show_borders: bool = True,
-    marker_border_color: tuple | None = None,
-) -> None:
-    """Bake wire batches and group markers."""
+def _resolve_wire_item_sets(tree_data: dict, filter_names: frozenset[str] | None) -> tuple[dict, dict, list, list]:
+    """Return the four wire item sets, resolving them under an active filter.
 
-    # Wires — cubic noodle strips when curvature is on, straight pills at 0.
-    # The user wire_thickness multiplier scales the baked thickness.
-    thickness = max(1.6, 2.0 * bake_scale) * wire_thickness
-    curvature = float(wire_curvature)
-    use_curve = curvature > 1e-6
-    wire_batches: list[tuple] = []
-    per_color_wires: dict[Any, list[tuple[float, float, float, float, float, float, float, float]]] = {}
-
-    # Under an active search, resolve wires from raw links so a link
-    # stays visible while either endpoint node matches; with no search the
-    # pre-grouped per-color wire_items are used verbatim.
+    With no filter the pre-grouped per-color items compiled with the tree are
+    used verbatim; under a filter the links are re-resolved from raw links so
+    a link stays visible while either endpoint node matches.
+    """
     if filter_names is not None:
         raw_links = tree_data.get("raw_links") or []
         out_pos = tree_data.get("out_pos") or {}
@@ -1141,14 +1163,39 @@ def _rebuild_wire_marker_batches(
             and link[0] not in hidden_reroutes
             and link[2] not in hidden_reroutes
         ]
-        wire_items, wire_dashed_items, wire_highlight_items, wire_highlight_dashed_items = _resolve_wire_items(
-            filtered_links, out_pos, in_pos, highlight_names, dashed_keys
-        )
-    else:
-        wire_items = tree_data["wire_items"]
-        wire_dashed_items = tree_data.get("wire_dashed_items") or {}
-        wire_highlight_items = tree_data.get("wire_highlight_items") or []
-        wire_highlight_dashed_items = tree_data.get("wire_highlight_dashed_items") or []
+        return _resolve_wire_items(filtered_links, out_pos, in_pos, highlight_names, dashed_keys)
+    return (
+        tree_data["wire_items"],
+        tree_data.get("wire_dashed_items") or {},
+        tree_data.get("wire_highlight_items") or [],
+        tree_data.get("wire_highlight_dashed_items") or [],
+    )
+
+
+def _rebuild_wire_batches(
+    minimap_state: MinimapState,
+    tree_data: dict,
+    origin_x: float,
+    origin_y: float,
+    bake_scale: float,
+    wire_curvature: int = 5,
+    wire_thickness: float = 1.0,
+    filter_names: frozenset[str] | None = None,
+) -> None:
+    """Bake the regular wire batches (the geometry generation only).
+
+    Selection and color changes never touch these: they ride
+    geometry_version, so a style-only diff skips the O(links) re-tessellation.
+    """
+    # Wires — cubic noodle strips when curvature is on, straight pills at 0.
+    # The user wire_thickness multiplier scales the baked thickness.
+    thickness = max(1.6, 2.0 * bake_scale) * wire_thickness
+    curvature = float(wire_curvature)
+    use_curve = curvature > 1e-6
+    wire_batches: list[tuple] = []
+    per_color_wires: dict[Any, list[tuple[float, float, float, float, float, float, float, float]]] = {}
+
+    wire_items, wire_dashed_items, _, _ = _resolve_wire_item_sets(tree_data, filter_names)
 
     for color, items in wire_items.items():
         group_controls, group_pills = _convert_wire_endpoints(items, origin_x, origin_y, bake_scale, curvature)
@@ -1176,9 +1223,35 @@ def _rebuild_wire_marker_batches(
             _shader, batch = _build_noodle_batch(controls, half_thickness)
             if batch is not None:
                 wire_batches.append((color, batch, half_thickness))
-        minimap_state.cache.wire_batches = wire_batches
-    else:
-        minimap_state.cache.wire_batches = wire_batches
+    minimap_state.cache.wire_batches = wire_batches
+
+
+def _rebuild_marker_highlight_batches(
+    minimap_state: MinimapState,
+    tree_data: dict,
+    origin_x: float,
+    origin_y: float,
+    bake_scale: float,
+    ui_scale: float,
+    min_dim: float,
+    wire_curvature: int = 5,
+    wire_thickness: float = 1.0,
+    filter_names: frozenset[str] | None = None,
+    show_borders: bool = True,
+    marker_border_color: tuple | None = None,
+) -> None:
+    """Bake group markers and the selected-node wire highlight batches.
+
+    Both repaint on style-only changes (selection, mute, colors), so they ride
+    the style generation together while the regular wires stay baked.
+    """
+    thickness = max(1.6, 2.0 * bake_scale) * wire_thickness
+    curvature = float(wire_curvature)
+    use_curve = curvature > 1e-6
+    dash_len = max(3.0, 4.0 * bake_scale)
+    dash_gap = max(2.0, dash_len / 3.0)
+
+    _, _, wire_highlight_items, wire_highlight_dashed_items = _resolve_wire_item_sets(tree_data, filter_names)
 
     # Wires connected to selected nodes — one thicker batch drawn over the
     # regular wires in the theme selection color (see tree_compile).

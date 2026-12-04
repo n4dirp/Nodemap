@@ -59,6 +59,26 @@ def _is_move_only_diff(old: tuple | None, current: tuple) -> bool:
     return old is not None and len(old) == len(current) and old[:1] == current[:1] and old[2:] == current[2:]
 
 
+# Fingerprint slots whose difference can change wire or marker geometry: node
+# count, positions, dimensions, link count, and link endpoints. Everything
+# else (active, selection, mute, hide, labels, colors) is display-only styling
+# that rebuilds rects, wire highlights, and markers without re-tessellating
+# the regular wires.
+_GEOMETRY_DIFF_SLOTS: tuple[int, ...] = (0, 1, 6, 7, 8, 11)
+
+
+def _is_geometry_diff(old: tuple | None, current: tuple) -> bool:
+    """Return True when a fingerprint diff can change wire geometry.
+
+    An unknown or mismatched old fingerprint always counts as geometry: the
+    first compile and the settings-driven recompiles (which clear the
+    fingerprint) must rebuild everything.
+    """
+    if old is None or len(old) != len(current):
+        return True
+    return any(old[index] != current[index] for index in _GEOMETRY_DIFF_SLOTS)
+
+
 def _is_bounds_stable_diff(old: tuple | None, current: tuple) -> bool:
     """Return True when the diff cannot change the tree bounds.
 
@@ -111,6 +131,7 @@ def _debounced_compile(
         # Positions were fully patched by _apply_move_updates; rebaking the
         # frozen wire/marker generation skips the full recompile.
         shared.tree_version += 1
+        shared.geometry_version += 1
         applied = True
         path = "settle_bump"
         logger.debug("SETTLE settle_bump: fingerprint unchanged, bumped version=%d", shared.tree_version)
@@ -121,12 +142,24 @@ def _debounced_compile(
             # Movement settled: unfreeze wire/marker batches so they snap to
             # the patched positions without a full recompile.
             shared.tree_version += 1
+            shared.geometry_version += 1
             path = "move_patch"
             logger.debug("SETTLE move_patch: position-only diff, version=%d", shared.tree_version)
     if not applied:
         _compile_tree_data(shared, node_tree, colors, settings, master_alpha, ui_scale)
         shared.fingerprint = current_fingerprint
-        logger.debug("SETTLE compile: full recompile, version=%d", shared.tree_version)
+        # Split the wire generation from the style generation: a selection,
+        # color, or label-only diff must not re-tessellate the regular wires.
+        if _is_geometry_diff(old_fingerprint, current_fingerprint):
+            shared.geometry_version += 1
+        else:
+            shared.style_version += 1
+        logger.debug(
+            "SETTLE compile: full recompile, version=%d geometry=%d style=%d",
+            shared.tree_version,
+            shared.geometry_version,
+            shared.style_version,
+        )
     shared.pending_timer = None
     shared.pending_timer_deadline = 0.0
     shared.pending_fingerprint = None
