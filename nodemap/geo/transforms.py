@@ -478,6 +478,86 @@ def _get_minimap_transform(
     return map_anchor_x, map_anchor_y, scale, tree_center_x, tree_center_y
 
 
+def _tree_from_region(
+    region_x: int, region_y: int, transform: tuple[float, float, float, float, float]
+) -> tuple[float, float] | None:
+    """Inverse-map a minimap pixel coordinate to tree space using a precomputed transform."""
+    map_anchor_x, map_anchor_y, scale, tree_center_x, tree_center_y = transform
+    if scale <= 0:
+        return None
+    return tree_center_x + (region_x - map_anchor_x) / scale, tree_center_y + (region_y - map_anchor_y) / scale
+
+
+def _region_to_tree(region_x: int, region_y: int, state: MinimapState | None = None) -> tuple[float, float] | None:
+    """Return the tree-space point under a region coordinate, or None when unresolvable."""
+    if state is None:
+        state = _state()
+    if not state.view.rect or not state.view.tree_bounds:
+        return None
+    return _tree_from_region(region_x, region_y, _compute_map_transform(state))
+
+
+def _view_zoom_factors(space, region, visible: tuple[float, float, float, float] | None = None) -> tuple[float, float]:
+    """Return pixels-per-tree-unit for each axis given the editor's visible rect."""
+    if visible is None:
+        visible = _get_visible_rect(space, region)
+    if not visible:
+        return 1.0, 1.0
+    visible_w = max(visible[2] - visible[0], 1e-6)
+    visible_h = max(visible[3] - visible[1], 1e-6)
+    return region.width / visible_w, region.height / visible_h
+
+
+def _zoom_minimap_target(
+    state: MinimapState, zoom_delta: float, anchor_x: float, anchor_y: float
+) -> tuple[float, tuple[float, float]] | None:
+    """Return ``(zoom, pan)`` for a zoom step around a region-space anchor.
+
+    Shared by the wheel, the zoom buttons, and the zoom animation: the tree
+    point under the anchor stays in place while the pan compensates. The zoom
+    is clamped to the absolute map scale range like every other minimap zoom.
+    Return None when the map transform is unavailable.
+    """
+    effective_zoom = state.view.user_zoom
+    transform = _get_minimap_transform(state)
+    tree_coord = _tree_from_region(anchor_x, anchor_y, transform)
+    if transform[2] <= 0 or tree_coord is None:
+        return None
+    _, _, scale, tree_center_x, tree_center_y = transform
+    base_scale = scale / max(state.view.user_zoom, 1e-6)
+    new_zoom = _clamp_minimap_zoom(effective_zoom * zoom_delta, base_scale)
+    hit_tx, hit_ty = tree_coord
+    previous_zoom = state.view.user_zoom
+    pan_x, pan_y = state.view.pan
+    return new_zoom, (
+        pan_x - (hit_tx - tree_center_x) * base_scale * (new_zoom - previous_zoom),
+        pan_y - (hit_ty - tree_center_y) * base_scale * (new_zoom - previous_zoom),
+    )
+
+
+def _zoom_minimap_by(
+    state: MinimapState,
+    zoom_delta: float,
+    anchor_x: float,
+    anchor_y: float,
+    space=None,
+    region=None,
+) -> None:
+    """Scale the minimap zoom by *zoom_delta* around a region-space anchor.
+
+    Shared by the mouse wheel and the instant zoom button path: the tree point
+    under the anchor stays in place while the view pans to compensate.
+    """
+    target = _zoom_minimap_target(state, zoom_delta, anchor_x, anchor_y)
+    if target is None:
+        return
+    new_zoom, new_pan = target
+    state.view.anchor_zoom = new_zoom
+    state.view.user_zoom = new_zoom
+    state.view.pan = new_pan
+    _clamp_pan_to_viewport(space, region, state)
+
+
 def _clamp_pan_to_viewport(
     space, region, minimap_state: MinimapState, visible: tuple[float, float, float, float] | None = None
 ) -> None:

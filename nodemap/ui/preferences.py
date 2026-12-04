@@ -7,7 +7,7 @@ from bpy.props import BoolProperty, EnumProperty, FloatProperty, FloatVectorProp
 from bpy.types import AddonPreferences, PropertyGroup
 
 from .. import __package__ as base_package
-from ..core.constants import MIN_MAP_HEIGHT, MIN_MAP_WIDTH, TYPE_LIST_MIN_WIDTH
+from ..core.constants import MIN_MAP_HEIGHT, MIN_MAP_WIDTH, TRACE_LEVEL, TYPE_LIST_MIN_WIDTH
 from ..core.helpers import get_addon_preferences
 from ..core.state import _suppress_update
 from .panels import NODEMAP_PT_presets
@@ -22,7 +22,6 @@ from .settings_draw import (
     _draw_wires_settings,
 )
 
-TRACE_LEVEL = 5
 logging.addLevelName(TRACE_LEVEL, "TRACE")
 
 

@@ -247,3 +247,11 @@ ZONE_THEME_DEFAULTS: dict[str, tuple[float, float, float, float]] = {
     "GeometryNodeForeachGeometryElementInput": (0.200, 0.322, 0.498, 0.20),
     "NodeClosureInput": (0.490, 0.490, 0.227, 0.20),
 }
+
+# ---------------------------------------------------------------------------
+# Logging
+# ---------------------------------------------------------------------------
+# Custom TRACE level, below DEBUG, for the add-on logger. Registered on
+# ``logging`` by ``ui/preferences.py`` at import time. Lives here so the draw
+# and compile layers can gate trace output without importing the UI package.
+TRACE_LEVEL: int = 5

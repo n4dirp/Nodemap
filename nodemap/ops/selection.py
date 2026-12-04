@@ -21,6 +21,7 @@ from ..core.list_filter import (
     iter_flat_list_layout,
     narrow_by_chips,
 )
+from ..geo.transforms import _region_to_tree
 
 if TYPE_CHECKING:
     from bpy.types import Context, Region
@@ -150,8 +151,6 @@ def handle_click_selection(
     selection state, and *frame* eases the editor onto the node after the
     selection change.
     """
-    from .navigate import _region_to_tree
-
     space = op._space
     if not space or space.type != "NODE_EDITOR":
         return

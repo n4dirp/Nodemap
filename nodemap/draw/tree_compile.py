@@ -5,7 +5,13 @@ import logging
 import bpy
 
 from .. import __package__ as base_package
-from ..core.constants import MUTE_ALPHA, NODE_ROUNDNESS_DEFAULT, ZONE_INPUT_BL_IDNAMES, ZONE_IO_TRIM
+from ..core.constants import (
+    MUTE_ALPHA,
+    NODE_ROUNDNESS_DEFAULT,
+    TRACE_LEVEL,
+    ZONE_INPUT_BL_IDNAMES,
+    ZONE_IO_TRIM,
+)
 from ..core.helpers import (
     _get_node_dims,
     _get_node_initials,
@@ -29,7 +35,6 @@ from ..core.theme import (
     _theme_rgba,
 )
 from ..geo.transforms import zone_outline
-from ..ui.preferences import TRACE_LEVEL
 
 logger = logging.getLogger(base_package)
 

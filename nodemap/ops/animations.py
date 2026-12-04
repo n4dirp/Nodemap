@@ -24,6 +24,7 @@ from ..geo.transforms import (
     _set_framed_rect,
     _smooth_view_fac,
     _view_for_world_rect,
+    _view_zoom_factors,
 )
 
 if TYPE_CHECKING:
@@ -376,8 +377,6 @@ class AnimationController:
         self, context: Context, pan_x: float, pan_y: float, visible: tuple[float, float, float, float]
     ) -> None:
         """Begin a pan-only center animation toward the given editor pixel delta."""
-        from .navigate import _view_zoom_factors
-
         op = self._op
         view_zoom_x, view_zoom_y = _view_zoom_factors(op._space, op._region, visible)
         target_rect = (
@@ -673,8 +672,6 @@ class AnimationController:
         current = _get_visible_rect(space, region)
         if not current:
             return
-
-        from .navigate import _view_zoom_factors
 
         view_zoom_x, view_zoom_y = _view_zoom_factors(space, region, current)
         dcx = (desired[0] + desired[2] - current[0] - current[2]) / 2
