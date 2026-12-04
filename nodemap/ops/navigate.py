@@ -22,6 +22,7 @@ from ..core.constants import (
     SMOOTH_DAMP_STILL,
     TYPE_LIST_FONT_ID,
     TYPE_LIST_FONT_SIZE,
+    VIEW_INDICATOR_INSET_PX,
     WHEEL_ZOOM_IN,
     WHEEL_ZOOM_OUT,
 )
@@ -2142,11 +2143,11 @@ class NODEMAP_OT_navigate(Operator):
                                 map_h,
                                 state.view.inner_padding,
                             )
-                        # The 1px inset fit leaves the view showing slightly
-                        # more than the viewport rect, so re-framing would
-                        # otherwise animate a ~1px step on every press. Skip
-                        # the animation when the view already holds the fit.
-                        target_fit = _view_for_world_rect(state, visible, inset_px=1.0)
+                        # The inset fit leaves the view showing slightly more
+                        # than the viewport rect, so re-framing would otherwise
+                        # animate a sub-pixel step on every press. Skip the
+                        # animation when the view already holds the fit.
+                        target_fit = _view_for_world_rect(state, visible, inset_px=VIEW_INDICATOR_INSET_PX)
                         if target_fit is not None:
                             target_zoom, target_pan = target_fit
                             view = state.view
@@ -2156,9 +2157,9 @@ class NODEMAP_OT_navigate(Operator):
                                 and abs(view.pan[1] - target_pan[1]) < 0.01
                             ):
                                 return
-                        # Inset by 1px so the viewport rect lands inside the
+                        # The inset fit keeps the viewport rect inside the
                         # content outline, matching the instant frame_view.
-                        self._anim.start_frame_animation(context, visible, inset_px=1.0)
+                        self._anim.start_frame_animation(context, visible)
                 else:
                     frame_view(self._space, self._region, area_ptr)
             case "SELECTED":

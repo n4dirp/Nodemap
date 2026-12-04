@@ -86,6 +86,11 @@ MIN_MAP_SCALE: float = 0.02
 # bounds instead.
 MIN_MAP_FIT_ZOOM_OUT: float = 0.25
 
+# Margin the drawn editor viewport indicator keeps inside the content outline.
+# Framing fits its target inset by this much, and Follow View fits and clamps
+# the indicator against the same inset box, so it never lands on the border.
+VIEW_INDICATOR_INSET_PX: float = 1.0
+
 # Wheel zoom steps the view by this factor per notch.
 WHEEL_ZOOM_IN: float = 1.15
 WHEEL_ZOOM_OUT: float = 0.85

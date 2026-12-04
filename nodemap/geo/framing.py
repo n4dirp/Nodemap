@@ -2,7 +2,7 @@
 
 import bpy
 
-from ..core.constants import CONTENT_PADDING, EDITOR_FIT_MARGIN, MAX_FRAME_ZOOM
+from ..core.constants import CONTENT_PADDING, EDITOR_FIT_MARGIN, MAX_FRAME_ZOOM, VIEW_INDICATOR_INSET_PX
 from ..core.helpers import (
     _expand_bounds_margin,
     _get_node_dims,
@@ -86,7 +86,7 @@ def frame_all(
 def _frame_to_bounds(
     target_bounds: tuple[float, float, float, float],
     area_ptr: int | None = None,
-    inset_px: float = 0.0,
+    inset_px: float = VIEW_INDICATOR_INSET_PX,
 ) -> None:
     """Adjust minimap zoom/pan to frame the given bounds in tree coordinates.
 
@@ -280,9 +280,9 @@ def frame_view(
     minimap_state.view.tree_bounds = _expand_bounds_margin(
         raw_bounds, _get_ui_scale(), map_h, minimap_state.view.inner_padding
     )
-    # Inset the fit by 1px so the editor viewport rect lands inside the
-    # content outline instead of on its border.
-    _frame_to_bounds(visible, area_ptr, inset_px=1.0)
+    # The inset fit keeps the editor viewport rect inside the content outline
+    # instead of on its border.
+    _frame_to_bounds(visible, area_ptr)
 
 
 def _redraw() -> None:

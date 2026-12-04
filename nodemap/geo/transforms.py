@@ -17,6 +17,7 @@ from ..core.constants import (
     MIN_MAP_SCALE,
     NODE_ZONE_PADDING,
     TYPE_LIST_ASPECT_THRESHOLD,
+    VIEW_INDICATOR_INSET_PX,
     ZONE_FILLET_RADIUS,
     ZONE_FILLET_SEGMENTS,
 )
@@ -235,16 +236,19 @@ def _framed_rect_from_view(minimap_state: MinimapState) -> tuple[float, float, f
     return _minimap_world_rect(minimap_state, view.user_zoom, view.pan)
 
 
-def _fit_framed_view(minimap_state: MinimapState, inset_px: float = 0.0) -> bool:
+def _fit_framed_view(minimap_state: MinimapState, inset_px: float | None = None) -> bool:
     """Fit the framed world rect into the current content rect.
 
-    Also records the content size and the view pair the fit wrote, so an
-    interaction-driven change can be told apart from a fit.
+    *inset_px* overrides the inset the framed rect was fitted with; the default
+    reuses it, so a re-fit keeps the original margin. Also records the content
+    size and the view pair the fit wrote, so an interaction-driven change can be
+    told apart from a fit.
     """
     view = minimap_state.view
     if view.framed_rect is None:
         return False
-    fitted = _view_for_world_rect(minimap_state, view.framed_rect, inset_px)
+    inset = view.framed_inset_px if inset_px is None else inset_px
+    fitted = _view_for_world_rect(minimap_state, view.framed_rect, inset)
     if fitted is None:
         return False
     zoom, pan = fitted
@@ -265,17 +269,20 @@ def _mark_view_authored(minimap_state: MinimapState) -> None:
 def _set_framed_rect(
     minimap_state: MinimapState,
     rect: tuple[float, float, float, float],
-    inset_px: float = 0.0,
+    inset_px: float = VIEW_INDICATOR_INSET_PX,
 ) -> bool:
     """Remember *rect* as the framed world rect and fit it to the content rect.
 
-    Framing actions call this so the same world rect is re-fitted when the type
-    list or the panel changes the content rect. The fit runs in follow view too:
+    *inset_px* keeps the framed bounds that many pixels inside the content
+    outline and is remembered for later re-fits. Framing actions call this so
+    the same world rect is re-fitted when the type list or the panel changes the
+    content rect. The fit runs in follow view too:
     an explicit frame must move the view, while the automatic re-fits leave
     follow view to its per-draw dynamics.
     """
     view = minimap_state.view
     view.framed_rect = (float(rect[0]), float(rect[1]), float(rect[2]), float(rect[3]))
+    view.framed_inset_px = inset_px
     view.framed_key = None
     return _fit_framed_view(minimap_state, inset_px)
 
@@ -427,9 +434,13 @@ def _get_minimap_transform(
             if visible:
                 viewport_w = max(visible[2] - visible[0], 1.0)
                 viewport_h = max(visible[3] - visible[1], 1.0)
+                # Fit against the inset box so the zoomed-out indicator keeps
+                # the same margin inside the content outline as a framed one.
+                fit_w = max(inner_w - 2.0 * VIEW_INDICATOR_INSET_PX, 1.0)
+                fit_h = max(inner_h - 2.0 * VIEW_INDICATOR_INSET_PX, 1.0)
 
-                req_zoom_w = (inner_w / viewport_w) / base_scale
-                req_zoom_h = (inner_h / viewport_h) / base_scale
+                req_zoom_w = (fit_w / viewport_w) / base_scale
+                req_zoom_h = (fit_h / viewport_h) / base_scale
                 min_req_zoom = min(req_zoom_w, req_zoom_h)
 
                 # If viewport indicator exceeds bounds, dynamically zoom out to fit it perfectly
@@ -546,6 +557,12 @@ def _clamp_pan_to_viewport(
     inner_l, inner_b, inner_w, inner_h = _get_map_content_rect(minimap_state)
     inner_r = inner_l + inner_w
     inner_t = inner_b + inner_h
+    # Clamp against the inset box so the indicator stops short of the outline.
+    if inner_w > 2.0 * VIEW_INDICATOR_INSET_PX and inner_h > 2.0 * VIEW_INDICATOR_INSET_PX:
+        inner_l += VIEW_INDICATOR_INSET_PX
+        inner_b += VIEW_INDICATOR_INSET_PX
+        inner_r -= VIEW_INDICATOR_INSET_PX
+        inner_t -= VIEW_INDICATOR_INSET_PX
 
     # Transform viewport corners to minimap pixel space
     visible_l, visible_b, visible_r, visible_t = visible

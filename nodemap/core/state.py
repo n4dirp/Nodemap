@@ -90,6 +90,9 @@ class ViewState:
     # toggle or drag, panel resize, placement flip) the zoom and pan are
     # re-fitted from it, so both type-list modes show the same world rect.
     framed_rect: Rect | None = None
+    # Content-rect inset the framed rect was fitted with in pixels, so a later
+    # re-fit keeps the same margin instead of snapping flush to the outline.
+    framed_inset_px: float = 0.0
     # Content-rect size the last fit was made against; a difference means the
     # view must be re-fitted for this frame.
     framed_key: tuple[float, float] | None = None

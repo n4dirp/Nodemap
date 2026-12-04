@@ -10,7 +10,13 @@ from typing import TYPE_CHECKING
 import bpy
 
 from .. import __package__ as base_package
-from ..core.constants import INERTIA_PAN_DECAY, PAN_ANIM_INTERVAL, PAN_FRAMES, PAN_MIN_FRAMES
+from ..core.constants import (
+    INERTIA_PAN_DECAY,
+    PAN_ANIM_INTERVAL,
+    PAN_FRAMES,
+    PAN_MIN_FRAMES,
+    VIEW_INDICATOR_INSET_PX,
+)
 from ..core.helpers import _reduce_motion_enabled, get_addon_preferences
 from ..geo.framing import _compute_editor_frame_selected_targets
 from ..geo.transforms import (
@@ -135,7 +141,7 @@ class AnimationController:
         self.frame_anim_active: bool = False
         self.frame_anim_start_rect: tuple[float, float, float, float] | None = None
         self.frame_anim_target_rect: tuple[float, float, float, float] | None = None
-        self.frame_anim_inset_px: float = 0.0
+        self.frame_anim_inset_px: float = VIEW_INDICATOR_INSET_PX
         self.frame_anim_progress: float = 0.0
         self.frame_anim_total: float = 1.0
         self.zoom_anim_active: bool = False
@@ -370,7 +376,7 @@ class AnimationController:
         self,
         context: Context,
         target_rect: tuple[float, float, float, float],
-        inset_px: float = 0.0,
+        inset_px: float = VIEW_INDICATOR_INSET_PX,
     ) -> None:
         """Begin a zoom+pan animation toward *target_rect* in tree coordinates.
 
@@ -396,6 +402,7 @@ class AnimationController:
         # does not change mid-animation, so the key still matches and the view
         # is only re-fitted when the animation lands.
         state.view.framed_rect = target_rect
+        state.view.framed_inset_px = inset_px
         self.create_timer(context)
 
     def apply_frame_animation(self, context: Context) -> None:
