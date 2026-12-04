@@ -114,12 +114,9 @@ def _event_char(event: Event) -> str | None:
     """Return the character *event* produces, or None when it produces none.
 
     ``event.unicode`` carries the text the operating system resolved from the
-    pressed key: the same UTF-8 buffer Blender's own text fields insert. The
-    physical key name in ``event.type`` is layout independent and must never
-    be used to guess text (``Ç`` has no letter enum on an ABNT2 keyboard, and
-    an AZERTY keyboard types ``é`` on the ``2`` key). Blender strips control
-    characters before the event reaches Python, so any returned text is
-    printable.
+    pressed key. The physical key name in ``event.type`` is layout independent
+    and must never be used to guess text: ``Ç`` has no letter enum on an ABNT2
+    keyboard, and an AZERTY keyboard types ``é`` on the ``2`` key.
     """
     return event.unicode or None
 
@@ -144,9 +141,8 @@ _SEARCH_PASSTHROUGH: set[str] = {
 def _is_search_keyboard_event(event: Event) -> bool:
     """Return True when *event* should be captured by the focused search box.
 
-    Keyboard events are captured while the box is focused so they never reach
-    the Node Editor; mouse events reach the normal handlers, where the first
-    press outside the search zone blurs and is swallowed.
+    Mouse events reach the normal handlers, where the first press outside the
+    search zone blurs and is swallowed.
     """
     return event.type not in _SEARCH_PASSTHROUGH
 
@@ -198,7 +194,7 @@ def _in_list_zone(region_x: int, region_y: int, state: MinimapState) -> bool:
 def _in_list_view(region_x: int, region_y: int, state: MinimapState) -> bool:
     """Return True when the cursor is over the type-list row viewport.
 
-    The row viewport excludes the toolbar and chip row; wheel scrolling
+    The row viewport excludes the toolbar and chip row, so wheel scrolling
     applies only over the rows themselves.
     """
     view_rect = state.list.list_view_rect
@@ -228,7 +224,7 @@ def _list_chip_at(region_x: int, region_y: int, state: MinimapState) -> str | No
     """Return the id of the quick-filter chip under the cursor, if any.
 
     A chip half scrolled off the band edge only responds in its visible
-    slice, so the hit must also fall inside the chip band.
+    slice.
     """
     band = state.list.chip_band
     for chip_id, chip_rect in state.list.chip_rects.items():
@@ -249,8 +245,8 @@ def _in_rect(region_x: int, region_y: int, rect: tuple[float, float, float, floa
 def _over_search_zone(region_x: int, region_y: int, state: MinimapState) -> bool:
     """Return True when the cursor is over the search box zone.
 
-    The clear button lives inside the search pill, so a single
-    ``search_rect`` hit test covers the box, the text, and the button.
+    The clear button lives inside the search pill, so one ``search_rect`` hit
+    test covers the box, the text, and the button.
     """
     search_rect = state.list.search_rect
     return bool(search_rect and _in_list_zone(region_x, region_y, state) and _in_rect(region_x, region_y, search_rect))
@@ -334,9 +330,8 @@ class NODEMAP_OT_restore_keymap(Operator):
 def _try_animated_frame(context: Context, button_id: str) -> bool:
     """Run a frame action eased via the navigate modal. Return True when handled.
 
-    Route standalone frame operators through the same animated dispatch the
-    minimap buttons use. Return False when no animation applies so the caller
-    falls back to the instant frame function.
+    Return False when no animation applies, so the caller falls back to the
+    instant frame function.
     """
     window = context.window
     area = context.area
@@ -376,8 +371,8 @@ def _run_editor_view_selected(
 ) -> bool:
     """Frame the selected nodes in the editor viewport. Return True when run.
 
-    Follow View keeps the editor viewport on the minimap, so selecting Frame
-    Selected there frames the nodes in the editor instead of the minimap.
+    Follow View keeps the editor viewport on the minimap, so Frame Selected
+    frames the nodes in the editor instead of the minimap there.
     ``node.view_selected`` polls for a WINDOW region, so the region is resolved
     explicitly when the operator runs from a header popover.
     """
@@ -538,9 +533,8 @@ class NODEMAP_OT_navigate(Operator):
     def _blur_search(self, context: Context, state: MinimapState) -> None:
         """Blur the search box without arming any click guard.
 
-        Shared by keyboard blurs (Enter, Esc) which have no matching button
-        release to swallow. Clears stale outside hover and restores the
-        default cursor so no I-beam lingers after focus is lost.
+        Shared by keyboard blurs (Enter, Esc), which have no matching button
+        release to swallow.
         """
         state.list.search_focused = False
         state.list.search_cursor = 0
@@ -551,11 +545,7 @@ class NODEMAP_OT_navigate(Operator):
         self._redraw_ui()
 
     def _blur_search_consume(self, context: Context, state: MinimapState) -> None:
-        """Blur the search box and swallow the current outside click.
-
-        Arms the release guard so the matching button release is consumed
-        too.
-        """
+        """Blur the search box and arm the release guard for the outside click."""
         self._blur_search(context, state)
         self._search_blur_consumed = True
         self._redraw_ui()
@@ -868,8 +858,8 @@ class NODEMAP_OT_navigate(Operator):
     def _minimap_event_context(self, context: Context):
         """Resolve the shared per-event values used by the event handlers.
 
-        Return the minimap state, the add-on (if registered), its settings, and
-        whether the cursor is currently over the minimap.
+        Return the minimap state, the add-on, its settings, and whether the
+        cursor is over the minimap.
         """
         state = self._state
         addon = get_addon_preferences(context)
@@ -880,12 +870,11 @@ class NODEMAP_OT_navigate(Operator):
     def _resolve_gesture(self, event: Event, settings, side: str) -> tuple[str, str, bool, bool]:
         """Resolve modifier overrides into (drag, click, extend, toggle).
 
-        An unmodified gesture uses the configured actions. Shift, Ctrl, and
-        Alt are stateless overrides so every drag action stays reachable on
-        either button: Shift frames a region, Ctrl pans the view, and Alt
-        frames a region in the editor. Shift and Ctrl also turn a click into
-        an extend or toggle select. Captured at press so the release finishes
-        the gesture the user started.
+        An unmodified gesture uses the configured actions. Shift, Ctrl, and Alt
+        are stateless overrides captured at press, so the release finishes the
+        gesture the user started: Shift frames a region, Ctrl pans the view,
+        Alt frames a region in the editor, and Shift or Ctrl turn a click into
+        an extend or toggle select.
         """
         if side == "LEFT":
             drag_action = settings.left_drag_action
@@ -934,12 +923,9 @@ class NODEMAP_OT_navigate(Operator):
     def _handle_list_search(self, context: Context, event: Event) -> set[str]:
         """Handle key input while the type-list search box is focused.
 
-        Typed characters are inserted at the caret exactly as the keyboard
-        layout produces them; Left/Right/Home/End move the caret, Backspace
-        deletes before it and Delete after it. Enter blurs (keeping the
-        search); the first Esc blurs (keeping the search) and arms clearing,
-        so a second Esc over the minimap clears the query. Every other event
-        is swallowed so it never reaches the Node Editor.
+        Every event is swallowed so it never reaches the Node Editor. Enter
+        blurs while keeping the search; the first Esc blurs and arms clearing,
+        so a second Esc over the minimap clears the query.
         """
         state = self._state
         if event.value != "PRESS":
@@ -2007,7 +1993,7 @@ class NODEMAP_OT_navigate(Operator):
         """Return the group node row under the cursor as ``(label, node_name)``.
 
         A single-node group sits in its own header row; a multi-node group
-        lists the node as a child row. Only those rows can be opened.
+        lists the node as a child row.
         """
         traits = (state.tree_data() or {}).get("type_node_traits") or {}
 
@@ -2054,9 +2040,8 @@ class NODEMAP_OT_navigate(Operator):
     def _edit_group_node(self, context: Context, node_name: str) -> None:
         """Enter a group node from the type list via ``node.group_edit``.
 
-        The node is selected first so it becomes active: the operator resolves
-        its target from the active node, so it only enters when that node is a
-        group with a valid tree.
+        The node is selected first so it becomes active, because the operator
+        resolves its target from the active node.
         """
         selection.select_single_node(self, context, node_name)
         node_tree = self._space.edit_tree if self._space else None
@@ -2108,10 +2093,8 @@ class NODEMAP_OT_navigate(Operator):
     def _zoom_minimap_step(self, context: Context, state: MinimapState, zoom_delta: float) -> None:
         """Zoom the minimap one button step around the center of its content rect.
 
-        The anchor is the node area (panel minus the type-list zone and the
-        button row) rather than the whole panel, so the framed content stays
-        centered through the step. The step eases toward the same target the
-        instant path applies, so the anchor stays fixed for the whole animation.
+        The anchor is the node area rather than the whole panel, so the framed
+        content stays centered through the step.
         """
         left, bottom, width, height = _get_map_content_rect(state)
         anchor_x = left + width / 2.0
@@ -2127,13 +2110,11 @@ class NODEMAP_OT_navigate(Operator):
     def _dispatch_frame_action(self, context: Context, settings, button_id: str, scope: str = "BOTH") -> None:
         """Run a frame action directly, or eased via animation when smooth pan applies.
 
-        Shared by the minimap button release and the Home / End / Numpad shortcuts.
-        The SELECTED action touches two spaces: the minimap view and the type
-        list. *scope* selects which one runs: "MAP" frames only the nodes in
-        the minimap, "LIST" focuses only the list on the active node, and
-        "BOTH" keeps the combined behaviour for buttons and operators. With
-        follow view on, the map part frames the selection in the editor instead,
-        since the map already tracks the editor viewport.
+        The SELECTED action touches two spaces, and *scope* selects which runs:
+        "MAP" frames only the nodes in the minimap, "LIST" focuses only the list
+        on the active node, and "BOTH" keeps the combined behaviour for buttons
+        and operators. With follow view on, the map part frames the selection in
+        the editor instead, since the map already tracks the editor viewport.
         """
         state = self._state
         if not state:
@@ -2362,9 +2343,8 @@ class NODEMAP_OT_navigate(Operator):
         """Frame the tree-space area covered by a marquee rect in the editor.
 
         Tiny rects are expanded to the ``MAX_FRAME_ZOOM`` limit so the editor
-        cannot magnify excessively. Return True when a non-degenerate rect
-        produced a frame; False for a near-zero rect so the caller can fall
-        back to the click action.
+        cannot magnify excessively. Return False for a near-zero rect so the
+        caller can fall back to the click action.
         """
         bounds = self._marquee_tree_bounds(state, start, end)
         if bounds is None:
@@ -2545,8 +2525,8 @@ class NODEMAP_OT_navigate(Operator):
         """Begin dragging the whole minimap from the move-grip button.
 
         Preserves the current screen position by converting it into a FREE
-        offset, then lets the map follow the cursor freely until it snaps to a
-        border or corner.
+        offset, then lets the map follow the cursor until it snaps to a border
+        or corner.
         """
         ui_scale = _get_ui_scale()
         sx, sy, ex, ey = _get_safe_bounds(self._area, self._region)

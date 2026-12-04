@@ -40,9 +40,8 @@ logger = logging.getLogger(base_package)
 def get_list_divider_handle(state: MinimapState, region_x: int, region_y: int, ui_scale: float) -> ResizeHandle | None:
     """Return ``LIST`` when the cursor is over the divider between list and map.
 
-    The divider spans the gap (``CONTENT_PADDING*scale``) between the list
-    zone's right edge and the map content's left edge (left placement) or runs
-    along the strip's bottom edge (top placement) with its own grab band.
+    The divider spans the gap between the list zone and the map content, or
+    runs along the strip's bottom edge in the top placement.
     """
     if state.list.list_width <= 0 or not state.list.list_zone_rect or not state.view.rect:
         return None
@@ -101,10 +100,9 @@ def _resize_open_sides(
 ) -> tuple[bool, bool, bool, bool]:
     """Return ``(left, right, top, bottom)`` openness for a resize grab.
 
-    Docked positions withhold the sides pinned to a border. FREE keeps every
-    side, except a side pressed against the safe bounds collides and is
-    withheld; if that would strip an axis of all handles, both sides of the
-    axis stay live so the map can still be shrunk.
+    Docked positions withhold the sides pinned to a border. A FREE side pressed
+    against the safe bounds is withheld too, unless that would strip an axis of
+    all handles.
     """
     left, right, top, bottom = (True, True, True, True)
     pinned = _pinned_sides(corner)
@@ -150,10 +148,8 @@ def get_resize_handle(
 ) -> ResizeHandle | None:
     """Return the resize handle under the cursor, or None.
 
-    Every edge and corner can start a resize except sides pinned to a docked
-    border or, in FREE mode, pressed against the region border. A corner is
-    only offered when both of its sides are live, so a docked map never offers
-    a grip that would resize a flush, pinned edge.
+    Every edge and corner can start a resize except the pinned sides; a corner
+    is only offered when both of its sides are live.
     """
     map_x, map_y, map_w, map_h = state.view.rect
     if map_w <= 0 or map_h <= 0:
@@ -211,10 +207,8 @@ def _nearest_dock(
 ) -> tuple[float, float, str] | None:
     """Return the snapped ``(x, y, position)`` when the rect is near a border corner.
 
-    Uses the same anchor margins as the free rect clamp (``x_margin`` on the
-    sides, ``y_margin`` on top, ``margin`` on bottom), so a snapped dock does
-    not visibly shift when the position value switches between FREE and the
-    dock.
+    Uses the same anchor margins as the free rect clamp, so a snapped dock does
+    not visibly shift when the position switches between FREE and the dock.
     """
     sx, sy, ex, ey = safe
     tol = MAP_SNAP_TOLERANCE * ui_scale
@@ -286,11 +280,8 @@ def _height_growing_side(handle: ResizeHandle) -> str | None:
 def _grab_deltas(handle: ResizeHandle, dx: float, dy: float, ui_scale: float) -> tuple[float, float, float, float]:
     """Return ``(d_w, d_h, d_anchor_x, d_anchor_y)`` for a resize grab.
 
-    Width and height always change relative to the grabbed side: dragging the
-    left or top edge outward grows the map while the opposite edge stays fixed.
-    The anchor deltas are nonzero only when the grab sits on the free map's
-    offset-anchored sides (left and bottom), which must shift so the grabbed
-    edge follows the cursor instead of pushing the opposite edge away.
+    The anchor deltas are nonzero only on the free map's offset-anchored sides
+    (left and bottom), which shift so the grabbed edge follows the cursor.
     """
     d_w = 0.0
     d_h = 0.0
@@ -316,9 +307,8 @@ def _grab_deltas(handle: ResizeHandle, dx: float, dy: float, ui_scale: float) ->
 def _free_anchor_shift(d_anchor_x: float, d_anchor_y: float, width_change: int, height_change: int) -> tuple[int, int]:
     """Return FREE-mode offset shifts that keep the non-grabbed edge fixed.
 
-    LEFT/BOTTOM grabs anchor the offset to the grabbed edge. The shift couples
-    to the effective (clamped) size change, so once the size clamps the map
-    freezes instead of continuing to slide along the border.
+    The shift couples to the effective (clamped) size change, so once the size
+    clamps the map freezes instead of sliding along the border.
     """
     shift_x = -width_change if d_anchor_x else 0
     shift_y = -height_change if d_anchor_y else 0
@@ -465,8 +455,7 @@ def apply_list_width_drag(op: NODEMAP_OT_navigate, context: Context) -> None:
     """Update the type-list pixel extent from the current mouse delta.
 
     The drag axis follows the zone placement: horizontal for the left list,
-    vertical for the top strip (the extent then clamps against the map
-    height).
+    vertical for the top strip.
     """
     state = op._state
     addon = get_addon_preferences(context)

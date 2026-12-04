@@ -42,8 +42,8 @@ logger = logging.getLogger(base_package)
 def _socket_y(body_top: float, body_bot: float, visible_count: int, socket_index: int) -> float:
     """Return the tree-space Y coordinate for a socket at the given index.
 
-    Sockets are evenly spaced along the node body height. When there is only
-    one socket (or the body has zero height) the socket is centered.
+    Sockets are evenly spaced along the node body height; a single socket is
+    centered.
     """
     body_range = body_top - body_bot
     if body_range <= 0 or visible_count <= 1:
@@ -64,7 +64,7 @@ def _is_bounds_stable_diff(old: tuple | None, current: tuple) -> bool:
     """Return True when the diff cannot change the tree bounds.
 
     Bounds depend only on node count, positions, and the hidden/dimension
-    sums, so position, active, selection, mute, and link slots may differ.
+    sums, so active, selection, mute, and link slots may still differ.
     """
     return old is not None and len(old) == len(current) and old[0] == current[0] and old[5:8] == current[5:8]
 
@@ -135,10 +135,7 @@ def _node_display_meta(node, active_node) -> tuple[str, str, bool, bool]:
 
     Precomputed at compile time so the type list never holds live node proxies
     across frames: reading a property off a deleted node is a use-after-free
-    that crashes Blender at the C level. ``label`` is the header title Blender
-    shows (custom label, else the linked data or operation name, else the type
-    name), ``tree_name`` is the linked tree name (group nodes only), and the
-    bools mirror the node's selection/active state at compile time.
+    that crashes Blender at the C level.
     """
     try:
         label = _effective_node_label(node) or ""
@@ -259,8 +256,7 @@ def _build_node_infos(
         """Build the searchable terms for a node: name, header title, and tree name.
 
         A group node without a label falls back to its linked node-tree's name
-        in the list display, so that name is included as a search term too.
-        Terms stay separate so exact matching can compare whole names.
+        in the list display, so that name is a search term too.
         """
         name = node.name
         terms = [name]
@@ -618,10 +614,9 @@ def _zone_predecessors(node_tree) -> dict[int, list[int]]:
 def _zone_inputs(node_tree) -> tuple[dict[int, int], dict[int, str]]:
     """Return ``(input_ptr -> output_ptr, input_ptr -> input bl_idname)`` per zone.
 
-    The output node is read from the zone input's ``paired_output`` property —
-    the same pairing Blender's own zone discovery uses. The body nodes sit
-    between the input and output, so no direct input-to-output link exists to
-    pair on. Unpaired inputs are skipped (Blender draws no zone for them).
+    The output node is read from the zone input's ``paired_output`` property,
+    the same pairing Blender's own zone discovery uses. Unpaired inputs are
+    skipped, since Blender draws no zone for them.
     """
     out_by_input: dict[int, int] = {}
     idname_by_input: dict[int, str] = {}
@@ -679,10 +674,8 @@ def _zone_body(
 def _compute_zone_bodies(node_tree, node_data, colors, ui_scale) -> list[dict]:
     """Compute zone fill polygons (filleted convex hull) for every zone body.
 
-    Each body is the set of nodes on some path from the zone input node to the
-    zone output node. The input node contributes its right 75% and the output
-    node its left 75% so the outline hugs the body instead of bulging past the
-    IO nodes.
+    The input node contributes its right 75% and the output node its left 75%,
+    so the outline hugs the body instead of bulging past the IO nodes.
     """
     node_by_rect: dict[int, tuple[float, float, float, float]] = {}
     for node in node_tree.nodes:
@@ -742,13 +735,11 @@ def _compute_zone_bodies(node_tree, node_data, colors, ui_scale) -> list[dict]:
 def _compile_tree_data(shared: SharedTreeCache, node_tree, colors, settings, master_alpha, ui_scale) -> None:
     """Compute tree-space data for nodes, wires, sockets, and labels.
 
-    Called only when the node tree fingerprint changes (tree topology,
-    selection, mute, active node).  Screen-space transforms (zoom/pan)
-    are NOT applied here — content batches are baked in map-local space
-    by ``_ensure_minimap_batches()`` and placed with a matrix transform.
-
-    Stores result in ``shared.tree_data`` so every area showing this node
-    tree reuses the same compile.
+    Called only when the node tree fingerprint changes. Screen-space transforms
+    are not applied here: content batches are baked in map-local space by
+    ``_ensure_minimap_batches()`` and placed with a matrix transform. The result
+    is stored in ``shared.tree_data`` so every area showing this node tree
+    reuses the same compile.
     """
     nodes = node_tree.nodes
     active_node = nodes.active
@@ -995,9 +986,9 @@ def _compile_tree_data(shared: SharedTreeCache, node_tree, colors, settings, mas
 def _link_is_dashed(link) -> bool:
     """Return True when a link should be drawn dashed (field sockets in Geometry Nodes).
 
-    Matches Blender's ``node_link_is_field_link`` logic: only in geometry node trees,
-    when the from-socket type supports fields, and its inferred structure type is
-    ``Field`` or ``Dynamic``.
+    Matches Blender's ``node_link_is_field_link`` logic: only in geometry node
+    trees, when the from-socket supports fields and its inferred structure type
+    is ``Field`` or ``Dynamic``.
     """
     try:
         ntree = link.from_node.id_data
@@ -1021,11 +1012,8 @@ def _link_is_dashed(link) -> bool:
 def _extract_raw_links(node_tree, detect_dashed: bool = True) -> tuple[list[tuple[str, str, str, str]], frozenset]:
     """Extract ``(from_name, from_id, to_name, to_id)`` tuples for all links.
 
-    Also returns a frozenset of link keys that should be drawn dashed
-    (field / modifier sockets).  When *detect_dashed* is ``False`` the
-    dashed set is always empty and all wires render solid.  Pure RNA pass;
-    only needed when topology changes since results are persisted on
-    ``tree_data["raw_links"]``.
+    Also returns a frozenset of link keys that should be drawn dashed. When
+    *detect_dashed* is ``False`` that set is empty and all wires render solid.
     """
     raw_links: list[tuple[str, str, str, str]] = []
     dashed_keys: list[tuple[str, str, str, str]] = []
@@ -1101,11 +1089,8 @@ def _group_socket_dots(by_node: dict[int, list[tuple[tuple, float, float]]]) -> 
 def _apply_move_updates(shared: SharedTreeCache, node_tree, colors, ui_scale) -> bool:
     """Patch cached tree data in place after pure position changes.
 
-    Refresh node positions, socket/wire endpoints, and group markers
-    without recomputing colors, labels, or type stats. Socket indicator
-    dots are rebuilt only for the moved nodes and regrouped by color.
-    Returns True when applied; False when cached tables are missing and a
-    full recompile is required.
+    Returns True when applied; False when cached tables are missing and a full
+    recompile is required.
     """
     tree_data = shared.tree_data
     if not tree_data:

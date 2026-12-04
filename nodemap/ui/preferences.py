@@ -64,11 +64,9 @@ def _update_logger_from_prefs() -> None:
 def _update_invalidate_all(self, context) -> None:
     """Invalidate batches and schedule recompile for structural preference changes.
 
-    Used when a setting affects what tree data must be compiled (e.g. wire
-    visibility, node labels). Keeps tree_data as a fallback so the next draw
-    has content to show (no blank frame), clears the fingerprint so the draw
-    detects the change and schedules a recompile, and sets force_immediate so
-    the recompile fires on the next event loop iteration (~1 frame).
+    Keeps tree_data as a fallback so the next draw has content to show, clears
+    the fingerprint so the draw schedules a recompile, and sets force_immediate
+    so the recompile fires on the next event loop iteration.
     """
     if _suppress_update:
         return
@@ -89,8 +87,7 @@ def _update_invalidate_all(self, context) -> None:
 def _update_redraw(self, context) -> None:
     """Redraw the Node Editor for a display-only preference change.
 
-    Used when a setting changes live chrome (e.g. the minimap buttons) that is
-    drawn every frame rather than baked into a GPU batch.
+    Used for live chrome drawn every frame rather than baked into a GPU batch.
     """
     try:
         from ..core.helpers import redraw_ui
@@ -103,9 +100,8 @@ def _update_redraw(self, context) -> None:
 def _update_invalidate_batches(self, context) -> None:
     """Invalidate GPU batches only for display preference changes.
 
-    Used when a setting affects how content is rendered (size, position,
-    opacity, colors) but not what tree data is needed. Preserves tree_data
-    to avoid an expensive one-frame flash from a full tree recompile.
+    Used when a setting affects how content is rendered but not what tree data
+    is needed. Preserves tree_data to avoid a flash from a full recompile.
     """
     if _suppress_update:
         return

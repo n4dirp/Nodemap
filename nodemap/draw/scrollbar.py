@@ -34,9 +34,8 @@ def _scrollbar_thickness(ui_scale: float, active: bool = False) -> int:
 def _scrollbar_corner_margin(ui_scale: float) -> float:
     """Return the corner clearance that keeps other chrome clear of the minimap scrollbars.
 
-    The vertical bar hugs the right edge and the horizontal bar the bottom
-    edge at the same inset, so a single margin works for both corners and
-    stays clear even while a bar is hovered and drawn thicker.
+    The vertical bar hugs the right edge and the horizontal bar the bottom edge
+    at the same inset, so one margin works for both corners.
     """
     return CONTENT_PADDING * ui_scale + SCROLLBAR_INSET + _scrollbar_thickness(ui_scale, True)
 
@@ -66,10 +65,7 @@ def _draw_scrollbar(
 ) -> tuple[tuple[float, float, float, float], tuple[float, float, float, float]]:
     """Draw a scrollbar track background and thumb, returning `(thumb_rect, track_rect)`.
 
-    The track fill brightens while ``active`` (hover or drag), matching the
-    type-list and minimap scrollbars. ``track_len`` sizes the background
-    along the scroll direction; the thumb slides along
-    ``(thumb_x, thumb_y, thumb_track_len)``.
+    The track fill brightens while ``active`` (hover or drag).
     """
     gpu.state.blend_set("ALPHA")
     thick = _scrollbar_thickness(ui_scale, active)
@@ -162,11 +158,9 @@ def _draw_minimap_scrollbars(
 ) -> None:
     """Draw the interactive minimap scrollbar thumbs when zoomed in.
 
-    ``content_rect`` is the reduced node content area ``(left, bottom, width,
-    height)`` already reserved for the type-list zone; both bars confine their
-    tracks and thumb math to it. When ``None``, fall back to the full map inner
-    rect. The drawn track and thumb rects are recorded on ``state.view`` so the
-    modal operator can hit-test, hover, and drag the bars.
+    ``content_rect`` is the node content area already reserved for the type
+    list; when ``None`` the bars fall back to the full map inner rect. The
+    drawn rects are recorded on ``state.view`` for the modal's hit-tests.
     """
     view = state.view
     view.scrollbar.thumb = None

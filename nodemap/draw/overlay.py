@@ -140,10 +140,8 @@ def _compute_minimap_rect(
 ) -> tuple[float, float, float, float, float, float] | None:
     """Compute the minimap rectangle position and dimensions.
 
-    *panel_size* overrides the frame's size pair. The draw pass uses it to
-    clamp a settled (not yet drawn) panel size against the editor area, so
-    the type list can reserve space against the panel that will actually be
-    drawn instead of the configured pair.
+    *panel_size* overrides the frame's size pair, so the type list can reserve
+    space against the panel that will actually be drawn.
     """
     safe_x_min, safe_y_min, safe_x_max, safe_y_max = _get_safe_bounds(bpy.context.area, region)
     safe_width = safe_x_max - safe_x_min
@@ -763,9 +761,8 @@ def _draw_marquee(
 def _minimap_has_focus(state: MinimapState) -> bool:
     """Return True while the minimap owns the pointer or an active interaction.
 
-    The button chrome stays visible whenever the cursor is over the minimap
-    (including its type-list zone) or the user is dragging, resizing,
-    scrolling, or typing in the search box.
+    The button chrome stays visible while the cursor is over the minimap
+    (including its type-list zone) or an interaction is running.
     """
     interaction = state.interaction
     list_state = state.list
@@ -788,7 +785,7 @@ def _sync_button_auto_hide(settings, state: MinimapState, area_ptr: int | None) 
     """Show buttons while focused, scheduling an auto-hide after focus is lost.
 
     With the preference off this restores the buttons and drops any pending
-    hide so toggling the option never leaves them stuck hidden.
+    hide, so toggling the option never leaves them stuck hidden.
     """
     auto_hide = bool(getattr(settings, "use_auto_hide_buttons", False))
     if not auto_hide or _minimap_has_focus(state):

@@ -49,10 +49,8 @@ def matches(
 ) -> bool:
     """Return True when *text* matches *query*.
 
-    *query* is expected to be pre-normalized (see ``normalize_query``);
-    an empty query never matches. A string *text* is compared as a single
-    term; a tuple is matched term by term. With *exact_match* a term must
-    equal the query in full, otherwise the query may occur anywhere in it.
+    *query* is expected to be pre-normalized (see ``normalize_query``); an
+    empty query never matches. A tuple *text* is matched term by term.
     """
     if not query:
         return False
@@ -66,7 +64,6 @@ def matches(
 def match_span(query: str, text: str, case_sensitive: bool = False) -> int:
     """Return the start index of the first *query* match in *text*, or -1.
 
-    *query* is expected to be pre-normalized; an empty query never matches.
     The returned index is into the original *text*, so lowercasing preserves
     positions for case-insensitive matching.
     """
@@ -101,10 +98,9 @@ def filter_chip_nodes(
 ) -> frozenset[str] | None:
     """Return the node names passing every active quick-filter chip.
 
-    Returns None when no chip is active (draw everything). Chips compose as
-    an intersection: a node stays only when it passes each active chip. In
-    View is ignored when the node bounds or the viewport rect are missing, so
-    the first frames and the canvas culling never hide everything.
+    Returns None when no chip is active (draw everything). In View is ignored
+    when the node bounds or the viewport rect are missing, so the first frames
+    never hide everything.
     """
     active = [chip for chip in FILTER_CHIPS if chip in chips]
     if not active:
@@ -145,9 +141,8 @@ def _child_terms(
 ) -> tuple[str, ...]:
     """Return the searchable terms for a child node name.
 
-    Prefers the caller-provided *search_terms* entry (node name plus its
-    display label) and falls back to the bare name when absent. With
-    *labels_only* the bare node name is left out, so only labels match.
+    Prefers the caller-provided *search_terms* entry and falls back to the bare
+    name when absent.
     """
     if search_terms is not None:
         terms = search_terms.get(name)
@@ -169,12 +164,8 @@ def filter_matching_nodes(
 ) -> frozenset[str] | None:
     """Return the node names to keep under *query*, or None when not filtering.
 
-    A node is kept when its type label matches the query or when its own name
-    (or, with *search_terms*, any of its searchable terms) matches. This
-    mirrors the row rules of :func:`filter_type_list`: every child of a
-    label-matching type stays, plus any child that matches by name. An empty
-    query returns None (draw everything); otherwise the result is a frozenset
-    of node names to keep visible.
+    Mirrors the row rules of :func:`filter_type_list`: every child of a
+    label-matching type stays, plus any child that matches by name.
     """
     norm = normalize_query(query, case_sensitive)
     if not norm:
@@ -203,21 +194,12 @@ def filter_type_list(
 ) -> tuple[list[tuple[str, int]], set[str], dict[str, list[str]]]:
     """Filter node-type rows by *query* and resolve the effective expansion.
 
-    A type stays visible when its label matches, when the single node of a
-    one-node type matches (such types list no child rows), or when at least
-    one child node matches. A child "matches" on its node name or, when
-    *search_terms* is provided, on any of its searchable terms. The returned
-    display count is the full type count for label matches and the number of
-    matching children otherwise.
-
-    Types whose only matches are children are added to the returned
-    expansion set so the matching nodes become visible; the caller's
-    *expanded* set is never mutated. With an empty *query* the input is
-    returned unchanged (counts and expansion preserved).
-
-    The returned child map maps every type label to the child rows that stay
-    listed under it: only the nodes matching *query* while one is active, or
-    all children passed in when the list is unfiltered.
+    A type stays visible when its label matches or when at least one child
+    node matches; the display count is the full type count for label matches
+    and the number of matching children otherwise. Types whose only matches
+    are children join the returned expansion set, and the caller's *expanded*
+    set is never mutated. With an empty *query* the input is returned
+    unchanged.
     """
     norm = normalize_query(query, case_sensitive)
     if not norm:
@@ -272,11 +254,7 @@ def flat_type_nodes(
 ) -> list[tuple[str, str]]:
     """Return ``(label, node_name)`` rows for the ungrouped type list.
 
-    Every node gets its own row (no type headers, counts, or expansion).
-    With an empty *query* all nodes are kept, sorted by node name like the
-    label of each child row; otherwise only nodes whose name or display
-    label matches are kept, mirroring the child rule of
-    :func:`filter_type_list`.
+    Every node gets its own row, with no type headers, counts, or expansion.
     """
     norm = normalize_query(query, case_sensitive)
     rows: list[tuple[str, str]] = []

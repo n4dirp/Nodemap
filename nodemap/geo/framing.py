@@ -27,10 +27,9 @@ def _compute_frame_all_rect(
 ) -> tuple[float, float, float, float] | None:
     """Return the tree-space rect that frames the entire node tree.
 
-    Update ``minimap_state.view.tree_bounds`` immediately and return the rect,
-    or ``None`` when data is unavailable. When ``use_follow_view`` is enabled
-    the editor viewport is included in the rect so that clamping cannot clip
-    nodes afterward.
+    Also updates ``minimap_state.view.tree_bounds``. When ``use_follow_view``
+    is enabled the editor viewport is included in the rect, so clamping cannot
+    clip nodes afterward.
     """
     minimap_state = _state(area_ptr)
     if space is None:
@@ -134,9 +133,8 @@ def _compute_frame_selected_targets(
 ) -> tuple[float, float, float, float] | None:
     """Return the tree-space rect that frames the selected nodes.
 
-    Fit multiple selections or a single frame node with a margin; a single
-    regular node yields the visible rect centered on it, which keeps the
-    current zoom. Return ``None`` when nothing is selected or data is
+    A single regular node yields the visible rect centered on it, which keeps
+    the current zoom. Return ``None`` when nothing is selected or data is
     unavailable.
     """
     minimap_state = _state(area_ptr)
@@ -186,9 +184,9 @@ def _compute_editor_frame_selected_targets(
 ) -> tuple[float, float, float, float] | None:
     """Compute the editor viewport rect that frames the selected nodes.
 
-    Fit multiple selections or a single frame node with a margin; center a
-    single regular node while keeping the current viewport size. Return
-    tree-space ``(left, bottom, right, top)`` or ``None`` when unavailable.
+    A single regular node is centered while the viewport size is kept.
+    Return tree-space ``(left, bottom, right, top)`` or ``None`` when
+    unavailable.
     """
     if space is None:
         space = bpy.context.space_data
@@ -240,8 +238,7 @@ def frame_selected(
 ) -> None:
     """Adjust minimap zoom and pan to frame the selected nodes.
 
-    Zoom to fit multiple selections or a single frame; center a single
-    regular node without changing the zoom level.
+    A single regular node is centered without changing the zoom level.
     """
     targets = _compute_frame_selected_targets(space, region, area_ptr)
     if targets is None:

@@ -56,9 +56,8 @@ _ANIM_FINISH_EPS: float = 0.5
 def _drag_rate(dist: float) -> float:
     """Return the drag catch-up rate for remaining distance *dist* in pixels.
 
-    Pure: base rate plus a square-root boost, clamped to the maximum, so
-    small corrections keep the smooth base feel while rapid or far drags
-    chase harder without snapping.
+    The square-root boost keeps small corrections smooth while far or rapid
+    drags chase harder without snapping.
     """
     if dist <= 0.0:
         return _DRAG_LAMBDA
@@ -68,9 +67,8 @@ def _drag_rate(dist: float) -> float:
 def _drag_alpha(dt: float, rate: float = _DRAG_LAMBDA) -> float:
     """Return the drag catch-up fraction for a frame delta of *dt* seconds.
 
-    Pure: exponential damping ``1 - exp(-rate * dt)`` clamped to [0, 1], so
-    the view covers the same share of the remaining distance per second at
-    any tick rate. Non-positive deltas apply nothing.
+    Exponential damping clamped to [0, 1], so the view covers the same share of
+    the remaining distance per second at any tick rate.
     """
     if dt <= 0.0:
         return 0.0
@@ -80,9 +78,8 @@ def _drag_alpha(dt: float, rate: float = _DRAG_LAMBDA) -> float:
 class AnimationController:
     """Manages smooth animations for the minimap operator.
 
-    Encapsulates inertia, smooth-drag, center-animation, frame-zoom,
-    and editor-viewport animations. Holds a weak reference to the parent
-    operator for accessing shared state (space, region, override_ctx).
+    Holds a weak reference to the parent operator, which owns the shared space,
+    region, and context override.
     """
 
     __slots__ = (
@@ -174,10 +171,9 @@ class AnimationController:
     def _total_frames(self, context: Context, fac: float) -> float:
         """Return the animation duration in frames for magnitude factor *fac*.
 
-        Match Blender's ``view2d_smooth_view`` duration scaling
-        (``smooth_viewtx * fac``): far view changes take the full pan-speed
-        budget while near changes take fewer frames, never below the minimum
-        visible floor.
+        Matches Blender's ``view2d_smooth_view`` duration scaling: far view
+        changes take the full pan-speed budget while near changes take fewer
+        frames, never below ``PAN_MIN_FRAMES``.
         """
         base = PAN_FRAMES
         return max(min(base * fac, base), PAN_MIN_FRAMES)
@@ -186,8 +182,8 @@ class AnimationController:
     def _ease(progress: float) -> float:
         """Ease-out cubic interpolation for *progress* in [0, 1].
 
-        Match the 1.5.0 FAST feel (``1 - (1 - t)^3``): fast start with a
-        gentle landing, used by the click-to-pan center animation.
+        Fast start with a gentle landing, used by the click-to-pan center
+        animation.
         """
         return 1.0 - (1.0 - progress) ** 3
 
@@ -195,8 +191,8 @@ class AnimationController:
     def _ease_smooth(progress: float) -> float:
         """Ease-in-out (smoothstep) interpolation for *progress* in [0, 1].
 
-        Match the timer step of Blender's ``view2d_smooth_view``
-        (``3t^2 - 2t^3``); frame and editor viewport animations share it.
+        Matches the timer step of Blender's ``view2d_smooth_view``; frame and
+        editor viewport animations share it.
         """
         return progress * progress * (3.0 - 2.0 * progress)
 
@@ -297,12 +293,9 @@ class AnimationController:
     def apply_smooth_drag(self, context: Context) -> None:
         """Chase the drag target with distance-adaptive exponential damping.
 
-        Each tick applies the fraction ``1 - exp(-rate * dt)`` of the
-        remaining target, so the per-second catch-up is identical at any
-        tick rate and there is a single int() quantization point in
-        ``_take_pan`` instead of magnitude-split micro-steps. The rate grows
-        with the remaining distance plus recent speed, so far or rapid drags
-        accelerate while small corrections keep the smooth base feel.
+        The rate grows with the remaining distance plus recent speed, so far or
+        rapid drags accelerate while small corrections keep the smooth base
+        feel.
         """
         op = self._op
         if not self.drag_active:
@@ -441,9 +434,8 @@ class AnimationController:
     def start_zoom_animation(self, context: Context, target_zoom: float, target_pan: tuple[float, float]) -> None:
         """Begin an eased zoom toward *target_zoom* and *target_pan*.
 
-        The target pair comes from the anchored zoom step, so easing zoom and
-        pan by the same fraction follows the same path the instant step takes
-        and the tree point under the anchor stays fixed.
+        Easing zoom and pan by the same fraction follows the path the instant
+        step takes, so the tree point under the anchor stays fixed.
         """
         op = self._op
         state: MinimapState | None = op._state

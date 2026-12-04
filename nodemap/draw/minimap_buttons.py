@@ -86,9 +86,7 @@ def _row_geometry(
     """Return ``(top_y, size, drag_x)`` for the button row.
 
     The row sits on the top edge, except in the top-list placement where it
-    sits just below the list strip. The drag handle anchors to the right
-    padding edge. The button size snaps to whole pixels so shared row edges
-    coincide exactly instead of drifting by a rounding fraction.
+    sits just below the list strip.
     """
     size = round(BUTTON_SIZE * ui_scale)
     if list_placement == "TOP" and list_width > 0:
@@ -117,16 +115,11 @@ def _layout_buttons(
 ) -> ButtonLayout:
     """Return culled 4-tuple hit rects for every visible button.
 
-    The row hosts the whole chrome: the list chrome (list toggle, type list
-    menu, follow-view toggle) at the left; on the right the zoom pair, the
-    frame row, and the move-grip drag handle, each group separated by the same
-    padding gap. Buttons within
-    the frame row and the zoom pair share edges, so only their external
-    corners round. When the row is too wide, buttons are hidden from lowest
-    to highest keep priority: follow-view toggle, zoom pair, then the frame
-    row from left to right; the left chrome and drag handle always stay.
-    The drag handle is only laid out while interactive mode is on, which is
-    the mode that enables repositioning the map.
+    The list chrome sits at the left, then the zoom pair, the frame row, and
+    the move-grip drag handle on the right. When the row is too wide, buttons
+    hide from lowest to highest keep priority: follow-view toggle, zoom pair,
+    then the frame row from left to right; the left chrome and the drag handle
+    always stay.
     """
     top_y, size, drag_x = _row_geometry(
         map_x, map_y, map_w, map_h, padding, ui_scale, state.list.list_placement, state.list.list_width
@@ -274,10 +267,8 @@ def _paint_buttons(
     """Paint buttons from a layout without touching hit rects.
 
     Each combined row (the frame row and the zoom pair) draws as one box: only
-    the row's external corners round, inner corners meet square, and a shared
-    seam is stroked once. Every other button stays standalone. Pass *only_id*
-    to repaint a single standalone button (the pressed move grip above the
-    moving overlay).
+    the row's external corners round and a shared seam is stroked once. Pass
+    *only_id* to repaint a single standalone button.
     """
     rects = layout.rects
     if only_id is not None:

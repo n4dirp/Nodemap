@@ -308,11 +308,7 @@ def _get_node_label_lines(label: str, font_id: int, font_size: int, max_width: f
 
 
 def _type_list_size(settings, placement: str) -> int:
-    """Return the type-list extent preference in pixels for a placement.
-
-    Top placement stores its extent in ``type_list_height``, left placement in
-    ``type_list_width``.
-    """
+    """Return the type-list extent preference in pixels for a placement."""
     return settings.type_list_height if placement == "TOP" else settings.type_list_width
 
 
@@ -326,16 +322,10 @@ def _get_type_list_width(
 ) -> float:
     """Return the type-list zone extent in pixels (0 when disabled).
 
-    The extent is driven by ``type_list_width`` (``type_list_height`` in top
-    placement) in pixels, clamped to ``TYPE_LIST_MIN_WIDTH`` and the panel's
-    reference axis minus the placement reserve (width minus
-    ``TYPE_LIST_RESERVE_LEFT`` in left placement, height minus
-    ``TYPE_LIST_RESERVE_TOP`` in top placement), and does not depend on
-    content measurement; content clips or shows extra padding instead.
-    *panel_w*/*panel_h* is the panel size the list mode is heading to, already
-    clamped to the editor area, so the reserve matches the panel that will be
-    drawn. Called before the map transform so node framing can reserve the
-    zone.
+    Clamped to ``TYPE_LIST_MIN_WIDTH`` and to the panel's reference axis minus
+    the placement reserve. The extent never depends on measured content, so
+    content clips or shows extra padding instead. *panel_w*/*panel_h* is the
+    panel size the list mode is heading to, already clamped to the editor area.
     """
     if not settings or not settings.show_type_list or not settings.use_interactive:
         return 0.0
@@ -355,9 +345,8 @@ def _get_type_list_width(
 def start_list_width_animation(minimap_state, settings) -> None:
     """Begin animating the type-list zone width after a toggle-button click.
 
-    An expansion defers the target measurement to the draw step because
+    An expansion defers the target measurement to the draw step, because
     measurable type stats only exist once the pending tree compile lands.
-    Skipped when Reduce Motion is enabled so the zone snaps instantly.
     """
     if _reduce_motion_enabled():
         return
@@ -398,13 +387,9 @@ def _get_tree_snapshot(
 ]:
     """Return ``(fingerprint, raw bounds, node count, selected_bounds, selected count)``.
 
-    The fingerprint matches :func:`get_tree_fingerprint` and includes an
-    order-independent link endpoint signature, so rewires that keep the link
-    count stable still invalidate the compile. Bounds use the same clamped
-    dims as :func:`_get_node_tree_bounds`; the counts cover every node in the
-    tree, including frames and reroutes. ``selected_bounds`` is the bounding
-    box of selected nodes or ``None`` when nothing is selected; the selected
-    count is ``0`` when *include_selection* is off.
+    The fingerprint includes an order-independent link endpoint signature, so
+    rewires that keep the link count stable still invalidate the compile. The
+    counts cover every node in the tree, including frames and reroutes.
     """
     if not node_tree or not hasattr(node_tree, "nodes") or len(node_tree.nodes) == 0:
         return EMPTY_FINGERPRINT, (0.0, 0.0, 200.0, 200.0), 0, None, 0

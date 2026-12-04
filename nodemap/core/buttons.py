@@ -172,18 +172,12 @@ GROUPS: tuple[str, ...] = ("left", "frame", "zoom", "move")
 
 
 def _group_button_ids(visible_ids: list[str], group: str) -> list[str]:
-    """Return the visible ids of *group* in draw order.
-
-    Pure helper with no Blender dependency.
-    """
+    """Return the visible ids of *group* in draw order."""
     return [button_id for button_id in BUTTON_ORDER if BUTTONS[button_id].group == group and button_id in visible_ids]
 
 
 def _visible_button_ids(settings) -> list[str]:
-    """Return ids of enabled minimap buttons in draw order.
-
-    Pure helper with no Blender dependency.
-    """
+    """Return ids of enabled minimap buttons in draw order."""
     if not bool(getattr(settings, "use_interactive", False)):
         return []
     return [
@@ -197,9 +191,9 @@ def _visible_button_ids(settings) -> list[str]:
 def _row_xs(row_right_x: float, count: int, size: int) -> list[int]:
     """Return integer x origins for a right-anchored row of *count* buttons.
 
-    A single rounded origin with integer steps keeps every shared edge at the
+    A single rounded origin with integer steps keeps every shared edge on the
     exact same pixel, so neighboring borders coincide instead of overlapping
-    or leaving a fractional gap. Pure helper with no Blender dependency.
+    or leaving a fractional gap.
     """
     if count <= 0:
         return []
@@ -213,8 +207,7 @@ def _row_hover_geometry(
     """Return ``(hover_x, hover_width, radii)`` for a combined-row button overlay.
 
     The overlay insets one pixel on both sides so it never paints over the
-    row's border strokes; only the row's external corners round. Pure helper
-    with no Blender dependency.
+    row's border strokes; only the row's external corners round.
     """
     if index == 0:
         return (button_x + 1, button_w - 2, (hover_radius, 0.0, 0.0, hover_radius))
@@ -227,8 +220,7 @@ def _row_radii(index: int, count: int, radius: float) -> tuple[float, float, flo
     """Return per-corner radii for a combined-row button (Blender align style).
 
     Only the row's external corners round; inner corners stay square. Order
-    is top-left, top-right, bottom-right, bottom-left. Pure helper with no
-    Blender dependency.
+    is top-left, top-right, bottom-right, bottom-left.
     """
     if index == 0:
         return (radius, 0.0, 0.0, radius)

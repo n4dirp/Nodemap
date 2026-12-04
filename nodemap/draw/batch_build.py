@@ -63,10 +63,8 @@ def _emit_quad(
 ) -> None:
     """Append one rounded-rect quad to a layer's scratch attributes.
 
-    ``left``/``right`` are the exact pos corner values so float results stay
-    identical to the inline vertex code. Sockets and reroutes pass a smaller
-    ``half_size`` than their panned uv span; everything else derives it from the
-    uv span.
+    Sockets and reroutes pass a smaller ``half_size`` than their panned uv
+    span; everything else derives it from the uv span.
     """
     dst["pos"].extend([(left, top, 0.0), (right, top, 0.0), (right, bottom, 0.0), (left, bottom, 0.0)])
     dst["uv"].extend([(-uv_w, -uv_h), (uv_w, -uv_h), (uv_w, uv_h), (-uv_w, uv_h)])
@@ -602,9 +600,8 @@ def _bake_reroutes(ctx: "_BakeContext") -> None:
 def _bake_zone_fills(ctx: "_BakeContext", show_zone_fills: bool, master_alpha: float) -> None:
     """Bake the zone-body fill polygons (filleted convex hulls) as one batch.
 
-    Triangulates each hull as a fan from its first vertex so the shared edges
-    carry identical color and no center-line seams appear with the translucent
-    fill.
+    Triangulates each hull as a fan from its first vertex, so no center-line
+    seams appear with the translucent fill.
     """
     cache = ctx.state.cache
     zone_fills = ctx.tree_data.get("zone_fills") if show_zone_fills else None
@@ -1052,9 +1049,9 @@ def _bake_dashed_group(
 ) -> list[tuple]:
     """Bake one color group of dashed wire segments into wire batch entries.
 
-    Curved wires bake the full arc-length curve as static geometry and carry
-    the dash lengths so the shader can mask the pattern; straight wires keep a
-    single pill quad per segment and carry the dash lengths the same way.
+    Curved wires bake the full arc-length curve as static geometry; straight
+    wires keep a single pill quad per segment. Both carry the dash lengths so
+    the shader can mask the pattern.
     """
     use_curve = curvature > 1e-6
     half_thickness = thickness * 0.5

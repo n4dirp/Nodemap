@@ -94,8 +94,7 @@ def _node_state_suffix(traits: int) -> str:
 def _common_group_traits(label: str, count: int, children: dict, traits: dict) -> int:
     """Return the trait flags shared by every node in a type group.
 
-    A group header only shows a state when all of its nodes carry it; a
-    single-node group (no child rows) simply shows that node's state.
+    A group header only shows a state when all of its nodes carry it.
     """
     names = children.get(label, ())
     if not names:
@@ -122,12 +121,9 @@ def _node_is_selected(meta_by_name: dict, node_name: str) -> bool:
 def _step_list_width(state: MinimapState, settings, panel_w: float, panel_h: float, ui_scale: float) -> None:
     """Advance the animated type-list zone extent for this frame.
 
-    *panel_w*/*panel_h* is the panel size the toggle is heading to, already
-    clamped to the editor area: the zone placement and extent resolve against
-    it, never against the previous frame's rect, so both are final on the
-    frame the list toggles. The view framing follows the extent through
-    ``_refit_framed_view``, so growing the zone or flipping its placement
-    keeps the same world rect framed.
+    The zone placement and extent resolve against the panel size the toggle is
+    heading to, never against the previous frame's rect, so both are final on
+    the frame the list toggles.
     """
     from ..geo.transforms import _list_placement
 
@@ -250,10 +246,10 @@ def _build_type_list_cache(
 ) -> None:
     """Build cached entries, row layout, entry map, and baked glyph batch.
 
-    Per-node display metadata (label / tree name / selection) is read from the
-    compile-time ``type_node_meta`` table, never from live node proxies: a node
-    deleted while the minimap is open would otherwise leave a dangling proxy in
-    this cache that crashes Blender at the C level on the next draw.
+    Per-node display metadata comes from the compile-time ``type_node_meta``
+    table, never from live node proxies: a node deleted while the minimap is
+    open would otherwise leave a dangling proxy here that crashes Blender at the
+    C level on the next draw.
     """
     tree_data = state.tree_data() or {}
     type_stats = tree_data.get("type_stats") or {}
@@ -718,8 +714,8 @@ def _header_is_fully_active(
 ) -> bool:
     """Return True when a header row should render in its active state.
 
-    A header is active only for itself (a one-node type lists no child rows)
-    or when every child of the type is selected and one of them is active.
+    A header is active only for itself, or when every child of the type is
+    selected and one of them is active.
     """
     return label == type_active and selected_count >= full_count
 
@@ -840,8 +836,8 @@ def _reveal_scroll(
 def _prepare_follow_expansion(state: MinimapState, settings, tree_data: dict | None) -> bool:
     """Track the active node and expand its type on change for follow mode.
 
-    The expansion feeds the cache key below, so rows rebuild in this same draw and the scroll step
-    can reveal the node immediately.
+    The expansion feeds the cache key below, so rows rebuild in this same draw
+    and the scroll step can reveal the node immediately.
     """
     if not bool(getattr(settings, "use_follow_active", False)):
         state.list.followed_active = None

@@ -11,9 +11,8 @@ def _vertical_scrollbar_hit(
 ) -> bool:
     """Return True when the cursor is over a vertical scrollbar gutter.
 
-    The hit pad widens the gutter to both sides; *clamp_right* caps the right
-    pad so it never bleeds into a neighbouring hover zone (list divider band
-    or the panel edge resize band).
+    *clamp_right* caps the right hit pad so it never bleeds into a neighbouring
+    hover zone.
     """
     track = bar.track
     if not track:
@@ -35,9 +34,8 @@ def _horizontal_scrollbar_hit(
 ) -> bool:
     """Return True when the cursor is over a horizontal scrollbar gutter.
 
-    The hit pad widens the gutter above and below; *clamp_top* and
-    *clamp_bottom* cap the pad so it never bleeds into a neighbouring hover
-    zone (list divider band or the panel edge resize band).
+    *clamp_top* and *clamp_bottom* cap the hit pad so it never bleeds into a
+    neighbouring hover zone.
     """
     track = bar.track
     if not track:
@@ -55,8 +53,8 @@ def _horizontal_scrollbar_hit(
 def _list_scrollbar_hit(region_x: int, region_y: int, state: MinimapState) -> bool:
     """Return True when the cursor is over the type-list scrollbar gutter.
 
-    The scrollbar sits inside the zone, so the right hit pad must not bleed
-    into the list/map divider band where the LIST resize handle owns hover.
+    The right hit pad must not bleed into the list/map divider band, where the
+    LIST resize handle owns hover.
     """
     if state.list.scroll_max <= 0:
         return False
@@ -71,9 +69,8 @@ def _list_scrollbar_hit(region_x: int, region_y: int, state: MinimapState) -> bo
 def _list_h_scrollbar_hit(region_x: int, region_y: int, state: MinimapState) -> bool:
     """Return True when the cursor is over the horizontal type-list scrollbar.
 
-    The hit pad never bleeds past the zone edges: with the list on top, the
-    bar hugs the zone bottom and the pad would reach the LIST divider band
-    where the resize handle owns hover.
+    The hit pad never bleeds past the zone edges, where the resize handle owns
+    hover.
     """
     if state.list.h_scroll_max <= 0:
         return False
@@ -89,8 +86,8 @@ def _apply_list_scroll_drag(
 ) -> None:
     """Scroll the type list so the dragged thumb tracks the cursor.
 
-    *grab* is the cursor-to-thumb edge distance captured at press; mapping the
-    thumb edge back to a track fraction keeps the grab point stable.
+    *grab* is the cursor-to-thumb edge distance captured at press, which keeps
+    the grab point stable.
     """
     bar = state.list.h_scrollbar if horizontal else state.list.scrollbar
     scroll_max = state.list.h_scroll_max if horizontal else state.list.scroll_max
@@ -113,8 +110,7 @@ def _apply_list_scroll_drag(
 def _map_scrollbar_hit(region_x: int, region_y: int, state: MinimapState) -> bool:
     """Return True when the cursor is over the minimap vertical scrollbar gutter.
 
-    The gutter never crosses into the panel edge's resize band, which owns
-    the outermost HANDLE_THICKNESS pixels.
+    The gutter never crosses into the panel edge's resize band.
     """
     hit_pad = SCROLLBAR_HIT_PAD * _get_ui_scale()
     edge = HANDLE_THICKNESS * _get_ui_scale()
@@ -126,8 +122,7 @@ def _map_scrollbar_hit(region_x: int, region_y: int, state: MinimapState) -> boo
 def _map_h_scrollbar_hit(region_x: int, region_y: int, state: MinimapState) -> bool:
     """Return True when the cursor is over the minimap horizontal scrollbar.
 
-    The gutter never crosses into the panel edge's resize band, which owns
-    the outermost HANDLE_THICKNESS pixels.
+    The gutter never crosses into the panel edge's resize band.
     """
     hit_pad = SCROLLBAR_HIT_PAD * _get_ui_scale()
     edge = HANDLE_THICKNESS * _get_ui_scale()
@@ -144,8 +139,7 @@ def _map_track_content_coord(mouse_x: int, mouse_y: int, state: MinimapState, ho
     """Return the tree-space coordinate the track pixel maps to.
 
     The track spans the whole scrollable extent, so a cursor over it maps
-    one-to-one onto tree space. The drag keeps that coordinate under the
-    cursor, which keeps the grab stable even while clipping shrinks the thumb.
+    one-to-one onto tree space.
     """
     view = state.view
     track = view.h_scrollbar.track if horizontal else view.scrollbar.track
@@ -166,8 +160,8 @@ def _map_track_content_coord(mouse_x: int, mouse_y: int, state: MinimapState, ho
 def _map_scroll_page(state: MinimapState, direction: float, horizontal: bool = False, space=None, region=None) -> None:
     """Pan the minimap by 80% of a window toward *direction* (+1 up/right).
 
-    A trough click steps the view one window toward the click before the
-    press continues as a thumb drag from the stepped position.
+    A trough click steps the view one window toward the click, then the press
+    continues as a thumb drag from the stepped position.
     """
     view = state.view
     transform = _get_minimap_transform(state, space, region)
@@ -188,10 +182,8 @@ def _map_scroll_page(state: MinimapState, direction: float, horizontal: bool = F
 def _map_scroll_grab_at(mouse_x: int, mouse_y: int, state: MinimapState, horizontal: bool = False) -> float:
     """Return the cursor-to-camera edge offset in tree units.
 
-    Captured at press so the drag moves the camera by the same content delta
-    as the cursor, whatever the clipped thumb length is. Also used after a
-    trough click pages the view so the drag continues from the stepped
-    position instead of jumping back.
+    Captured at press so the drag moves the camera by the same content delta as
+    the cursor, whatever the clipped thumb length is.
     """
     coord = _map_track_content_coord(mouse_x, mouse_y, state, horizontal)
     if coord is None:
@@ -206,10 +198,8 @@ def _apply_map_scroll_drag(
 ) -> None:
     """Pan the minimap so the dragged scrollbar thumb tracks the cursor.
 
-    *grab* is the content offset captured at press. Mapping the cursor back to
-    tree space and offsetting by *grab* moves the camera exactly with the
-    cursor, including while the thumb clips or grows at the bounds, so the
-    thumb and the framed view stay in lockstep.
+    *grab* is the content offset captured at press, so the thumb and the framed
+    view stay in lockstep even while the thumb clips or grows at the bounds.
     """
     coord = _map_track_content_coord(mouse_x, mouse_y, state, horizontal)
     if coord is None:

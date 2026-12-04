@@ -35,10 +35,8 @@ logger = logging.getLogger(base_package)
 def node_select_location(node) -> tuple[float, float]:
     """Tree-space coordinate to emulate a click on *node*.
 
-    Native Blender only selects frame nodes when clicked on their
-    header/border, so frames are redirected to their header. Other nodes
-    reuse the minimap hit-test dims so collapsed or never-drawn nodes
-    probe inside their actual drawn bounds.
+    Native Blender only selects frame nodes when clicked on their header or
+    border, so frames are redirected to their header.
     """
     location = node.location_absolute
     if node.type == "FRAME":
@@ -51,7 +49,7 @@ def node_fallback_location(node) -> tuple[float, float]:
     """Tree-space point near the node's top-left interior edge.
 
     Falls inside a collapsed node's header strip whatever its drawn label
-    width, covering center probes that miss due to stale dimensions.
+    width.
     """
     location = node.location_absolute
     x, y = location.x, location.y
@@ -63,8 +61,8 @@ def node_fallback_location(node) -> tuple[float, float]:
 def project_tree_to_region(region: Region | None, tree_x: float, tree_y: float) -> tuple[int, int] | None:
     """Project a tree-space point to editor region pixels via view2d.
 
-    View2d coordinates are tree coordinates scaled by the UI scale factor
-    (mirroring ``_get_visible_rect``), so the point is scaled here first.
+    View2d coordinates are tree coordinates scaled by the UI scale factor, so
+    the point is scaled here first.
     """
     view2d = region.view2d if region else None
     if not view2d:
@@ -87,13 +85,10 @@ def select_node_via_operator(
 
     A native pick keeps Blender's active-node side effects (active output,
     image texture, viewer) that a plain ``node.select`` assignment skips.
-    Projects candidate tree positions into the editor's region coordinates
-    and passes those to ``bpy.ops.node.select``, emulating a standard UI
-    click. Probes run from the node center to its header edge and each pick
-    is verified against ``node.select``, so a silent miss retries instead of
-    reporting success; a probe that lands on an overlapping node is reverted
-    before the next try. Returns False only when no probe selects the node so
-    callers can fall back to the property API.
+    Probes run from the node center to its header edge and each pick is
+    verified, so a silent miss retries instead of reporting success. Returns
+    False only when no probe selects the node, so callers can fall back to the
+    property API.
     """
     if not op._region or not op._region.view2d:
         return False
@@ -145,11 +140,10 @@ def handle_click_selection(
     extend: bool = False,
     toggle: bool = False,
 ) -> None:
-    """Handle a click on the minimap: find the node under cursor and select it.
+    """Handle a click on the minimap: select the node under the cursor.
 
-    *extend* adds the node to the current selection, *toggle* flips its
-    selection state, and *frame* eases the editor onto the node after the
-    selection change.
+    *extend* adds the node to the current selection, *toggle* flips its state,
+    and *frame* eases the editor onto the node after the selection change.
     """
     space = op._space
     if not space or space.type != "NODE_EDITOR":
@@ -200,10 +194,8 @@ def apply_list_range(
 ) -> None:
     """Select all visible rows between the last-clicked and *target_key*.
 
-    Replaces the current selection with the contiguous range, matching
-    standard file-explorer Shift-click behaviour. The anchor
-    (``_list_last_row_index``) is **not** moved — it stays at the last
-    plain-clicked row so repeated Shift-clicks expand from the same origin.
+    Replaces the current selection with the contiguous range. The anchor is not
+    moved, so repeated Shift-clicks expand from the same origin.
     """
     keys = state.list.visible_row_keys
     index_map = state.list.visible_row_index_map
@@ -253,12 +245,10 @@ def select_type_nodes(
 ) -> None:
     """Select the visible type-list nodes whose compiled label matches *label*.
 
-    Active quick-filter chips and the search query narrow the selection to
-    the same nodes the type list draws. When *extend* is True the current
-    selection is preserved and the matching nodes are added. When *toggle*
-    is True the behaviour depends on the current state: if every matching
-    node is already selected they are all deselected, otherwise they are all
-    selected. Selecting leaves the group's first node active.
+    Active quick-filter chips and the search query narrow the selection to the
+    same nodes the type list draws. *extend* adds the matches to the current
+    selection; *toggle* deselects them all when every match is already
+    selected, and selects them otherwise.
     """
     space = op._space
     state = op._state
@@ -321,9 +311,7 @@ def select_single_node(
 ) -> None:
     """Select only the editor node whose compiled name matches *node_name*.
 
-    When *extend* is True the current selection is preserved and the
-    node is added. When *toggle* is True the node's selection state
-    is flipped instead of replaced.
+    *extend* adds the node to the current selection, *toggle* flips its state.
     """
     space = op._space
     state = op._state
@@ -360,9 +348,8 @@ def _find_list_row_index(
 ) -> int | None:
     """Return the index of *label*'s target row in *rows*, or None.
 
-    The node's own child row is preferred when it is listed; the header row
-    is the fallback (single-node types list no child rows, and a child may be
-    hidden by an active search). Returns None when the label has no row at all.
+    The node's own child row is preferred when it is listed; the header row is
+    the fallback.
     """
     header_index = None
     child_index = None
@@ -391,12 +378,9 @@ def _scroll_list_to_row(
 ) -> bool:
     """Scroll the type list to reveal *row_index*; return True when it changed.
 
-    The row is aligned to the nearest viewport edge: a row below the current
-    view lands flush with the bottom, a row above flush with the top, so a
-    row one past the edge scrolls the list by exactly one row. A row already
-    visible leaves the scroll untouched. The scroll is clamped to
-    *row_count*'s range; the next draw pass re-clamps to the exact (possibly
-    grown) scroll max.
+    The row is aligned to the nearest viewport edge, so a row one past the edge
+    scrolls the list by exactly one row. A row already visible leaves the
+    scroll untouched.
     """
     zone_rect = state.list.list_zone_rect
     if zone_rect is None:
@@ -453,7 +437,7 @@ def _visible_type_names(state: MinimapState, label: str, settings) -> list[str]:
     """Return the type's node names currently listed under *label*.
 
     Chips and the search query narrow the drawn list, so selecting a group
-    header must use the same visible subset instead of the full compiled type.
+    header uses the same visible subset instead of the full compiled type.
     """
     type_stats, children, search_terms = _list_source(state)
     keep = filter_matching_nodes(
@@ -474,8 +458,7 @@ def _visible_type_names(state: MinimapState, label: str, settings) -> list[str]:
 def _full_list_rows(state: MinimapState, settings) -> list[tuple]:
     """Return all type-list rows as ``(kind, label, node_name)`` in display order.
 
-    Mirrors the row build the draw pass uses, but without viewport culling so
-    keyboard navigation can reach rows above and below the scrolled view.
+    Mirrors the row build the draw pass uses, but without viewport culling.
     """
     type_stats, type_nodes, search_terms = _list_source(state)
     exact_match = settings.search_exact_match
@@ -533,20 +516,12 @@ def handle_list_arrow(
 ) -> bool:
     """Move the type-list selection one row along *direction* and select it.
 
-    *direction* is -1 for up and +1 for down. The move starts from the
-    editor active node's row, falling back to the last arrow-selected row,
-    then to the hovered row, then to the list edge — mouse hover alone
-    never redirects the walk. While the walk cursor sits inside the active
-    node's group it stays authoritative, so stepping onto a header (which
-    activates the group's first item) still continues past it on the next
-    press. When the active node sits in a collapsed group that group is
-    expanded first — but only with Follow Active enabled — so the walk steps
-    through its items instead of hopping header to header. The target row is scrolled into view (aligned to the
-    viewport edge when it lies outside the visible area) and hovered (so
-    the minimap highlights it like a mouse hover), and selected with
-    everything else deselected. Return True when the key was handled,
-    False when the list is empty so the caller lets the key pass through
-    to the Node Editor.
+    *direction* is -1 for up and +1 for down. The walk starts from the editor
+    active node's row, falling back to the last arrow-selected row, then to the
+    hovered row, then to the list edge. A collapsed group holding the active
+    node is expanded first, but only with Follow Active enabled. Return False
+    when the list is empty so the caller lets the key pass through to the Node
+    Editor.
     """
     rows = _full_list_rows(state, settings)
     if not rows:
@@ -651,13 +626,10 @@ def handle_list_expand(
 ) -> bool:
     """Collapse or expand the active type-list group and select it.
 
-    *expand* is True for the right arrow (expand / drill in) and False for
-    the left arrow (collapse). The active group resolves from the active
-    node's group, then the arrow cursor, then the hovered row — matching
-    :func:`handle_list_arrow`. Expanding selects the group's first child,
-    collapsing selects the group header so the active node stays visible.
-    Return True when the key was handled, False when the list is empty or
-    no active group resolves, so the caller lets the key pass through.
+    *expand* is True for the right arrow and False for the left. Expanding
+    selects the group's first child, collapsing selects the group header so the
+    active node stays visible. Return False when the list is empty or no active
+    group resolves, so the caller lets the key pass through.
     """
     if not bool(getattr(settings, "use_group_by_type", True)):
         return False
@@ -761,12 +733,9 @@ def handle_list_toggle_all(
 ) -> bool:
     """Expand or collapse every expandable group in the type list.
 
-    Groups holding more than one node are targeted; all are expanded
-    unless every one of them is already expanded, in which case all are
-    collapsed. The scroll is adjusted so the top visible row stays in
-    place. Return True when the key was handled, False when no group
-    can be expanded so the caller lets the key pass through to the Node
-    Editor.
+    Groups holding more than one node are targeted; all are expanded unless
+    every one of them is already expanded. Return False when no group can be
+    expanded, so the caller lets the key pass through to the Node Editor.
     """
     if not bool(getattr(settings, "use_group_by_type", True)):
         return False
@@ -839,10 +808,8 @@ def handle_list_toggle_all(
 def focus_list_on_active_node(op: NODEMAP_OT_navigate, context: Context) -> None:
     """Expand and scroll the type list to reveal the active node's row.
 
-    No-op when the type list is hidden or there is no active node. When the
-    active node's type group holds more than one node the group is expanded so
-    the node gets its own child row. The list scroll is set to bring the target
-    row into view without touching the node editor view.
+    No-op when the type list is hidden or there is no active node. The node
+    editor view is left untouched.
     """
     prefs = get_addon_preferences(context)
     settings = prefs.settings if prefs else None

@@ -59,8 +59,8 @@ def _color_contrast(color: tuple[float, ...], factor: float = 0.85) -> tuple[flo
 def _compute_outline_color(color: tuple[float, ...]) -> tuple[float, float, float, float]:
     """Return a contrasting black or white outline color for text.
 
-    The outline alpha follows the text alpha so outlined text fades together
-    with the minimap instead of leaving a visible glyph halo behind.
+    The outline alpha follows the text alpha, so outlined text fades together
+    with the minimap instead of leaving a glyph halo behind.
     """
     luminance = color[0] * TEXT_LUMINANCE_R + color[1] * TEXT_LUMINANCE_G + color[2] * TEXT_LUMINANCE_B
     alpha = TEXT_OUTLINE_ALPHA * (float(color[3]) if len(color) > 3 else 1.0)
@@ -119,8 +119,8 @@ def _theme_int(path: str, default: int) -> int:
 def _get_wire_curvature(settings) -> int:
     """Return the effective level of curved-wire rendering (0 = straight).
 
-    Use the add-on custom value when enabled, otherwise use the Blender theme
-    ``node_editor.noodle_curving`` so the minimap follows the node-graph look.
+    Uses the add-on custom value when enabled, otherwise the Blender theme
+    ``node_editor.noodle_curving``.
     """
     if settings.use_custom_noodle_curving:
         return int(settings.noodle_curving)

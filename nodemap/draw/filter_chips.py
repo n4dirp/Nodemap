@@ -39,12 +39,9 @@ def _layout_filter_chips(
 ) -> tuple[float, float, float, dict[str, tuple[float, float, float, float]]]:
     """Return the chip row height, clamped scroll, scroll overflow, and hit rects.
 
-    The chips (In View, Muted, Unlinked, Selected, in priority order) keep
-    their natural label widths and are laid out left to right as separate
-    buttons with a gap between them. While the row overflows the band it
-    scrolls horizontally: *scroll_x* is clamped to the overflow and every
-    chip shifts it to the left. A band narrower than the first chip still
-    reserves the row so the overflow stays reachable by scrolling.
+    The chips keep their natural label widths and are laid out left to right as
+    separate buttons. While the row overflows the band it scrolls horizontally:
+    *scroll_x* is clamped to the overflow and every chip shifts it left.
     """
     chip_h = _chip_row_height(ui_scale)
     gap = round(CHIP_GAP * ui_scale)
@@ -72,10 +69,9 @@ def _draw_filter_chips(
 ) -> None:
     """Paint the quick-filter chips and their active state.
 
-    Each chip is a standalone regular button: its own rounded fill, border,
-    and hover overlay, with a gap to the next chip. The row clips to its
-    band so chips scrolling off the right edge cut cleanly instead of
-    painting over the padding.
+    Each chip is a standalone button with its own fill, border, and hover
+    overlay. The row clips to its band, so chips scrolling off the right edge
+    cut cleanly.
     """
     rects = state.list.chip_rects
     band = state.list.chip_band
@@ -235,9 +231,8 @@ def _paint_edge_fades(
     """Paint a gradient veil over the chip row's cut edges while it scrolls.
 
     The chips float over live minimap content, so the scissor cut cannot
-    dissolve into a flat background. A dark veil ramping to the band edge
-    reads as more content instead. Only edges that are actually cut off
-    are veiled, so a row that fits the band stays clean.
+    dissolve into a flat background; a dark veil ramping to the band edge reads
+    as more content instead. Only edges that are actually cut off are veiled.
     """
     band_x, band_y, band_w, band_h = band
     fade_w = min(round(12.0 * ui_scale), int(band_w))

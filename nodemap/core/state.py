@@ -59,7 +59,7 @@ class ScrollbarState:
     """Store hover, drag, and geometry for one scrollbar.
 
     The draw pass records the track and thumb rects each frame; the modal
-    reads them for gutter hit-tests, grabbing, and thumb tracking.
+    reads them for hit-tests and dragging.
     """
 
     hovered: bool = False
@@ -205,10 +205,9 @@ class ListState:
 class SharedTreeCache:
     """Cache compiled tree data and its compile schedule, shared per node tree.
 
-    All areas showing the same node tree share one ``tree_data`` compile,
-    one fingerprint, and one pending settle timer instead of compiling per
-    area. GPU batches stay per-area because culling, scale, and hover state
-    differ between minimaps.
+    All areas showing the same node tree share one compile, one fingerprint,
+    and one pending settle timer. GPU batches stay per-area, because culling,
+    scale, and hover state differ between minimaps.
     """
 
     fingerprint: Any = None
@@ -303,7 +302,7 @@ class RenderCache:
         """Clear GPU batch data for display-only preference changes.
 
         Use when a setting affects rendering but not what tree data must be
-        compiled; the shared tree data and fingerprints are left untouched.
+        compiled; the shared tree data and fingerprints are untouched.
         """
         self._reset_fields(self._BATCH_FIELDS)
 
@@ -383,8 +382,7 @@ def _schedule_button_hide(state: MinimapState, area_ptr: int | None, delay: floa
     """Register a one-shot timer that auto-hides the minimap buttons after *delay*.
 
     The delay keeps the chrome from flickering away the moment the pointer
-    leaves the minimap; a re-entry cancels the timer through
-    :func:`_cancel_button_hide_timer`.
+    leaves the minimap.
     """
     if state.buttons.hide_timer is not None:
         return

@@ -62,11 +62,7 @@ def _min_map_height(settings, ui_scale: float, map_w: float, map_h: float) -> fl
 
 
 def _map_size_pair(settings, ui_scale: float) -> tuple[float, float, float, float]:
-    """Return ``(base_w, base_h, list_w, list_h)`` panel sizes in scaled pixels.
-
-    ``minimap_width``/``minimap_height`` apply while the type list is closed,
-    ``minimap_width_with_list``/``minimap_height_with_list`` while it is open.
-    """
+    """Return ``(base_w, base_h, list_w, list_h)`` panel sizes in scaled pixels."""
     return (
         settings.minimap_width * ui_scale,
         settings.minimap_height * ui_scale,
@@ -78,10 +74,9 @@ def _map_size_pair(settings, ui_scale: float) -> tuple[float, float, float, floa
 def _map_settled_size(minimap_state: MinimapState, settings, ui_scale: float) -> tuple[float, float]:
     """Return the panel size the type-list toggle is heading to.
 
-    The type-list placement and the zone extent resolve against this size
-    instead of the previous frame's panel rect, so the reserved content area
-    and the framed view are right on the frame the list toggles (and on the
-    final frame of its animation) rather than one redraw later.
+    The placement and the zone extent resolve against this size instead of the
+    previous frame's panel rect, so the reserved content area is right on the
+    frame the list toggles rather than one redraw later.
     """
     base_w, base_h, list_w, list_h = _map_size_pair(settings, ui_scale)
     list_state = minimap_state.list
@@ -95,11 +90,9 @@ def _map_settled_size(minimap_state: MinimapState, settings, ui_scale: float) ->
 def _map_duo_size(minimap_state: MinimapState, settings, ui_scale: float) -> tuple[float, float]:
     """Return the frame's minimap size in scaled pixels.
 
-    ``minimap_width``/``minimap_height`` apply while the type list is closed
-    and ``minimap_width_with_list``/``minimap_height_with_list`` while it is
-    open. While the list open/close animation runs, the two pairs ease into
-    each other with the same progress that drives the list zone extent, so
-    the panel grows together with the list instead of snapping.
+    While the list open/close animation runs, the two pairs ease into each
+    other with the same progress that drives the list zone extent, so the
+    panel grows together with the list instead of snapping.
     """
     base_w, base_h, list_w, list_h = _map_size_pair(settings, ui_scale)
 
@@ -128,9 +121,8 @@ def _get_map_content_rect_for_width(
 ) -> tuple[float, float, float, float]:
     """Return the content rect for an explicit list width without mutating state.
 
-    The rect is the area node framing fits into: the type-list zone is
-    subtracted, and the button row reserves a strip along the top so framed
-    content starts below it. Drawing is not clipped to this rect, so content
+    The rect is the area node framing fits into: the type-list zone and the
+    button row reserve are subtracted. Drawing is not clipped to it, so content
     can still extend under the buttons when the view is panned or zoomed.
     """
     map_x, map_y, map_w, map_h = minimap_state.view.rect
@@ -157,12 +149,7 @@ def _get_map_content_rect_for_width(
 
 
 def _get_map_content_rect(minimap_state: MinimapState) -> tuple[float, float, float, float]:
-    """Return ``(left, bottom, width, height)`` of the map content area.
-
-    Subtract the type-list zone plus a margin from the left edge and the
-    button row reserve from the top edge, so node framing never places tree
-    content behind the list or under the buttons.
-    """
+    """Return ``(left, bottom, width, height)`` of the map content area."""
     return _get_map_content_rect_for_width(minimap_state, minimap_state.list.list_width)
 
 
@@ -208,11 +195,8 @@ def _view_for_world_rect(
 ) -> tuple[float, tuple[float, float]] | None:
     """Return ``(zoom, pan)`` showing *rect* fitted and centered in the content rect.
 
-    The rect is scaled to fit inside the content area (the tighter axis
-    decides), the rule ``frame_view`` and ``frame_all`` use. *inset_px*
-    shrinks the fit box by that many pixels on every side, leaving the fitted
-    rect inside the content outline. Return None when the geometry is
-    degenerate.
+    *inset_px* shrinks the fit box by that many pixels on every side. Return
+    None when the geometry is degenerate.
     """
     view = minimap_state.view
     if view.rect[2] <= 1 or view.rect[3] <= 1:
@@ -254,10 +238,8 @@ def _framed_rect_from_view(minimap_state: MinimapState) -> tuple[float, float, f
 def _fit_framed_view(minimap_state: MinimapState, inset_px: float = 0.0) -> bool:
     """Fit the framed world rect into the current content rect.
 
-    *inset_px* keeps the fitted rect that many pixels inside the content
-    outline. Also record the content size the fit was made against and the
-    view pair it wrote, so an interaction-driven change can be told apart from
-    a fit. Return True when the view was fitted.
+    Also records the content size and the view pair the fit wrote, so an
+    interaction-driven change can be told apart from a fit.
     """
     view = minimap_state.view
     if view.framed_rect is None:
@@ -287,12 +269,10 @@ def _set_framed_rect(
 ) -> bool:
     """Remember *rect* as the framed world rect and fit it to the content rect.
 
-    *inset_px* keeps the fitted rect that many pixels inside the content
-    outline. Framing actions call this so the same world rect is re-fitted when
-    the type list or the panel changes the content rect. The fit runs in follow
-    view too: an explicit frame must move the view, while the automatic re-fits
-    keep leaving follow view to its per-draw zoom and pan dynamics. Return True when
-    fitted.
+    Framing actions call this so the same world rect is re-fitted when the type
+    list or the panel changes the content rect. The fit runs in follow view too:
+    an explicit frame must move the view, while the automatic re-fits leave
+    follow view to its per-draw dynamics.
     """
     view = minimap_state.view
     view.framed_rect = (float(rect[0]), float(rect[1]), float(rect[2]), float(rect[3]))
@@ -303,10 +283,9 @@ def _set_framed_rect(
 def _adopt_view_framing(minimap_state: MinimapState) -> None:
     """Adopt the running view as the framed rect after an interaction moved it.
 
-    Panning and zooming leave the framed rect behind; the visible rect becomes
-    the framing target, so a later type-list toggle keeps showing it. No-op
-    while the view still holds the pair the last fit wrote, and in follow view,
-    which recomputes zoom and pan every draw.
+    The visible rect becomes the framing target, so a later type-list toggle
+    keeps showing it. No-op while the view still holds the pair the last fit
+    wrote, and in follow view, which recomputes zoom and pan every draw.
     """
     if _follow_view_enabled():
         return
@@ -338,9 +317,7 @@ def _compute_base_map_geom(
 ) -> tuple[float, float, float, float, float, float, float, float, float]:
     """Return the scale-independent geometry shared by all map transforms.
 
-    Compute ``(inner_l, inner_b, inner_w, inner_h, bbox_w, bbox_h, base_scale,
-    tree_center_x, tree_center_y)`` from the current state. Pure: no prefs
-    lookups, no mutation of *minimap_state*.
+    Pure: no preference lookups, no mutation of *minimap_state*.
     """
     bounds = minimap_state.view.tree_bounds
     inner_l, inner_b, inner_w, inner_h = _get_map_content_rect(minimap_state)
@@ -357,9 +334,7 @@ def _compute_map_transform(
 ) -> tuple[float, float, float, float, float]:
     """Compute the screen mapping ``(map_anchor_x, map_anchor_y, scale, tree_center_x, tree_center_y)`` for the minimap.
 
-    Pure: no side effects, no preference lookups. Callers that need the
-    scale-independent geometry (inner rect, base_scale) can use
-    :func:`_compute_base_map_geom` directly.
+    Pure: no side effects, no preference lookups.
     """
     if minimap_state is None:
         minimap_state = _state()
@@ -375,11 +350,9 @@ def _compute_map_transform(
 def _smooth_view_fac(rect_a: tuple[float, float, float, float], rect_b: tuple[float, float, float, float]) -> float:
     """Return the view-animation magnitude factor between two rects in [0, 1].
 
-    Port ``smooth_view_rect_to_fac``
-    (``source/blender/editors/interface/view2d/view2d_ops.cc``): the factor
-    grows with the per-axis translation normalized to the view scale and
-    with the per-axis scale difference, so small view changes animate in a
-    fraction of the duration while large ones take the full duration.
+    Port of ``smooth_view_rect_to_fac`` from ``view2d_ops.cc``: small view
+    changes animate in a fraction of the duration while large ones take the
+    full duration.
     """
     fac_max = 0.0
     for axis in range(2):
@@ -403,8 +376,8 @@ def _interp_rect(
 ) -> list[float]:
     """Return the bounds of *rect_a* interpolated toward *rect_b* by *fac*.
 
-    Minimap analog of ``BLI_rctf_interp``: linear interpolation of all four
-    bounds; the caller passes the eased progress as *fac*.
+    Minimap analog of ``BLI_rctf_interp``; the caller passes the eased progress
+    as *fac*.
     """
     ifac = 1.0 - fac
     return [a * ifac + b * fac for a, b in zip(rect_a, rect_b)]
@@ -415,9 +388,7 @@ def _minimap_world_rect(
 ) -> tuple[float, float, float, float]:
     """Return the tree-space rect visible in the minimap for *zoom* and *pan*.
 
-    Minimap analog of the View2D ``cur`` rect animated by Blender's
-    ``view2d_smooth_view``: the world rectangle filling the map content area
-    for the given view, derived from the shared base geometry.
+    Minimap analog of the View2D ``cur`` rect animated by ``view2d_smooth_view``.
     """
     inner_l, inner_b, inner_w, inner_h, _bw, _bh, base_scale, tree_cx, tree_cy = _compute_base_map_geom(minimap_state)
     scale = base_scale * max(zoom, 1e-6)
@@ -513,9 +484,7 @@ def _zoom_minimap_target(
 ) -> tuple[float, tuple[float, float]] | None:
     """Return ``(zoom, pan)`` for a zoom step around a region-space anchor.
 
-    Shared by the wheel, the zoom buttons, and the zoom animation: the tree
-    point under the anchor stays in place while the pan compensates. The zoom
-    is clamped to the absolute map scale range like every other minimap zoom.
+    The tree point under the anchor stays in place while the pan compensates.
     Return None when the map transform is unavailable.
     """
     effective_zoom = state.view.user_zoom
@@ -545,8 +514,8 @@ def _zoom_minimap_by(
 ) -> None:
     """Scale the minimap zoom by *zoom_delta* around a region-space anchor.
 
-    Shared by the mouse wheel and the instant zoom button path: the tree point
-    under the anchor stays in place while the view pans to compensate.
+    The tree point under the anchor stays in place while the view pans to
+    compensate.
     """
     target = _zoom_minimap_target(state, zoom_delta, anchor_x, anchor_y)
     if target is None:

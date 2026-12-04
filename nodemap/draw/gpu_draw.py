@@ -723,13 +723,11 @@ def _get_cached_quad_batch(
 ) -> Any:
     """Return a cached ``batch_for_shader`` for a rounded-rect quad.
 
-    The batch geometry is a quad spanning the rectangle plus *pad* pixels of
-    anti-aliasing slack on every side.  The quad is centred at the origin so
-    callers translate it with the ModelViewProjectionMatrix.  Uniforms
-    (``color``, ``halfSize``, ``radius``, …) are set per draw call and do
-    not affect the batch geometry.  When *pad_uv* is true the UVs stretch by
-    the same *pad* so the anti-aliasing band sits centred on the SDF edge
-    (pills, which use a symmetric ``smoothstep(-0.5, 0.5)`` coverage).
+    The quad is centred at the origin so callers translate it with the
+    ModelViewProjectionMatrix, and spans the rectangle plus *pad* pixels of
+    anti-aliasing slack. Uniforms are set per draw call and do not affect the
+    batch geometry. When *pad_uv* is true the UVs stretch by the same *pad*, so
+    the anti-aliasing band sits centred on the SDF edge.
     """
     key = (shader, w, h, pad, pad_uv)
     if key not in _BATCH_CACHE:
@@ -839,15 +837,11 @@ def _build_noodle_batch(
 ) -> tuple[Any, Any]:
     """Bake curved noodle wires as capsule quads and return ``(shader, batch)``.
 
-    Each *wire* is ``(p0x, p0y, p1x, p1y, p2x, p2y, p3x, p3y)`` in baked space
-    defining a cubic Bezier with horizontal handles. The curve is uniformly
-    subdivided into ``n`` chords (no adaptive refinement) and each chord emits
-    a capsule rectangle whose fragment measures distance to that chord. Round
-    end caps are emitted as endpoint squares.
-
-    Every quad carries the cumulative arc length at its chord start in the
-    ``arc`` attribute, so the fragment shader can mask a dash pattern along
-    exact arc-length windows without baking per-dash geometry.
+    Each *wire* is ``(p0x, p0y, p1x, p1y, p2x, p2y, p3x, p3y)`` in baked space,
+    a cubic Bezier with horizontal handles. The curve is uniformly subdivided
+    into chords and each chord emits a capsule rectangle; the cumulative arc
+    length at the chord start rides along in the ``arc`` attribute, so the
+    fragment shader can mask a dash pattern without per-dash geometry.
     """
 
     if not wires:
@@ -1089,9 +1083,8 @@ def _draw_dashes(
 ) -> None:
     """Draw a polyline as a series of dashed segments with a flat color.
 
-    Each distinct dash renders as its own ``LINE_STRIP`` so gaps stay clean.
-    To stroke a closed rectangle, pass five points: the four corners with the
-    first corner repeated at the end.
+    Each dash renders as its own ``LINE_STRIP`` so gaps stay clean. To stroke a
+    closed rectangle, pass the four corners with the first repeated at the end.
     """
     if len(points) < 2:
         return
@@ -1305,7 +1298,7 @@ def _draw_tinted_image(x: float, y: float, draw_size: float, texture: Any, color
     """Draw a ``draw_size`` square icon texture with its lower-left corner at ``(x, y)``.
 
     The source art is white with alpha; the texture alpha masks the uniform
-    *color* so theme tints match the previous vector glyphs.
+    *color*.
     """
     if draw_size <= 0 or texture is None:
         return
