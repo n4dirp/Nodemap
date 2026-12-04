@@ -239,7 +239,6 @@ class RenderCache:
     wire_highlight_batch: Any = None
     marker_batch: Any = None
     socket_batch: Any = None
-    socket_shadow: list | None = None
     reroute_batch: Any = None
     list_key: Any = None
     list_entries: list | None = None
@@ -277,7 +276,6 @@ class RenderCache:
         "wire_highlight_batch",
         "marker_batch",
         "socket_batch",
-        "socket_shadow",
         "reroute_batch",
         "batch_key",
         "batch_rect",

@@ -7,23 +7,22 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class Layer:
-    """Describe a map-content visual layer and the RenderCache fields it owns."""
+    """Describe a map-content visual layer and how it is transformed."""
 
     name: str
-    cache_fields: tuple[str, ...]
     in_content_matrix: bool = True
 
 
 CONTENT_LAYERS: tuple[Layer, ...] = (
-    Layer("frames", ("frames_fill_batch", "frames_border_batch")),
-    Layer("zone_fills", ("zone_fills_batch",)),
-    Layer("wires", ("wire_batches",)),
-    Layer("wire_highlight", ("wire_highlight_batch",)),
-    Layer("backdrops", ("backdrops_batch",)),
-    Layer("borders", ("borders_batch",)),
-    Layer("highlight", ("highlight_borders_batch",)),
-    Layer("markers", ("marker_batch",)),
-    Layer("socket", ("socket_batch",)),
-    Layer("reroute", ("reroute_batch",)),
-    Layer("labels", ("node_labels",), in_content_matrix=False),
+    Layer("frames"),
+    Layer("zone_fills"),
+    Layer("wires"),
+    Layer("wire_highlight"),
+    Layer("backdrops"),
+    Layer("borders"),
+    Layer("highlight"),
+    Layer("markers"),
+    Layer("socket"),
+    Layer("reroute"),
+    Layer("labels", in_content_matrix=False),
 )

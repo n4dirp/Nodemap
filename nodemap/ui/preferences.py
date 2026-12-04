@@ -813,7 +813,6 @@ class NODEMAP_AddonPreferences(AddonPreferences):
 
     settings: PointerProperty(type=NODEMAP_PG_settings)
 
-    show_general: BoolProperty(default=True)
     show_layout: BoolProperty(default=False)
     show_objects: BoolProperty(default=False)
     show_theme: BoolProperty(default=False)

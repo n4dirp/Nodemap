@@ -1,7 +1,6 @@
 """Provide tree compilation and incremental position updates."""
 
 import logging
-import time
 
 import bpy
 
@@ -49,26 +48,6 @@ def _socket_y(body_top: float, body_bot: float, visible_count: int, socket_index
 
 # Socket types that can carry fields in Geometry Nodes (dashed-wire detection).
 _SUPPORTS_FIELDS = frozenset({"VALUE", "VECTOR", "RGBA", "BOOLEAN", "INT", "ROTATION", "MENU", "MATRIX", "STRING"})
-
-
-class _Timer:
-    """Log elapsed milliseconds at TRACE level and become a no-op when disabled."""
-
-    __slots__ = ("_name", "_start", "_active")
-
-    def __init__(self, name: str):
-        self._name = name
-        self._active = logger.isEnabledFor(TRACE_LEVEL)
-
-    def __enter__(self):
-        if self._active:
-            self._start = time.perf_counter()
-        return self
-
-    def __exit__(self, *args):
-        if self._active:
-            elapsed = (time.perf_counter() - self._start) * 1000
-            logger.trace("TIMER %s: %.3f ms", self._name, elapsed)
 
 
 def _is_move_only_diff(old: tuple | None, current: tuple) -> bool:

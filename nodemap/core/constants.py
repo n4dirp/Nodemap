@@ -189,7 +189,6 @@ FONT_SIZE: int = 11
 BUTTON_SIZE: int = 20
 # Drawn glyph extent for the 32px button icon PNGs, in ui_scale units.
 BUTTON_ICON_SIZE: int = 16
-BUTTON_MARGIN: int = 0
 BUTTON_HOVER_ALPHA: float = 0.05
 
 # Minimap area kept free of the type list: left placement reserves horizontal
@@ -217,11 +216,6 @@ GROUP_MARKER_THICKNESS: float = 10.0
 # Gap between the node bottom and the marker strip in tree units, scaling
 # with the zoom so the strip sits below the node instead of touching it.
 GROUP_MARKER_GAP: float = 4.0
-
-# ---------------------------------------------------------------------------
-# Socket indicator
-# ---------------------------------------------------------------------------
-SOCKET_PILL_SIZE_MULTIPLIER: float = 3.0
 
 # ---------------------------------------------------------------------------
 # Node rendering

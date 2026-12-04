@@ -46,11 +46,6 @@ def _srgb_to_linear(color: tuple[float, float, float, float]) -> tuple[float, fl
     return (_convert_channel(color[0]), _convert_channel(color[1]), _convert_channel(color[2]), color[3])
 
 
-def _rgba(value: tuple[float, ...], alpha: float) -> tuple[float, float, float, float]:
-    """Convert a multi-channel tuple to RGBA using the given alpha."""
-    return (float(value[0]), float(value[1]), float(value[2]), float(alpha))
-
-
 def _alpha_mul(color: tuple[float, ...], alpha: float) -> tuple[float, float, float, float]:
     """Return RGBA with the original alpha multiplied by alpha."""
     return (float(color[0]), float(color[1]), float(color[2]), float(color[3] * alpha))
@@ -142,7 +137,19 @@ def _theme_rgba(path: str, default: tuple[float, ...]) -> tuple[float, ...]:
 
 # Blender tints non-frame node headers with the node backdrop up to 4.5; 5.0
 # draws the category color directly and ships a desaturated default palette.
-_HEADER_BLENDS_BACKDROP = bpy.app.version < (5, 0, 0)
+_header_blends_backdrop: bool | None = None
+
+
+def _blender_tints_node_headers() -> bool:
+    """Return True when Blender tints node headers with the node backdrop.
+
+    Resolved on first use and cached, so importing this module never touches
+    the Blender runtime.
+    """
+    global _header_blends_backdrop
+    if _header_blends_backdrop is None:
+        _header_blends_backdrop = bpy.app.version < (5, 0, 0)
+    return _header_blends_backdrop
 
 
 def _node_header_color(color: tuple[float, ...], backdrop: tuple[float, ...]) -> tuple[float, ...]:
@@ -151,21 +158,9 @@ def _node_header_color(color: tuple[float, ...], backdrop: tuple[float, ...]) ->
     Versions before Blender 5.0 draw the header as 60% node backdrop and 40%
     category color; 5.0 and later draw the category color directly.
     """
-    if not _HEADER_BLENDS_BACKDROP:
+    if not _blender_tints_node_headers():
         return color
     return tuple(0.6 * back + 0.4 * chan for back, chan in zip(backdrop, color))
-
-
-def _get_node_color(node: bpy.types.Node, fallback_color: tuple[float, ...]) -> tuple[float, ...]:
-    """Return the node's custom color, theme-mapped color_tag color, or fallback."""
-    if node.use_custom_color:
-        return _rgba(node.color, fallback_color[3])
-    color_tag = node.color_tag
-    if color_tag != "NONE":
-        mapped_theme_attr = _COLOR_TAG_TO_THEME_ATTR.get(color_tag)
-        if mapped_theme_attr:
-            return _theme_rgba(f"node_editor.{mapped_theme_attr}", fallback_color)
-    return fallback_color
 
 
 def _get_node_editor_theme_colors() -> dict[str, Any]:
