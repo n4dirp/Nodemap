@@ -7,7 +7,6 @@ from ..core.buttons import (
     BUTTON_ORDER,
     BUTTONS,
     ButtonKind,
-    _cull_row_ids,
     _group_button_ids,
     _row_hover_geometry,
     _row_radii,
@@ -118,14 +117,16 @@ def _layout_buttons(
 ) -> ButtonLayout:
     """Return culled 4-tuple hit rects for every visible button.
 
-    The row hosts the whole chrome: the list toggle at the left; on the right
-    the zoom pair, the follow-view toggle, the frame row, and the move-grip
-    drag handle, each group separated by the same padding gap. Buttons within
+    The row hosts the whole chrome: the list chrome (list toggle, type list
+    menu, follow-view toggle) at the left; on the right the zoom pair, the
+    frame row, and the move-grip drag handle, each group separated by the same
+    padding gap. Buttons within
     the frame row and the zoom pair share edges, so only their external
-    corners round. Rows are culled progressively when they would spill past
-    the left padding, the open type-list zone, or the list toggle. The drag
-    handle is only laid out while interactive mode is on, which is the mode
-    that enables repositioning the map.
+    corners round. When the row is too wide, buttons are hidden from lowest
+    to highest keep priority: follow-view toggle, zoom pair, then the frame
+    row from left to right; the left chrome and drag handle always stay.
+    The drag handle is only laid out while interactive mode is on, which is
+    the mode that enables repositioning the map.
     """
     top_y, size, drag_x = _row_geometry(
         map_x, map_y, map_w, map_h, padding, ui_scale, state.list.list_placement, state.list.list_width
@@ -134,25 +135,26 @@ def _layout_buttons(
     # While the type list occupies the top strip, the move grip reuses the
     # toolbar slot in the panel's top-right corner and leaves the row, so
     # the row fills the right padding edge instead of reserving its slot.
+    # The list toggle and its menu button live in the list-zone toolbar
+    # instead of the row while the list is open; the follow-view toggle stays.
     grip_in_toolbar = state.list.list_placement == "TOP" and state.list.list_width > 0
     show_move = "DRAG" in visible_ids and not grip_in_toolbar
 
-    # Left chrome: the list toggle, sliding right of an open type-list zone.
-    # The open zone itself always holds the right-side rows back (through the
-    # content rect's left edge), so culling still applies when the list toggle
-    # is hidden. While the list is visible its left-group buttons live in the
-    # list-zone toolbar instead of the row.
+    # Left chrome: the list toggle, type list menu, and follow-view toggle,
+    # sliding right of an open type-list zone. The open zone itself always
+    # holds the right-side rows back (through the content rect's left edge),
+    # so culling still applies when the list toggle is hidden. While the list
+    # is visible its toggle and menu buttons live in the list-zone toolbar
+    # instead of the row.
     left_ids = _group_button_ids(visible_ids, "left")
     if bool(getattr(settings, "show_type_list", False)):
         left_ids = [button_id for button_id in left_ids if button_id not in ("LIST", "LIST_MENU")]
-    left_x: int | None = None
-    left_limit = round(_get_map_content_rect(state)[0])
-    if left_ids:
-        left_x = left_limit
-        left_right = left_x + len(left_ids) * size + (len(left_ids) - 1) * gap
-        left_limit = round(left_right + gap)
+    # The follow-view toggle sits in the left chrome but has the lowest keep
+    # priority, so track it separately for culling.
+    keep_follow = "FOLLOW" in left_ids
+    left_ids = [button_id for button_id in left_ids if button_id != "FOLLOW"]
+    content_left_x = round(_get_map_content_rect(state)[0])
 
-    follow_ids = _group_button_ids(visible_ids, "view")
     frame_ids = _group_button_ids(visible_ids, "frame")
     zoom_ids = _group_button_ids(visible_ids, "zoom")
 
@@ -160,36 +162,59 @@ def _layout_buttons(
     # padding edge when the move button is hidden.
     cursor = round(drag_x - gap - size) if show_move else drag_x
 
-    # Reserve room for the follow toggle and the zoom pair left of the frame
-    # row so frame culling never pushes them past the left chrome.
-    follow_reserve = size + gap if follow_ids else 0.0
-    zoom_reserve = len(zoom_ids) * size + gap if zoom_ids else 0.0
+    # Cull from lowest keep priority until the row fits: follow-view toggle,
+    # zoom pair, then the frame row from left to right.
     frame_priority = tuple(button_id for button_id in BUTTON_ORDER if BUTTONS[button_id].group == "frame")
-    frame_kept = _cull_row_ids(frame_ids, cursor, size, left_limit + follow_reserve + zoom_reserve, frame_priority)
+    zoom_kept = list(zoom_ids)
+    frame_kept = list(frame_ids)
+    while True:
+        # Mirror the draw geometry exactly: left-row buttons sit at
+        # content_left_x + i * (size + gap); the frame row right-anchors at
+        # cursor via _row_xs rounding, and the zoom row follows it one gap in.
+        left_count = len(left_ids) + (1 if keep_follow else 0)
+        if left_count:
+            left_right = content_left_x + left_count * size + (left_count - 1) * gap
+            left_limit = round(left_right + gap)
+        else:
+            left_limit = content_left_x
+        if frame_kept:
+            frame_left = round(cursor - (len(frame_kept) - 1) * size)
+            if zoom_kept:
+                row_left_x = frame_left - gap - size - (len(zoom_kept) - 1) * size
+            else:
+                row_left_x = frame_left
+        elif zoom_kept:
+            row_left_x = round(cursor - (len(zoom_kept) - 1) * size)
+        else:
+            row_left_x = cursor
+        if row_left_x >= left_limit:
+            break
+        if keep_follow:
+            keep_follow = False
+        elif zoom_kept:
+            zoom_kept = []
+        elif frame_kept:
+            for candidate in frame_priority:
+                if candidate in frame_kept:
+                    frame_kept.remove(candidate)
+                    break
+        else:
+            break
+
     frame_origins = _row_xs(cursor, len(frame_kept), size)
-    if frame_kept:
-        cursor = frame_origins[0] - gap - size
-
-    follow_id = follow_ids[0] if follow_ids else None
-    follow_x = cursor if follow_id is not None and cursor >= left_limit + zoom_reserve else None
-    if follow_x is not None:
-        cursor = follow_x - gap - size
-
-    # The zoom pair sits immediately left of the follow toggle.
-    zoom_kept = _cull_row_ids(zoom_ids, cursor, size, left_limit, tuple(zoom_ids))
-    zoom_origins = _row_xs(cursor, len(zoom_kept), size)
+    # The zoom pair sits immediately left of the frame row.
+    zoom_cursor = frame_origins[0] - gap - size if frame_kept else cursor
+    zoom_origins = _row_xs(zoom_cursor, len(zoom_kept), size)
 
     rects: dict[str, Rect] = {}
     for button_index, button_id in enumerate(frame_kept):
         rects[button_id] = (frame_origins[button_index], top_y, size, size)
     for button_index, button_id in enumerate(zoom_kept):
         rects[button_id] = (zoom_origins[button_index], top_y, size, size)
-    if follow_x is not None and follow_id is not None:
-        rects[follow_id] = (round(follow_x), top_y, size, size)
 
-    if left_x is not None:
-        for left_index, button_id in enumerate(left_ids):
-            rects[button_id] = (round(left_x + left_index * (size + gap)), top_y, size, size)
+    left_row = left_ids + (["FOLLOW"] if keep_follow else [])
+    for left_index, button_id in enumerate(left_row):
+        rects[button_id] = (round(content_left_x + left_index * (size + gap)), top_y, size, size)
 
     if show_move:
         rects["DRAG"] = (drag_x, top_y, size, size)

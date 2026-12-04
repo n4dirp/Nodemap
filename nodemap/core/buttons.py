@@ -120,7 +120,7 @@ BUTTONS: dict[str, ButtonDef] = {
         id="FOLLOW",
         label="Follow View",
         kind=ButtonKind.REGULAR,
-        group="view",
+        group="left",
         press_style=PressStyle.CLICK,
         pref_attr="show_follow_view_button",
         icon="FOLLOW_VIEW",
@@ -166,9 +166,9 @@ MENU_ORDER: tuple[str, ...] = (
     "FOLLOW",
 )
 
-# Placement-zone order for grouped menus: left chrome, follow toggle, frame
-# row, zoom pair, move handle.
-GROUPS: tuple[str, ...] = ("left", "view", "frame", "zoom", "move")
+# Placement-zone order for grouped menus: left chrome (list toggle, type list
+# menu, follow toggle), frame row, zoom pair, move handle.
+GROUPS: tuple[str, ...] = ("left", "frame", "zoom", "move")
 
 
 def _group_button_ids(visible_ids: list[str], group: str) -> list[str]:
@@ -235,37 +235,3 @@ def _row_radii(index: int, count: int, radius: float) -> tuple[float, float, flo
     if index == count - 1:
         return (0.0, radius, radius, 0.0)
     return (0.0, 0.0, 0.0, 0.0)
-
-
-def _cull_row_ids(
-    row_ids: list[str],
-    row_right_x: float,
-    button_size: float,
-    left_limit: float,
-    priority: tuple[str, ...],
-) -> list[str]:
-    """Return the ids of a right-anchored combined row that fit in the space.
-
-    *left_limit* is the smallest x the row's leftmost button may use; anything
-    smaller overflows the left padding or collides with the chrome there. When
-    space is tight, hide buttons progressively in *priority* order. Pure helper
-    with no Blender dependency.
-    """
-    # Work on a copy so culling never affects the caller's order.
-    kept = list(row_ids)
-    while kept:
-        count = len(kept)
-        row_left_x = row_right_x - (count - 1) * button_size if count else row_right_x
-        if row_left_x >= left_limit:
-            break
-        # Hide next priority button that is still visible.
-        to_hide: str | None = None
-        for candidate in priority:
-            if candidate in kept:
-                to_hide = candidate
-                break
-        if to_hide is None:
-            # Fallback: hide leftmost (first in current order).
-            to_hide = kept[0]
-        kept = [button_id for button_id in kept if button_id != to_hide]
-    return kept

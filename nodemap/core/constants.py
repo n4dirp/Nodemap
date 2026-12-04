@@ -31,7 +31,7 @@ LIST_TOP_RESIZE_HALF_WIDTH: int = 5
 # area, type-list zone, edge pills). Scrollbars keep their own
 # SCROLLBAR_INSET/SCROLLBAR_THICKNESS metrics. Spacing between the elements
 # themselves uses ELEMENT_GAP below.
-CONTENT_PADDING: int = 5
+CONTENT_PADDING: int = 4
 
 # ---------------------------------------------------------------------------
 # Element gap
@@ -39,7 +39,7 @@ CONTENT_PADDING: int = 5
 # Single knob for the space between UI elements (search bar to type list,
 # type list to button row). Offsets from the exterior border stay on
 # CONTENT_PADDING above.
-ELEMENT_GAP: int = 4
+ELEMENT_GAP: int = 3
 
 # Single knob for the gap between the minimap and the editor region edges.
 # Breadcrumb and asset-shelf offsets derive from this plus their fixed heights.
