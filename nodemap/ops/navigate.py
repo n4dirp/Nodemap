@@ -2430,7 +2430,9 @@ class NODEMAP_OT_navigate(Operator):
                                 map_h,
                                 state.view.inner_padding,
                             )
-                        self._anim.start_frame_animation(context, visible)
+                        # Inset by 1px so the viewport rect lands inside the
+                        # content outline, matching the instant frame_view.
+                        self._anim.start_frame_animation(context, visible, inset_px=1.0)
                 else:
                     frame_view(self._space, self._region, area_ptr)
             case "SELECTED":

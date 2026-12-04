@@ -102,6 +102,7 @@ class AnimationController:
         "frame_anim_active",
         "frame_anim_start_rect",
         "frame_anim_target_rect",
+        "frame_anim_inset_px",
         "frame_anim_progress",
         "frame_anim_total",
         "zoom_anim_active",
@@ -136,6 +137,7 @@ class AnimationController:
         self.frame_anim_active: bool = False
         self.frame_anim_start_rect: tuple[float, float, float, float] | None = None
         self.frame_anim_target_rect: tuple[float, float, float, float] | None = None
+        self.frame_anim_inset_px: float = 0.0
         self.frame_anim_progress: float = 0.0
         self.frame_anim_total: float = 1.0
         self.zoom_anim_active: bool = False
@@ -169,6 +171,7 @@ class AnimationController:
         self.frame_anim_active = False
         self.frame_anim_start_rect = None
         self.frame_anim_target_rect = None
+        self.frame_anim_inset_px = 0.0
         self.frame_anim_progress = 0.0
         self.frame_anim_total = 1.0
         self.zoom_anim_active = False
@@ -278,7 +281,7 @@ class AnimationController:
         if state and self.frame_anim_target_rect is not None:
             # Fit the target rect: same rule as every animation step, so the
             # landing frame does not jump.
-            _set_framed_rect(state, self.frame_anim_target_rect)
+            _set_framed_rect(state, self.frame_anim_target_rect, self.frame_anim_inset_px)
             _mark_view_authored(state)
             _clamp_pan_to_viewport(op._space, op._region, state)
             # The final frame lands inside the zoom-settle window, which would
@@ -416,8 +419,17 @@ class AnimationController:
             # view2d.pan tags the region redraw itself; no explicit call needed.
             self._pan_editor(context, dx, dy)
 
-    def start_frame_animation(self, context: Context, target_rect: tuple[float, float, float, float]) -> None:
-        """Begin a zoom+pan animation toward *target_rect* in tree coordinates."""
+    def start_frame_animation(
+        self,
+        context: Context,
+        target_rect: tuple[float, float, float, float],
+        inset_px: float = 0.0,
+    ) -> None:
+        """Begin a zoom+pan animation toward *target_rect* in tree coordinates.
+
+        *inset_px* keeps the landed rect that many pixels inside the content
+        outline.
+        """
         op = self._op
         state: MinimapState | None = op._state
         if not state:
@@ -430,6 +442,7 @@ class AnimationController:
         self.frame_anim_progress = 0.0
         self.frame_anim_start_rect = start_rect
         self.frame_anim_target_rect = target_rect
+        self.frame_anim_inset_px = inset_px
         self.frame_anim_total = self._total_frames(context, _smooth_view_fac(start_rect, target_rect))
         self.frame_anim_active = True
         # Remember the target as the framed rect right away: the content rect

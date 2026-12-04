@@ -87,10 +87,15 @@ def frame_all(
 def _frame_to_bounds(
     target_bounds: tuple[float, float, float, float],
     area_ptr: int | None = None,
+    inset_px: float = 0.0,
 ) -> None:
-    """Adjust minimap zoom/pan to frame the given bounds in tree coordinates."""
+    """Adjust minimap zoom/pan to frame the given bounds in tree coordinates.
+
+    *inset_px* keeps the framed bounds that many pixels inside the content
+    outline.
+    """
     minimap_state = _state(area_ptr)
-    _set_framed_rect(minimap_state, target_bounds)
+    _set_framed_rect(minimap_state, target_bounds, inset_px)
     _mark_view_authored(minimap_state)
     # Force a batch rebuild on the next draw (see frame_all).
     minimap_state.cache._batches_dirty = True
@@ -278,7 +283,9 @@ def frame_view(
     minimap_state.view.tree_bounds = _expand_bounds_margin(
         raw_bounds, _get_ui_scale(), map_h, minimap_state.view.inner_padding
     )
-    _frame_to_bounds(visible, area_ptr)
+    # Inset the fit by 1px so the editor viewport rect lands inside the
+    # content outline instead of on its border.
+    _frame_to_bounds(visible, area_ptr, inset_px=1.0)
 
 
 def _redraw() -> None:

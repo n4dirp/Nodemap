@@ -202,13 +202,17 @@ def _content_size_key(minimap_state: MinimapState) -> tuple[float, float]:
 
 
 def _view_for_world_rect(
-    minimap_state: MinimapState, rect: tuple[float, float, float, float]
+    minimap_state: MinimapState,
+    rect: tuple[float, float, float, float],
+    inset_px: float = 0.0,
 ) -> tuple[float, tuple[float, float]] | None:
     """Return ``(zoom, pan)`` showing *rect* fitted and centered in the content rect.
 
     The rect is scaled to fit inside the content area (the tighter axis
-    decides), the rule ``frame_view`` and ``frame_all`` use. Return None when
-    the geometry is degenerate.
+    decides), the rule ``frame_view`` and ``frame_all`` use. *inset_px*
+    shrinks the fit box by that many pixels on every side, leaving the fitted
+    rect inside the content outline. Return None when the geometry is
+    degenerate.
     """
     view = minimap_state.view
     if view.rect[2] <= 1 or view.rect[3] <= 1:
@@ -219,9 +223,13 @@ def _view_for_world_rect(
     _inner_l, _inner_b, inner_w, inner_h, _bw, _bh, base_scale, tree_cx, tree_cy = _compute_base_map_geom(minimap_state)
     if inner_w <= 1 or inner_h <= 1 or base_scale <= 0:
         return None
+    fit_w = inner_w - 2.0 * inset_px
+    fit_h = inner_h - 2.0 * inset_px
+    if fit_w <= 1 or fit_h <= 1:
+        return None
     world_w = max(rect[2] - rect[0], 1e-6)
     world_h = max(rect[3] - rect[1], 1e-6)
-    zoom = min(inner_w / (base_scale * world_w), inner_h / (base_scale * world_h))
+    zoom = min(fit_w / (base_scale * world_w), fit_h / (base_scale * world_h))
     zoom = _clamp_minimap_zoom(zoom, base_scale)
     scale = base_scale * zoom
     world_cx = (rect[0] + rect[2]) / 2.0
@@ -243,17 +251,18 @@ def _framed_rect_from_view(minimap_state: MinimapState) -> tuple[float, float, f
     return _minimap_world_rect(minimap_state, view.user_zoom, view.pan)
 
 
-def _fit_framed_view(minimap_state: MinimapState) -> bool:
+def _fit_framed_view(minimap_state: MinimapState, inset_px: float = 0.0) -> bool:
     """Fit the framed world rect into the current content rect.
 
-    Also record the content size the fit was made against and the view pair it
-    wrote, so an interaction-driven change can be told apart from a fit. Return
-    True when the view was fitted.
+    *inset_px* keeps the fitted rect that many pixels inside the content
+    outline. Also record the content size the fit was made against and the
+    view pair it wrote, so an interaction-driven change can be told apart from
+    a fit. Return True when the view was fitted.
     """
     view = minimap_state.view
     if view.framed_rect is None:
         return False
-    fitted = _view_for_world_rect(minimap_state, view.framed_rect)
+    fitted = _view_for_world_rect(minimap_state, view.framed_rect, inset_px)
     if fitted is None:
         return False
     zoom, pan = fitted
@@ -271,19 +280,24 @@ def _mark_view_authored(minimap_state: MinimapState) -> None:
     view.authored_view = (view.user_zoom, view.pan)
 
 
-def _set_framed_rect(minimap_state: MinimapState, rect: tuple[float, float, float, float]) -> bool:
+def _set_framed_rect(
+    minimap_state: MinimapState,
+    rect: tuple[float, float, float, float],
+    inset_px: float = 0.0,
+) -> bool:
     """Remember *rect* as the framed world rect and fit it to the content rect.
 
-    Framing actions call this so the same world rect is re-fitted when the type
-    list or the panel changes the content rect. The fit runs in follow view too:
-    an explicit frame must move the view, while the automatic re-fits keep
-    leaving follow view to its per-draw zoom and pan dynamics. Return True when
+    *inset_px* keeps the fitted rect that many pixels inside the content
+    outline. Framing actions call this so the same world rect is re-fitted when
+    the type list or the panel changes the content rect. The fit runs in follow
+    view too: an explicit frame must move the view, while the automatic re-fits
+    keep leaving follow view to its per-draw zoom and pan dynamics. Return True when
     fitted.
     """
     view = minimap_state.view
     view.framed_rect = (float(rect[0]), float(rect[1]), float(rect[2]), float(rect[3]))
     view.framed_key = None
-    return _fit_framed_view(minimap_state)
+    return _fit_framed_view(minimap_state, inset_px)
 
 
 def _adopt_view_framing(minimap_state: MinimapState) -> None:
