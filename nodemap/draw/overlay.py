@@ -666,17 +666,27 @@ def _draw_viewport_overlay(
         _draw_rounded_rect_border(view_x, view_y, view_w, view_h, node_roundness, outline_color, border_width, mvp=mvp)
 
 
-def _node_count_text(node_count: int, selected_count: int) -> str:
-    """Return the corner status text: the total, or ``selected / total``."""
+def _node_count_text(node_count: int, selected_count: int, matched_count: int | None = None) -> str:
+    """Return the corner status text.
+
+    The total on its own, ``selected / total`` when a node is selected, and
+    the filter match count in parentheses while a search or quick filter is
+    dimming the non-matching nodes (e.g. ``3 / 40 (12)``).
+    """
     if selected_count > 0:
-        return f"{selected_count} / {node_count}"
-    return str(node_count)
+        text = f"{selected_count} / {node_count}"
+    else:
+        text = str(node_count)
+    if matched_count is not None:
+        text = f"{text} ({matched_count})"
+    return text
 
 
 def _draw_node_count(
     settings,
     node_count: int,
     selected_count: int,
+    matched_count: int | None,
     map_x: float,
     map_y: float,
     map_w: float,
@@ -688,7 +698,7 @@ def _draw_node_count(
     if not settings.show_node_count:
         return
 
-    info_text = _node_count_text(node_count, selected_count)
+    info_text = _node_count_text(node_count, selected_count, matched_count)
     font_id = 0
     font_size = int(FONT_SIZE * ui_scale)
     blf.size(font_id, font_size)
@@ -1187,6 +1197,7 @@ def draw_minimap() -> None:
         settings,
         node_count,
         selected_count,
+        state.list.matched_count,
         map_x,
         map_y,
         map_w,

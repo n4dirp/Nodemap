@@ -146,6 +146,10 @@ class ListState:
     hovered_chip: str | None = None
     # Laid-out height of the chip row, zero when the row is hidden.
     chip_row_h: float = 0.0
+    # Nodes left undimmed by the active search/chips, None when no filter is
+    # on or the list is hidden. Refreshed by the batch bake; read by the
+    # corner node-count text.
+    matched_count: int | None = None
     # Horizontal scroll of the chip row (clamped to chip_scroll_max).
     chip_scroll_x: float = 0.0
     # Chip-row overflow; zero while the chips fit the band.

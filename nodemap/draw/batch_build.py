@@ -815,6 +815,9 @@ def _ensure_minimap_batches(
             )
         elif keep is not None:
             filter_names = keep
+    # Publish the match count for the corner node-count text: None while no
+    # filter is on (nothing is dimmed), else the nodes left bright.
+    minimap_state.list.matched_count = len(filter_names) if filter_names is not None else None
     hovered_type = minimap_state.list.hovered_type_label
     hovered_node_name = minimap_state.interaction.hovered_node_id
     highlight_outline = None
