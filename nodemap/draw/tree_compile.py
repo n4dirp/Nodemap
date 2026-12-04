@@ -461,6 +461,12 @@ def _build_node_infos(
         if is_frame:
             frame_label = node.label
             if frame_label and show_frame_labels:
+                # Follow the node-label rule: initials while compact, the full
+                # label otherwise.
+                if compact_labels:
+                    initials = _get_node_initials(frame_label)
+                    if initials:
+                        frame_label = initials
                 text_color = _alpha_mul(colors["node_text"], master_alpha)
                 frame_rgba = info["frame_color"]
                 bg_label_color = _srgb_to_linear((frame_rgba[0], frame_rgba[1], frame_rgba[2], 0.4 * master_alpha))

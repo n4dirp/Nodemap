@@ -104,11 +104,9 @@ def _draw_node_settings(layout, settings) -> None:
     layout.separator()
     col = layout.column(heading="Labels")
     col.prop(settings, "show_node_labels", text="Node Labels")
-    sub = col.row()
-    sub.active = settings.show_node_labels
-    sub.prop(settings, "compact_node_labels", text="Node Name Initials")
     if settings.show_frames:
         col.prop(settings, "show_frame_labels", text="Frame Labels")
+    col.prop(settings, "compact_node_labels", text="Compact Labels")
 
     layout.separator()
     col = layout.column(heading="Layout")
@@ -116,7 +114,7 @@ def _draw_node_settings(layout, settings) -> None:
     col.prop(settings, "show_reroutes", text="Reroutes")
     col.prop(settings, "show_zone_fills", text="Zone Fills")
 
-    layout.separator()
+    col.separator()
     col.prop(settings, "show_node_count", text="Node Count")
 
 

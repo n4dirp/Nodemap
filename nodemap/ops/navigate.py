@@ -66,6 +66,7 @@ from ..geo.transforms import (
     _get_visible_rect,
     _map_duo_size,
     _minimap_world_rect,
+    _view_for_world_rect,
 )
 from ..ui.menus import open_minimap_button_menu, open_type_list_panel
 from . import resize, selection
@@ -2430,6 +2431,20 @@ class NODEMAP_OT_navigate(Operator):
                                 map_h,
                                 state.view.inner_padding,
                             )
+                        # The 1px inset fit leaves the view showing slightly
+                        # more than the viewport rect, so re-framing would
+                        # otherwise animate a ~1px step on every press. Skip
+                        # the animation when the view already holds the fit.
+                        target_fit = _view_for_world_rect(state, visible, inset_px=1.0)
+                        if target_fit is not None:
+                            target_zoom, target_pan = target_fit
+                            view = state.view
+                            if (
+                                abs(view.user_zoom - target_zoom) < 1e-4
+                                and abs(view.pan[0] - target_pan[0]) < 0.01
+                                and abs(view.pan[1] - target_pan[1]) < 0.01
+                            ):
+                                return
                         # Inset by 1px so the viewport rect lands inside the
                         # content outline, matching the instant frame_view.
                         self._anim.start_frame_animation(context, visible, inset_px=1.0)
