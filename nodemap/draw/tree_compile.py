@@ -15,7 +15,6 @@ from ..core.constants import (
 from ..core.helpers import (
     _get_node_dims,
     _get_node_initials,
-    get_tree_fingerprint,
 )
 from ..core.list_filter import (
     TRAIT_FRAME,
@@ -70,11 +69,21 @@ def _is_bounds_stable_diff(old: tuple | None, current: tuple) -> bool:
 
 
 def _debounced_compile(
-    shared: SharedTreeCache, node_tree, colors, settings, master_alpha, ui_scale, include_selection: bool
+    shared: SharedTreeCache,
+    node_tree,
+    colors,
+    settings,
+    master_alpha,
+    ui_scale,
+    scheduled_fingerprint: tuple,
 ):
-    """Compile tree data after the fingerprint settles, then force a redraw."""
+    """Compile tree data after the fingerprint settles, then force a redraw.
+
+    *scheduled_fingerprint* is the snapshot computed by the draw that armed the
+    timer, so the settle path does not walk the tree a second time.
+    """
     try:
-        current_fingerprint = get_tree_fingerprint(node_tree, include_selection=include_selection)
+        node_tree.nodes
     except (AttributeError, ReferenceError):
         # The tree went away while the timer was pending; drop the schedule.
         shared.pending_timer = None
@@ -82,6 +91,7 @@ def _debounced_compile(
         shared.pending_fingerprint = None
         shared.pending_immediate = False
         return None
+    current_fingerprint = scheduled_fingerprint
     old_fingerprint = shared.fingerprint
     unchanged = old_fingerprint == current_fingerprint
     trace = logger.isEnabledFor(TRACE_LEVEL)

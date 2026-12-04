@@ -99,22 +99,21 @@ def _label_fingerprint_parts(node: object) -> tuple:
     """Return the raw label inputs identifying a node's header title.
 
     Use stored property values instead of resolved UI names so the per-frame tree snapshot stays cheap;
-    any edit that changes the displayed title changes these parts.
+    any edit that changes the displayed title changes these parts. The dispatch reads ``bl_idname``
+    first so only groups, images, masks, mixes, and operation nodes pay the extra RNA lookups.
     """
-    parts = [getattr(node, "name", "") or "", getattr(node, "label", "") or ""]
-    tree = getattr(node, "node_tree", None)
-    if tree is not None:
-        parts.append(getattr(tree, "name", "") or "")
-    elif getattr(node, "type", "") == "GROUP":
-        parts.append("")
-    image = getattr(node, "image", None)
-    if image is not None:
-        parts.append(getattr(image, "name", "") or "")
-    mask = getattr(node, "mask", None)
-    if mask is not None:
-        parts.append(getattr(mask, "name", "") or "")
     bl_idname = getattr(node, "bl_idname", "") or ""
-    if bl_idname == "ShaderNodeMix":
+    parts = [getattr(node, "name", "") or "", getattr(node, "label", "") or ""]
+    if getattr(node, "type", "") == "GROUP" or str(bl_idname).endswith("NodeGroup"):
+        tree = getattr(node, "node_tree", None)
+        parts.append(getattr(tree, "name", "") or "" if tree is not None else "")
+    elif bl_idname in _IMAGE_LABEL_TYPES:
+        image = getattr(node, "image", None)
+        parts.append(getattr(image, "name", "") or "" if image is not None else "")
+    elif bl_idname in _MASK_LABEL_TYPES:
+        mask = getattr(node, "mask", None)
+        parts.append(getattr(mask, "name", "") or "" if mask is not None else "")
+    elif bl_idname == "ShaderNodeMix":
         parts.append(getattr(node, "data_type", "") or "")
         parts.append(getattr(node, "blend_type", "") or "")
     elif bl_idname in _OPERATION_LABEL_PROPS:

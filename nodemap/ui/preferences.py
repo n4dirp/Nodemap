@@ -79,6 +79,7 @@ def _update_invalidate_all(self, context) -> None:
         for shared in _shared_tree_caches.values():
             shared.fingerprint = None
             shared.force_immediate = True
+            shared.snapshot_dirty = True
         redraw_ui("NODE_EDITOR")
     except (ImportError, AttributeError):
         pass

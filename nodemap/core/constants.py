@@ -209,6 +209,15 @@ TYPE_LIST_RESERVE_LEFT: int = 5 * BUTTON_SIZE + 4 * CONTENT_PADDING - 1
 TYPE_LIST_RESERVE_TOP: int = 4 * BUTTON_SIZE + 3 * CONTENT_PADDING - 1
 
 # ---------------------------------------------------------------------------
+# Tree snapshot
+# ---------------------------------------------------------------------------
+# The per-frame snapshot is skipped while nothing in the file has changed (a
+# depsgraph update clears the dirty flag) and the display settings match. The
+# periodic fallback re-reads the tree anyway, so a missed change event ages out
+# instead of leaving the minimap stale for the rest of the session.
+SNAPSHOT_FALLBACK_SECS: float = 0.5
+
+# ---------------------------------------------------------------------------
 # Batch building
 # ---------------------------------------------------------------------------
 MIN_SOCKET_SCALE: float = 0.1

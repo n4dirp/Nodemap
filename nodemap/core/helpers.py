@@ -377,7 +377,10 @@ def _schedule_list_anim_redraw(minimap_state) -> None:
 
 
 def _get_tree_snapshot(
-    node_tree, include_selection: bool = True
+    node_tree,
+    include_selection: bool = True,
+    include_labels: bool = True,
+    include_color: bool = True,
 ) -> tuple[
     tuple,
     tuple[float, float, float, float],
@@ -390,6 +393,11 @@ def _get_tree_snapshot(
     The fingerprint includes an order-independent link endpoint signature, so
     rewires that keep the link count stable still invalidate the compile. The
     counts cover every node in the tree, including frames and reroutes.
+
+    *include_labels* and *include_color* gate the label and color slots on the
+    display settings that consume them, so hidden labels and colors cost nothing
+    per frame. The caller must pass the same flags to the compile step, or the
+    fingerprints will differ on every frame.
     """
     if not node_tree or not hasattr(node_tree, "nodes") or len(node_tree.nodes) == 0:
         return EMPTY_FINGERPRINT, (0.0, 0.0, 200.0, 200.0), 0, None, 0
@@ -417,17 +425,22 @@ def _get_tree_snapshot(
         node_y = node_loc_abs.y
         loc_sum += node_x + node_y
 
-        width_rna = abs(node.width)
-        width_sum += node.width
-
         try:
             dims = node.dimensions
             height_raw = abs(dims[1])
             dimensions_width = abs(dims[0])
         except (AttributeError, TypeError, IndexError):
             height_raw = abs(node.height)
-            dimensions_width = width_rna
-        height_sum += height_raw
+            dimensions_width = 0.0
+        # A live node reports its width through dimensions; fall back to the
+        # stored width when the node has not been laid out yet.
+        if dimensions_width > 0:
+            width = dimensions_width
+        else:
+            width = abs(node.width)
+        # Reuse the dimensions width instead of paying a second RNA read for
+        # the width slot.
+        width_sum += width
 
         if node.mute:
             mute_sum += 1
@@ -435,10 +448,8 @@ def _get_tree_snapshot(
             hide_sum += 1
             bounds_w, bounds_h = 100.0, 30.0
         else:
-            bounds_w = dimensions_width if dimensions_width > 0 else width_rna
-            bounds_h = height_raw if height_raw > 0 else abs(node.height)
-            bounds_w = max(bounds_w / ui_scale, 5.0)
-            bounds_h = max(bounds_h / ui_scale, 5.0)
+            bounds_w = max(width / ui_scale, 5.0)
+            bounds_h = max((height_raw if height_raw > 0 else abs(node.height)) / ui_scale, 5.0)
 
         if include_selection and node.select:
             select_sum += 1
@@ -450,8 +461,13 @@ def _get_tree_snapshot(
                 sel_min_y = node_y - bounds_h
             if node_y > sel_max_y:
                 sel_max_y = node_y
-        label_sum += hash(_label_fingerprint_parts(node))
-        color_sum += hash((node.use_custom_color, node.color_tag, *node.color))
+        if include_labels:
+            label_sum += hash(_label_fingerprint_parts(node))
+        if include_color:
+            if node.use_custom_color:
+                color_sum += hash((True, node.color_tag, *node.color))
+            else:
+                color_sum += hash((False, node.color_tag))
 
         right_x = node_x + bounds_w
         bottom_y = node_y - bounds_h
@@ -470,12 +486,13 @@ def _get_tree_snapshot(
         links = node_tree.links
         links_count = len(links)
         # An order-independent endpoint signature catches link rewires that
-        # keep the link count unchanged.
+        # keep the link count unchanged. Socket pointers also catch a rewire
+        # between two sockets of the same node, which a node-name pair misses.
         for link in links:
-            from_node = link.from_node
-            to_node = link.to_node
-            if from_node and to_node:
-                link_sum += hash((from_node.name, to_node.name))
+            from_socket = link.from_socket
+            to_socket = link.to_socket
+            if from_socket is not None and to_socket is not None:
+                link_sum += from_socket.as_pointer() ^ to_socket.as_pointer()
     active_node_name = ""
     if include_selection:
         active_node = nodes.active
@@ -501,6 +518,11 @@ def _get_tree_snapshot(
     return fingerprint, bounds, len(nodes), selected_bounds, select_sum
 
 
-def get_tree_fingerprint(node_tree, include_selection: bool = True) -> tuple:
+def get_tree_fingerprint(
+    node_tree,
+    include_selection: bool = True,
+    include_labels: bool = True,
+    include_color: bool = True,
+) -> tuple:
     """Return a lightweight fingerprint of the node tree structure, labels, and selection states."""
-    return _get_tree_snapshot(node_tree, include_selection)[0]
+    return _get_tree_snapshot(node_tree, include_selection, include_labels, include_color)[0]

@@ -17,6 +17,7 @@ from ..core.constants import (
     FONT_SIZE,
     LIST_MAP_GAP,
     MIN_MAP_WIDTH,
+    SNAPSHOT_FALLBACK_SECS,
 )
 from ..core.helpers import (
     _button_row_inset,
@@ -797,6 +798,32 @@ def _sync_button_auto_hide(settings, state: MinimapState, area_ptr: int | None) 
         _schedule_button_hide(state, area_ptr, float(getattr(settings, "buttons_hide_delay", 0.4)))
 
 
+def _read_tree_snapshot(shared, node_tree, include_selection: bool, include_labels: bool, include_color: bool):
+    """Return the snapshot for this frame, re-reading the tree only when it can differ.
+
+    The snapshot walks every node and link, so redraws that follow no file change
+    reuse the previous result. A depsgraph update sets the dirty flag; the
+    fallback window bounds how long a missed change event can go unnoticed. The
+    display flags are part of the key, since toggling them changes which slots
+    the snapshot covers.
+    """
+    key = (include_selection, include_labels, include_color)
+    now = time.perf_counter()
+    cached = shared.snapshot
+    if (
+        cached is None
+        or shared.snapshot_dirty
+        or shared.snapshot_key != key
+        or now - shared.snapshot_ts >= SNAPSHOT_FALLBACK_SECS
+    ):
+        cached = _get_tree_snapshot(node_tree, include_selection, include_labels, include_color)
+        shared.snapshot = cached
+        shared.snapshot_key = key
+        shared.snapshot_dirty = False
+        shared.snapshot_ts = now
+    return cached
+
+
 def draw_minimap() -> None:
     """Orchestrate minimap drawing in the Node Editor."""
     context = bpy.context
@@ -864,8 +891,16 @@ def draw_minimap() -> None:
         or settings.show_node_count
         or (settings.show_type_list and bool(state.list.chips))
     )
-    current_fingerprint, raw_bounds, node_count, selected_bounds, selected_count = _get_tree_snapshot(
-        node_tree, include_selection
+    # Label and color slots are only consumed when the minimap paints them;
+    # gate their per-node reads on the same display settings the compile uses.
+    include_labels = (
+        settings.show_node_labels
+        or settings.show_frame_labels
+        or bool(settings.show_type_list and settings.use_interactive)
+    )
+    include_color = settings.show_node_colors
+    current_fingerprint, raw_bounds, node_count, selected_bounds, selected_count = _read_tree_snapshot(
+        shared, node_tree, include_selection, include_labels, include_color
     )
     if raw_bounds[2] - raw_bounds[0] <= 0 or raw_bounds[3] - raw_bounds[1] <= 0:
         return
@@ -1015,7 +1050,13 @@ def draw_minimap() -> None:
 
             def _settle_fire():
                 return _debounced_compile(
-                    shared, node_tree, colors, settings, master_alpha, ui_scale, include_selection
+                    shared,
+                    node_tree,
+                    colors,
+                    settings,
+                    master_alpha,
+                    ui_scale,
+                    current_fingerprint,
                 )
 
             interval = 0.0 if want_immediate else delay

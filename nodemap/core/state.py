@@ -224,6 +224,13 @@ class SharedTreeCache:
     pending_immediate: bool = False
     pending_settle_flush: bool = False
     force_immediate: bool = False
+    # Cached snapshot result, so a redraw that follows no file change does not
+    # re-read the tree. The dirty flag is set by a depsgraph handler; the
+    # fallback window bounds how long a missed change can go unnoticed.
+    snapshot: tuple | None = None
+    snapshot_key: tuple | None = None
+    snapshot_dirty: bool = True
+    snapshot_ts: float = 0.0
 
 
 @dataclass
@@ -367,6 +374,30 @@ def _cleanup_shared_tree_caches() -> None:
     for shared in _shared_tree_caches.values():
         _unregister_pending_timer(shared)
     _shared_tree_caches.clear()
+
+
+def _mark_snapshots_dirty(scene, depsgraph) -> None:
+    """Flag every shared tree cache so its next draw re-reads the node tree.
+
+    Node edits (positions, labels, colors, links) all tag the depsgraph, so one
+    handler covers the whole set instead of subscribing to each property.
+    """
+    for shared in _shared_tree_caches.values():
+        shared.snapshot_dirty = True
+
+
+def _register_snapshot_dirty_handler() -> None:
+    """Append the snapshot dirty handler to the depsgraph update list."""
+    handlers = bpy.app.handlers.depsgraph_update_post
+    if _mark_snapshots_dirty not in handlers:
+        handlers.append(_mark_snapshots_dirty)
+
+
+def _unregister_snapshot_dirty_handler() -> None:
+    """Remove the snapshot dirty handler (unload)."""
+    handlers = bpy.app.handlers.depsgraph_update_post
+    if _mark_snapshots_dirty in handlers:
+        handlers.remove(_mark_snapshots_dirty)
 
 
 def _cancel_button_hide_timer(state: MinimapState) -> None:
