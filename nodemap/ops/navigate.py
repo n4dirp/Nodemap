@@ -12,6 +12,7 @@ from ..core.buttons import BUTTONS, PressStyle
 from ..core.constants import (
     BUTTON_ZOOM_IN,
     BUTTON_ZOOM_OUT,
+    CHIP_HEIGHT,
     CONTENT_PADDING,
     DOCK_DWELL_MS,
     HANDLE_THICKNESS,
@@ -291,10 +292,18 @@ def _list_child_at(region_x: int, region_y: int, state: MinimapState) -> tuple[s
 
 
 def _list_chip_at(region_x: int, region_y: int, state: MinimapState) -> str | None:
-    """Return the id of the quick-filter chip under the cursor, if any."""
+    """Return the id of the quick-filter chip under the cursor, if any.
+
+    A chip half scrolled off the band edge only responds in its visible
+    slice, so the hit must also fall inside the chip band.
+    """
+    band = state.list.chip_band
     for chip_id, chip_rect in state.list.chip_rects.items():
-        if _in_rect(region_x, region_y, chip_rect):
-            return chip_id
+        if not _in_rect(region_x, region_y, chip_rect):
+            continue
+        if band is not None and not _in_rect(region_x, region_y, band):
+            continue
+        return chip_id
     return None
 
 
@@ -2190,7 +2199,19 @@ class NODEMAP_OT_navigate(Operator):
             self._redraw_ui()
             return {"RUNNING_MODAL"}
         if in_minimap and _in_list_zone(self._mouse_x, self._mouse_y, state):
-            # Wheeling over the list chrome (toolbar, chips) does nothing.
+            # Wheeling over the chip band scrolls the row horizontally while
+            # it overflows; the rest of the list chrome ignores the wheel.
+            band = state.list.chip_band
+            if state.list.chip_scroll_max > 0 and band is not None and _in_rect(self._mouse_x, self._mouse_y, band):
+                # Same convention as the vertical row scroll: wheel up moves
+                # the view back toward the start (left edge).
+                direction = -1 if event.type == "WHEELUPMOUSE" else 1
+                step = round(CHIP_HEIGHT * _get_ui_scale()) * 3
+                state.list.chip_scroll_x = min(
+                    max(state.list.chip_scroll_x + direction * step, 0.0), state.list.chip_scroll_max
+                )
+                state.list.hovered_chip = _list_chip_at(self._mouse_x, self._mouse_y, state)
+                self._redraw_ui()
             return {"RUNNING_MODAL"}
         if in_minimap:
             if not _is_in_navigation_area(self._mouse_x, self._mouse_y, state):

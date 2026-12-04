@@ -973,6 +973,9 @@ def _clear_list_interaction(state: MinimapState) -> None:
     state.list.search_hovered = False
     state.list.chip_rects = {}
     state.list.chip_row_h = 0.0
+    state.list.chip_scroll_x = 0.0
+    state.list.chip_scroll_max = 0.0
+    state.list.chip_band = None
     state.list.hovered_chip = None
     state.list.visible_row_keys = []
     state.list.visible_row_index_map = {}
@@ -1104,14 +1107,25 @@ def _compute_zone_geometry(
         if zone_h < toolbar_h + 2 * toolbar_gap + row_h + chip_need:
             show_chips = False
     if show_chips:
-        chip_h, chip_rects = _layout_filter_chips(
+        # The chips keep fixed widths; the row scrolls horizontally while it
+        # overflows the band, so carry the previous offset through the layout
+        # and let it clamp against the new overflow.
+        chip_h, scroll_x, scroll_max, chip_rects = _layout_filter_chips(
             TYPE_LIST_FONT_ID,
             font_size,
             zone_x,
             zone_w,
             chip_top,
             ui_scale,
+            state.list.chip_scroll_x,
         )
+        state.list.chip_scroll_x = scroll_x
+        state.list.chip_scroll_max = scroll_max
+        state.list.chip_band = (zone_x, chip_top - chip_h, zone_w, chip_h)
+    else:
+        state.list.chip_scroll_x = 0.0
+        state.list.chip_scroll_max = 0.0
+        state.list.chip_band = None
     state.list.chip_rects = chip_rects
     state.list.chip_row_h = chip_h
     content_top = chip_top - (chip_h + toolbar_gap if chip_h > 0 else 0.0)

@@ -12,6 +12,9 @@ from .minimap_buttons import _resolve_button_theme
 
 # Text alpha of an inactive chip label.
 _INACTIVE_TEXT_ALPHA: float = 0.7
+# Alpha of the edge-fade veil at the cut side of the band, before the
+# master opacity is applied.
+_FADE_EDGE_ALPHA: float = 0.4
 
 
 def _chip_row_height(ui_scale: float) -> float:
@@ -32,50 +35,30 @@ def _layout_filter_chips(
     zone_w: float,
     row_top: float,
     ui_scale: float,
-) -> tuple[float, dict[str, tuple[float, float, float, float]]]:
-    """Return the chip row height and the hit rects of the chips that fit.
+    scroll_x: float,
+) -> tuple[float, float, float, dict[str, tuple[float, float, float, float]]]:
+    """Return the chip row height, clamped scroll, scroll overflow, and hit rects.
 
-    The visible chips (In View, Muted, Unlinked, Selected, in priority
-    order) are laid out left to right as separate buttons with a gap
-    between them. Each chip starts at its label's width plus padding, and
-    the kept chips expand in proportion to their label widths to fill the
-    zone. Chips that would not
-    fit are culled, lowest priority first, so a narrow minimap keeps the
-    most useful chips. A zone too narrow for even the first chip reserves
-    no band, so the list keeps its full height instead of an empty strip.
+    The chips (In View, Muted, Unlinked, Selected, in priority order) keep
+    their natural label widths and are laid out left to right as separate
+    buttons with a gap between them. While the row overflows the band it
+    scrolls horizontally: *scroll_x* is clamped to the overflow and every
+    chip shifts it to the left. A band narrower than the first chip still
+    reserves the row so the overflow stays reachable by scrolling.
     """
     chip_h = _chip_row_height(ui_scale)
     gap = round(CHIP_GAP * ui_scale)
     chip_widths = [_chip_width(CHIP_LABELS[chip], font_id, font_size, ui_scale) for chip in FILTER_CHIPS]
+    total_w = sum(chip_widths) + (len(chip_widths) - 1) * gap
+    scroll_max = max(0.0, total_w - zone_w)
+    scroll_x = min(max(scroll_x, 0.0), scroll_max)
 
-    # Add chips while the row of label-sized chips still fits the zone.
-    count = 0
-    used = 0.0
-    for width in chip_widths:
-        next_used = used + count * gap + width
-        if next_used > zone_w:
-            break
-        used = next_used
-        count += 1
-    if count == 0:
-        return 0.0, {}
-
-    # Expand the kept chips to span the zone: the spare width after the gaps
-    # is distributed in proportion to each label's width, so wider labels
-    # keep more of it. The last chip absorbs the rounding remainder so the
-    # row spans exactly zone_x .. zone_x + zone_w.
-    free_w = zone_w - (count - 1) * gap
-    base_total = sum(chip_widths[:count])
     rects: dict[str, tuple[float, float, float, float]] = {}
-    x = zone_x
-    for index in range(count):
-        width = chip_widths[index] + (free_w - base_total) * chip_widths[index] / base_total
-        if index == count - 1:
-            width = round(zone_x + zone_w - x)
-        width = round(width)
-        rects[FILTER_CHIPS[index]] = (x, row_top - chip_h, width, chip_h)
+    x = zone_x - scroll_x
+    for chip, width in zip(FILTER_CHIPS, chip_widths):
+        rects[chip] = (x, row_top - chip_h, width, chip_h)
         x += width + gap
-    return chip_h, rects
+    return chip_h, scroll_x, scroll_max, rects
 
 
 def _draw_filter_chips(
@@ -90,12 +73,78 @@ def _draw_filter_chips(
     """Paint the quick-filter chips and their active state.
 
     Each chip is a standalone regular button: its own rounded fill, border,
-    and hover overlay, with a gap to the next chip.
+    and hover overlay, with a gap to the next chip. The row clips to its
+    band so chips scrolling off the right edge cut cleanly instead of
+    painting over the padding.
     """
     rects = state.list.chip_rects
-    if not rects:
+    band = state.list.chip_band
+    if not rects or band is None:
         return
 
+    band_x, band_y, band_w, band_h = band
+    # The scissor state query is missing on some GPU backends; assume the
+    # test is off when it cannot be read (the overlay guards the same way).
+    scissor_was_active = False
+    scissor_old: tuple[int, int, int, int] | None = None
+    try:
+        scissor_was_active = bool(gpu.state.scissor_test_get())
+        if scissor_was_active:
+            scissor_old = tuple(gpu.state.scissor_get())
+    except AttributeError:
+        pass
+    if scissor_was_active and scissor_old is not None:
+        # Intersect with the minimap-internal scissor the overlay runs under.
+        old_x, old_y, old_w, old_h = scissor_old
+        clip_x = max(old_x, int(band_x))
+        clip_y = max(old_y, int(band_y))
+        clip_w = min(old_x + old_w, int(band_x + band_w)) - clip_x
+        clip_h = min(old_y + old_h, int(band_y + band_h)) - clip_y
+    else:
+        clip_x, clip_y, clip_w, clip_h = (int(band_x), int(band_y), int(band_w), int(band_h))
+
+    # Skip chips fully scrolled off the left edge; the right edge is cut by
+    # the scissor below.
+    visible_rects = [(chip, rect) for chip, rect in rects.items() if rect[0] + rect[2] > band_x]
+
+    clipped = False
+    if clip_w > 0 and clip_h > 0:
+        try:
+            # Set the rect before enabling the test: scissor_set marks the
+            # framebuffer dirty on OpenGL, ensuring the test flush reaches
+            # the driver (same workaround as the overlay's scissor helpers).
+            gpu.state.scissor_set(clip_x, clip_y, clip_w, clip_h)
+            gpu.state.scissor_test_set(True)
+            clipped = True
+        except AttributeError:
+            pass
+
+    try:
+        _paint_chips(state, visible_rects, settings, colors, master_alpha, ui_scale, geo, mvp=mvp)
+        _paint_edge_fades(state, (band_x, band_y, band_w, band_h), master_alpha, ui_scale, mvp=mvp)
+    finally:
+        if clipped:
+            try:
+                if scissor_was_active and scissor_old is not None:
+                    gpu.state.scissor_set(*scissor_old)
+                    gpu.state.scissor_test_set(True)
+                else:
+                    gpu.state.scissor_test_set(False)
+            except AttributeError:
+                pass
+
+
+def _paint_chips(
+    state: MinimapState,
+    visible_rects: list[tuple[str, tuple[float, float, float, float]]],
+    settings,
+    colors: dict,
+    master_alpha: float,
+    ui_scale: float,
+    geo: dict,
+    mvp=None,
+) -> None:
+    """Paint the chip chrome, hover overlays, and labels for the visible chips."""
     # The chips share the regular button chrome: the wider fill radius keeps
     # the anti-aliased edge smooth while the border keeps the base radius.
     theme = _resolve_button_theme(colors, master_alpha, ui_scale)
@@ -110,7 +159,7 @@ def _draw_filter_chips(
     # NONE, which would render later fills and text shadows as solid blocks.
     gpu.state.blend_set("ALPHA")
 
-    for chip, (chip_x, chip_y, chip_w, chip_h) in rects.items():
+    for chip, (chip_x, chip_y, chip_w, chip_h) in visible_rects:
         active = chip in state.list.chips
         _draw_filled_rounded_rect(
             chip_x,
@@ -132,7 +181,7 @@ def _draw_filter_chips(
             mvp=mvp,
         )
 
-    for chip, (chip_x, chip_y, chip_w, chip_h) in rects.items():
+    for chip, (chip_x, chip_y, chip_w, chip_h) in visible_rects:
         active = chip in state.list.chips
         if state.list.hovered_chip != chip or active:
             continue
@@ -157,7 +206,7 @@ def _draw_filter_chips(
         blf.shadow(font_id, 3, 0, 0, 0, 255)
         blf.shadow_offset(font_id, 0, -1)
 
-    for chip, (chip_x, chip_y, chip_w, chip_h) in rects.items():
+    for chip, (chip_x, chip_y, chip_w, chip_h) in visible_rects:
         active = chip in state.list.chips
         label = CHIP_LABELS[chip]
         text_w, _text_h = blf.dimensions(font_id, label)
@@ -174,3 +223,48 @@ def _draw_filter_chips(
 
     # blf restores GPU blending to NONE after drawing text.
     gpu.state.blend_set("ALPHA")
+
+
+def _paint_edge_fades(
+    state: MinimapState,
+    band: tuple[float, float, float, float],
+    master_alpha: float,
+    ui_scale: float,
+    mvp=None,
+) -> None:
+    """Paint a gradient veil over the chip row's cut edges while it scrolls.
+
+    The chips float over live minimap content, so the scissor cut cannot
+    dissolve into a flat background. A dark veil ramping to the band edge
+    reads as more content instead. Only edges that are actually cut off
+    are veiled, so a row that fits the band stays clean.
+    """
+    band_x, band_y, band_w, band_h = band
+    fade_w = min(round(12.0 * ui_scale), int(band_w))
+    if fade_w <= 0 or band_h <= 0:
+        return
+    scroll_x = state.list.chip_scroll_x
+    left_cut = scroll_x > 0.0
+    right_cut = scroll_x < state.list.chip_scroll_max - 0.5
+    if not (left_cut or right_cut):
+        return
+
+    # One strip per pixel: the strength ramp keeps the veil smooth enough
+    # at this width, and a half-pixel overlap hides the anti-aliased seams.
+    steps = fade_w
+    step_w = fade_w / steps
+    edge_alpha = _FADE_EDGE_ALPHA * master_alpha
+    for cut, origin_x, left_side in ((left_cut, band_x, True), (right_cut, band_x + band_w - fade_w, False)):
+        if not cut:
+            continue
+        for step in range(steps):
+            strength = (steps - step) / steps if left_side else (step + 1) / steps
+            _draw_filled_rounded_rect(
+                origin_x + step * step_w,
+                band_y,
+                step_w + 0.5,
+                band_h,
+                0,
+                (0.0, 0.0, 0.0, edge_alpha * strength),
+                mvp=mvp,
+            )

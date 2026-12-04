@@ -146,6 +146,12 @@ class ListState:
     hovered_chip: str | None = None
     # Laid-out height of the chip row, zero when the row is hidden.
     chip_row_h: float = 0.0
+    # Horizontal scroll of the chip row (clamped to chip_scroll_max).
+    chip_scroll_x: float = 0.0
+    # Chip-row overflow; zero while the chips fit the band.
+    chip_scroll_max: float = 0.0
+    # Band of the chip row (x, y, w, h); None while the row is hidden.
+    chip_band: Rect | None = None
     # Editor viewport rect in tree space, refreshed by the overlay each frame.
     view_rect: Rect | None = None
     dragging_width: float | None = None
