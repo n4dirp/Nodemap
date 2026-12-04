@@ -739,7 +739,7 @@ def _compute_zone_bodies(node_tree, node_data, colors, ui_scale) -> list[dict]:
     return fills
 
 
-def _compile_tree_data(shared: SharedTreeCache, node_tree, colors, settings, master_alpha, ui_scale):
+def _compile_tree_data(shared: SharedTreeCache, node_tree, colors, settings, master_alpha, ui_scale) -> None:
     """Compute tree-space data for nodes, wires, sockets, and labels.
 
     Called only when the node tree fingerprint changes (tree topology,

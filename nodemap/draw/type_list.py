@@ -1308,8 +1308,7 @@ def _compute_zone_geometry(
 
     if settings.show_search_bar and state.list.search_query and search_w > 0:
         # The clear glyph uses the shared icon size and its own hit rect, so
-        # centering it in the pill once keeps it aligned at any interface scale
-        # (centering it on a smaller slot and rounding twice drifted it).
+        # centering it in the pill once keeps it aligned at any interface scale.
         clear_size = round(BUTTON_ICON_SIZE * ui_scale)
         clear_x = round(search_x + search_w - clear_size - 4 * ui_scale)
         clear_y = round(search_bottom + (search_h - clear_size) / 2)
@@ -1518,7 +1517,6 @@ def _draw_list_fills(
             band_top -= row_h
             top_idx -= 1
 
-    # Header fills, outlines, and hit rects.
     header_rects = []
     toggle_rects = {}
 
@@ -1558,7 +1556,6 @@ def _draw_list_fills(
     state.list.row_rects = header_rects
     state.list.toggle_rects = toggle_rects
 
-    # Child fills.
     child_rects = []
 
     for (
@@ -1695,8 +1692,7 @@ def _draw_list_text(
     zone_scissor = geo["zone_scissor"]
     view_scissor = geo["view_scissor"]
 
-    # Ungrouped rows show no expand chevron, so their text starts right
-    # after the swatch instead of reserving the chevron column.
+    # Flat rows start their text right after the swatch, no chevron column.
     flat = not bool(getattr(settings, "use_group_by_type", True))
     child_label_x = label_x - icon_col_x if flat else label_x + icon_col_x
 
@@ -1845,8 +1841,7 @@ def _draw_list_text(
 
             header_text, state_suffix = _type_header_parts(label, full_count, children, meta_by_name, traits)
 
-            # Headers without a count use the full zone width; the view
-            # scissor clips them at the zone edge instead of the count column.
+            # No count means the full zone width; the scissor clips it.
             has_count = show_counts and full_count > 1
             title_clip_right = header_clip_right if has_count else row_clip_right
             blf.clipping(font_id, header_clip_left, clip_top, title_clip_right, clip_bottom)

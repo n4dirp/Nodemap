@@ -152,6 +152,7 @@ def _is_search_keyboard_event(event: Event) -> bool:
 
 
 def _is_in_minimap(region_x: int, region_y: int, state: MinimapState | None = None) -> bool:
+    """Return True when the cursor is inside the minimap panel rect."""
     if state is None:
         state = _state()
     map_x, map_y, map_w, map_h = state.view.rect
@@ -185,7 +186,7 @@ def _in_list_zone(region_x: int, region_y: int, state: MinimapState) -> bool:
     zone_rect = state.list.list_zone_rect
     if not zone_rect:
         # Fallback for the first frame before the zone rect is recorded:
-        # assume the legacy left-edge placement.
+        # assume the default left-edge placement.
         map_x, map_y, _, map_h = state.view.rect
         hit_pad = CONTENT_PADDING * _get_ui_scale()
         zone_w = state.view.inner_padding + state.list.list_width
@@ -522,6 +523,7 @@ class NODEMAP_OT_navigate(Operator):
     _anim: AnimationController
 
     def _override_ctx(self, context: Context):
+        """Return a context override targeting this operator's Node Editor area."""
         return context.temp_override(
             area=self._area,
             region=self._region,
@@ -566,6 +568,7 @@ class NODEMAP_OT_navigate(Operator):
         return False
 
     def modal(self, context: Context, event: Event) -> set[str]:
+        """Dispatch modal events while the map is interactive, otherwise idle."""
         if not context.window:
             return {"CANCELLED"}
         window_ptr = context.window.as_pointer()
@@ -658,9 +661,8 @@ class NODEMAP_OT_navigate(Operator):
             self._redraw_ui()
 
         # Type-list search: while focused, swallow keyboard events so keystrokes
-        # never leak into the Node Editor (rename, tab, etc.). Mouse events
-        # reach the normal handlers, where the first press outside the search
-        # zone only blurs and is swallowed.
+        # never leak into the Node Editor (rename, tab, etc.). Mouse and frame
+        # callbacks arrive as listed in ``_SEARCH_PASSTHROUGH``.
         if state.list.search_focused and _is_search_keyboard_event(event):
             return self._handle_list_search(context, event)
 
@@ -998,6 +1000,7 @@ class NODEMAP_OT_navigate(Operator):
         return {"RUNNING_MODAL"}
 
     def _handle_left_mouse(self, context: Context, event: Event) -> set[str]:
+        """Handle left-button press and release over the minimap and type list."""
         state, addon, settings, in_minimap = self._minimap_event_context(context)
         # --- Release ---
         if event.value == "RELEASE":
@@ -1119,8 +1122,7 @@ class NODEMAP_OT_navigate(Operator):
                 self._list_child_pressed = None
                 return {"RUNNING_MODAL"}
             if self._list_group_edit_pressed:
-                # The group edit already ran on press; just consume the
-                # release so it does not fall through to the map click.
+                # The group edit already ran on press; consume the release.
                 self._list_group_edit_pressed = False
                 return {"RUNNING_MODAL"}
             if self._list_toggle_pressed:
@@ -1141,8 +1143,7 @@ class NODEMAP_OT_navigate(Operator):
                     self._redraw_ui()
                 return {"RUNNING_MODAL"}
             if self._list_row_pressed:
-                # The selection already ran on press; just consume the release
-                # so it does not fall through to the map click handler.
+                # The selection already ran on press; consume the release.
                 self._list_row_pressed = None
                 return {"RUNNING_MODAL"}
             if self._resize_handle:
@@ -1261,7 +1262,6 @@ class NODEMAP_OT_navigate(Operator):
                 self._list_width_start_x = self._mouse_x
                 self._list_width_start_y = self._mouse_y
                 self._list_width_start_px = _type_list_size(settings, state.list.list_placement)
-                # The top strip is resized vertically.
                 cursor = "MOVE_Y" if state.list.list_placement == "TOP" else _CURSOR_MAP[divider_resize_handle]
                 context.window.cursor_modal_set(cursor)
                 self._last_cursor = cursor
@@ -1364,8 +1364,8 @@ class NODEMAP_OT_navigate(Operator):
                     return {"RUNNING_MODAL"}
                 child_row = _list_child_at(self._mouse_x, self._mouse_y, state)
                 if child_row:
-                    # The flag is only armed so the release is consumed by the
-                    # left-mouse release handler instead of the map click.
+                    # Armed only so the release is consumed by the
+                    # release handler instead of the map click.
                     self._list_child_pressed = child_row
                     label, node_name = child_row
                     state.request_immediate_compile()
@@ -1387,9 +1387,8 @@ class NODEMAP_OT_navigate(Operator):
                         if toggle_rect and _in_rect(self._mouse_x, self._mouse_y, toggle_rect):
                             self._list_toggle_pressed = row_label
                         else:
-                            # The flag is only armed so the release is
-                            # consumed by the left-mouse release handler
-                            # instead of the map click.
+                            # Armed only so the release is consumed by the
+                            # release handler instead of the map click.
                             self._list_row_pressed = row_label
                             state.request_immediate_compile()
                             if event.shift:
@@ -1449,6 +1448,7 @@ class NODEMAP_OT_navigate(Operator):
             return {"PASS_THROUGH"}
 
     def _handle_right_mouse(self, context: Context, event: Event) -> set[str]:
+        """Handle right-button press and release: context menus, group edit, and pan."""
         state, addon, settings, in_minimap = self._minimap_event_context(context)
         # --- Release ---
         if event.value == "RELEASE":
@@ -1547,10 +1547,9 @@ class NODEMAP_OT_navigate(Operator):
                 self._anim.destroy_timer(context)
                 return {"RUNNING_MODAL"}
             if not self._dragging and self._was_in_minimap:
-                # A click only acts when both press and release land inside
-                # the minimap: a press swallowed elsewhere (e.g. by a popup)
-                # must never let its release pan or select, and a release
-                # outside belongs to the editor, so it passes through.
+                # Same rule as the left button: both press and release must
+                # land inside the minimap, otherwise the release belongs to
+                # the editor and passes through.
                 self._was_in_minimap = False
                 self._drag_start = None
                 if self._click_action is not None and _is_in_navigation_area(self._mouse_x, self._mouse_y, state):
@@ -1595,7 +1594,6 @@ class NODEMAP_OT_navigate(Operator):
                 self._list_width_start_x = self._mouse_x
                 self._list_width_start_y = self._mouse_y
                 self._list_width_start_px = _type_list_size(settings, state.list.list_placement)
-                # The top strip is resized vertically.
                 cursor = "MOVE_Y" if state.list.list_placement == "TOP" else _CURSOR_MAP[divider_handle_r]
                 context.window.cursor_modal_set(cursor)
                 self._last_cursor = cursor
@@ -1610,7 +1608,7 @@ class NODEMAP_OT_navigate(Operator):
                 if _list_scrollbar_hit(self._mouse_x, self._mouse_y, state) or _list_h_scrollbar_hit(
                     self._mouse_x, self._mouse_y, state
                 ):
-                    # Scrollbar owns the press; no row selection or pan.
+                    # Scrollbar owns the press: no row selection, no pan.
                     return {"RUNNING_MODAL"}
                 child_row = _list_child_at(self._mouse_x, self._mouse_y, state)
                 if child_row:
@@ -1714,6 +1712,7 @@ class NODEMAP_OT_navigate(Operator):
             return {"PASS_THROUGH"}
 
     def _handle_mouse_move(self, context: Context, event: Event) -> set[str]:
+        """Advance the active drag, or refresh hover feedback for the cursor position."""
         state, addon, settings, in_minimap = self._minimap_event_context(context)
         if self._moving:
             self._apply_move_drag(context, state, settings)
@@ -1911,6 +1910,7 @@ class NODEMAP_OT_navigate(Operator):
         return {"PASS_THROUGH"}
 
     def _handle_wheel(self, context: Context, event: Event) -> set[str]:
+        """Scroll the type list, the chip row, or the minimap zoom from the wheel."""
         state, addon, settings, in_minimap = self._minimap_event_context(context)
         if in_minimap and (event.ctrl or event.shift):
             return {"PASS_THROUGH"}
@@ -2196,6 +2196,7 @@ class NODEMAP_OT_navigate(Operator):
                     selection.focus_list_on_active_node(self, context)
 
     def _pan_view(self, context: Context, dx: int, dy: int, smooth: bool = False) -> None:
+        """Pan the editor viewport by a map-space delta, or feed the smooth drag when *smooth* is set."""
         state = self._state
         if not state:
             return
@@ -2259,6 +2260,7 @@ class NODEMAP_OT_navigate(Operator):
                 pass
 
     def _redirect_to_view2d(self, context: Context, dx: float, dy: float) -> None:
+        """Forward a map-space delta to the editor viewport, carrying the sub-pixel remainder."""
         state = self._state
         if not state:
             return
@@ -2283,6 +2285,7 @@ class NODEMAP_OT_navigate(Operator):
                 pass
 
     def _center_view_on_mouse(self, context: Context, mouse_x: int, mouse_y: int) -> None:
+        """Pan the editor viewport so the tree point under the cursor sits at its center."""
         state = self._state
         if not state:
             return
@@ -2385,6 +2388,7 @@ class NODEMAP_OT_navigate(Operator):
         return True
 
     def _cancel_interaction(self, context: Context) -> None:
+        """Abort every in-flight drag and animation without touching user data."""
         self._anim.cancel_smooth(context)
         if self._dragging or self._drag_start is not None:
             self._dragging = False
@@ -2478,6 +2482,7 @@ class NODEMAP_OT_navigate(Operator):
         self._redraw_ui()
 
     def _update_cursor(self, context: Context, event: Event) -> None:
+        """Set the modal cursor for the cursor position and clear stale resize hover."""
         state = self._state
         if not state or not state.view.rect:
             return
@@ -2523,9 +2528,8 @@ class NODEMAP_OT_navigate(Operator):
         if handle != old_handle:
             self._redraw_ui()
         if _in_list_zone(self._mouse_x, self._mouse_y, state):
-            # While the search box is focused the list is in text-input mode, so
-            # the I-beam signals "typing here"; otherwise the list body resets
-            # to the default arrow.
+            # I-beam while the search box is focused; the list body otherwise
+            # resets to the default arrow.
             cursor = "TEXT" if state.list.search_focused else "DEFAULT"
             if cursor != self._last_cursor:
                 context.window.cursor_modal_set(cursor)
@@ -2639,6 +2643,7 @@ class NODEMAP_OT_navigate(Operator):
         self._redraw_ui()
 
     def _get_handle_at(self, context: Context, event: Event) -> str | None:
+        """Return the resize handle under the cursor for the current dock mode, if any."""
         state = self._state
         if not state:
             return None
@@ -2652,6 +2657,7 @@ class NODEMAP_OT_navigate(Operator):
         )
 
     def invoke(self, context: Context, _event: Event) -> set[str]:
+        """Reset gesture state, register the operator for this window, and start the modal loop."""
         if context.area.type != "NODE_EDITOR":
             logger.debug("invoke: cancelled — area type is %s", context.area.type)
             return {"CANCELLED"}
@@ -2690,6 +2696,7 @@ class NODEMAP_OT_navigate(Operator):
         return {"RUNNING_MODAL"}
 
     def cancel(self, context: Context) -> None:
+        """Unregister the operator and clear all transient minimap state."""
         logger.debug("cancel: window %d ops_before=%s", self._window_ptr, list(_minimap_window_operators.keys()))
         if self._window_ptr in _minimap_window_operators:
             del _minimap_window_operators[self._window_ptr]
@@ -2747,11 +2754,13 @@ class NODEMAP_OT_navigate(Operator):
 
 
 class NODEMAP_OT_open_preferences(Operator):
+    """Show the add-on preferences page with Nodemap filtered."""
+
     bl_idname = "nodemap.open_preferences"
     bl_label = "Open Preferences"
     bl_description = "Open the add-on preferences panel"
 
-    def execute(self, context):
+    def execute(self, context: Context) -> set[str]:
         bpy.ops.screen.userpref_show()
         context.preferences.active_section = "ADDONS"
         context.window_manager.addon_search = "Nodemap"

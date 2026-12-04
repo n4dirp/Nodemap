@@ -22,7 +22,7 @@ def _addon_icon_dir():
     return os.path.dirname(os.path.dirname(__file__))
 
 
-def _load_icons():
+def _load_icons() -> None:
     """Load custom icons from the addon directory into the registry."""
     global _previews
     if _previews is not None:
@@ -35,7 +35,7 @@ def _load_icons():
     )
 
 
-def _unload_icons():
+def _unload_icons() -> None:
     """Release custom icon previews and clear the registry."""
     global _previews
     _icons.clear()

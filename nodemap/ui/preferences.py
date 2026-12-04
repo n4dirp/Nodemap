@@ -25,7 +25,7 @@ from .settings_draw import (
 logging.addLevelName(TRACE_LEVEL, "TRACE")
 
 
-def _trace_logger(self, msg, *args, **kwargs):
+def _trace_logger(self, msg, *args, **kwargs) -> None:
     if self.isEnabledFor(TRACE_LEVEL):
         self._log(TRACE_LEVEL, msg, args, **kwargs)
 
@@ -33,7 +33,7 @@ def _trace_logger(self, msg, *args, **kwargs):
 logging.Logger.trace = _trace_logger
 
 
-def _update_logger_from_prefs():
+def _update_logger_from_prefs() -> None:
     """Configure the logger based on user preferences (Opt-in logging)."""
     logger = logging.getLogger(base_package)
     for handler in logger.handlers[:]:
@@ -61,7 +61,7 @@ def _update_logger_from_prefs():
     logger.setLevel(level_map[level])
 
 
-def _update_invalidate_all(self, context):
+def _update_invalidate_all(self, context) -> None:
     """Invalidate batches and schedule recompile for structural preference changes.
 
     Used when a setting affects what tree data must be compiled (e.g. wire
@@ -86,7 +86,7 @@ def _update_invalidate_all(self, context):
         pass
 
 
-def _update_redraw(self, context):
+def _update_redraw(self, context) -> None:
     """Redraw the Node Editor for a display-only preference change.
 
     Used when a setting changes live chrome (e.g. the minimap buttons) that is
@@ -100,7 +100,7 @@ def _update_redraw(self, context):
         pass
 
 
-def _update_invalidate_batches(self, context):
+def _update_invalidate_batches(self, context) -> None:
     """Invalidate GPU batches only for display preference changes.
 
     Used when a setting affects how content is rendered (size, position,
@@ -852,7 +852,7 @@ class NODEMAP_AddonPreferences(AddonPreferences):
         self._draw_performance(col.box())
         self._draw_development(col.box())
 
-    def _section_header(self, layout, prop, title):
+    def _section_header(self, layout, prop, title) -> None:
         """Draw the toggle header row for a collapsible section."""
         row = layout.row(align=True)
         row.use_property_split = False
@@ -866,7 +866,7 @@ class NODEMAP_AddonPreferences(AddonPreferences):
         )
         row.label(text=title)
 
-    def _draw_general(self, layout, context):
+    def _draw_general(self, layout, context) -> None:
         """Draw the General section with the presets header."""
         settings = self.settings
         row = layout.row()
@@ -879,7 +879,7 @@ class NODEMAP_AddonPreferences(AddonPreferences):
         self._draw_shortcuts(layout.box(), context)
         layout.separator()
 
-    def _draw_layout(self, layout):
+    def _draw_layout(self, layout) -> None:
         """Draw the Layout section for docking and size."""
         self._section_header(layout, "show_layout", "Layout")
         if not self.show_layout:
@@ -887,7 +887,7 @@ class NODEMAP_AddonPreferences(AddonPreferences):
         group = layout.column()
         _draw_layout_settings(group, self.settings, advanced=True)
 
-    def _draw_objects(self, layout):
+    def _draw_objects(self, layout) -> None:
         """Draw the Objects section for node, type-list, and wire display."""
         self._section_header(layout, "show_objects", "Objects")
         if not self.show_objects:
@@ -907,7 +907,7 @@ class NODEMAP_AddonPreferences(AddonPreferences):
         group.separator()
         self._draw_type_list(group.box())
 
-    def _draw_type_list(self, group):
+    def _draw_type_list(self, group) -> None:
         """Draw the Type List subsection within the Objects group."""
         settings = self.settings
         group = group.column()
@@ -925,7 +925,7 @@ class NODEMAP_AddonPreferences(AddonPreferences):
         if settings.show_search_bar:
             _draw_search_settings(group, settings)
 
-    def _draw_theme(self, layout):
+    def _draw_theme(self, layout) -> None:
         """Draw the Theme section for opacity and colors."""
         self._section_header(layout, "show_theme", "Theme")
         if not self.show_theme:
@@ -933,7 +933,7 @@ class NODEMAP_AddonPreferences(AddonPreferences):
         group = layout.column()
         _draw_theme_settings(group, self.settings, advanced=True)
 
-    def _draw_navigation(self, layout, context):
+    def _draw_navigation(self, layout, context) -> None:
         """Draw the Navigation section for interaction and input mapping."""
         self._section_header(layout, "show_navigation", "Navigation")
         if not self.show_navigation:
@@ -941,7 +941,7 @@ class NODEMAP_AddonPreferences(AddonPreferences):
         group = layout.column()
         _draw_navigation_settings(group, self.settings, advanced=True)
 
-    def _draw_shortcuts(self, layout, context):
+    def _draw_shortcuts(self, layout, context) -> None:
         """Draw the Shortcuts section reflecting the user keymap."""
         split = layout.split(factor=0.4)
         sub = split.column(align=True)
@@ -966,7 +966,7 @@ class NODEMAP_AddonPreferences(AddonPreferences):
             else:
                 col.operator("nodemap.restore_keymap", text="Restore")
 
-    def _draw_performance(self, layout):
+    def _draw_performance(self, layout) -> None:
         """Draw the Performance section."""
         self._section_header(layout, "show_performance", "Performance")
         if not self.show_performance:
@@ -974,7 +974,7 @@ class NODEMAP_AddonPreferences(AddonPreferences):
         group = layout.column()
         group.prop(self.settings, "debounce_delay", text="Debounce Delay")
 
-    def _draw_development(self, layout):
+    def _draw_development(self, layout) -> None:
         """Draw the Development section for console logging."""
         self._section_header(layout, "show_development", "Development")
         if not self.show_development:

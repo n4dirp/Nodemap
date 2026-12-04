@@ -1010,7 +1010,7 @@ def _translated_mvp(tx: float, ty: float, mvp: Any = None) -> Any:
 
 def _draw_text_with_outline(
     font_id: int, text: str, x: float, y: float, color: tuple[float, ...], size: int, with_outline: bool = True
-):
+) -> None:
     """Draw text with the 1px outline Blender uses for viewport overlay text."""
     if len(color) == 3:
         color = color + (1.0,)
@@ -1026,7 +1026,7 @@ def _draw_text_with_outline(
         blf.disable(font_id, blf.SHADOW)
 
 
-def _draw_filled_rounded_rect(x, y, width, height, radius, color, mvp: Any = None):
+def _draw_filled_rounded_rect(x, y, width, height, radius, color, mvp: Any = None) -> None:
     if width <= 0 or height <= 0:
         return
     radius = max(0, min(radius, width / 2, height / 2))
@@ -1043,7 +1043,7 @@ def _draw_filled_rounded_rect(x, y, width, height, radius, color, mvp: Any = Non
     batch.draw(shader)
 
 
-def _draw_filled_rounded_rect_linear(x, y, width, height, radius, color_top, color_bottom, mvp: Any = None):
+def _draw_filled_rounded_rect_linear(x, y, width, height, radius, color_top, color_bottom, mvp: Any = None) -> None:
     if width <= 0 or height <= 0:
         return
     radius = max(0, min(radius, width / 2, height / 2))
@@ -1061,7 +1061,7 @@ def _draw_filled_rounded_rect_linear(x, y, width, height, radius, color_top, col
     batch.draw(shader)
 
 
-def _draw_filled_rounded_rect_vignette(x, y, width, height, radius, color_center, color_edge, mvp: Any = None):
+def _draw_filled_rounded_rect_vignette(x, y, width, height, radius, color_center, color_edge, mvp: Any = None) -> None:
     if width <= 0 or height <= 0:
         return
     radius = max(0, min(radius, width / 2, height / 2))
@@ -1130,7 +1130,7 @@ def _draw_dashes(
         gpu.state.line_width_set(previous_width)
 
 
-def _draw_filled_rounded_rect_varying(x, y, width, height, radii, color, mvp: Any = None):
+def _draw_filled_rounded_rect_varying(x, y, width, height, radii, color, mvp: Any = None) -> None:
     if width <= 0 or height <= 0:
         return
     max_r = min(width / 2, height / 2)
@@ -1161,7 +1161,7 @@ def _draw_filled_rounded_rect_with_hole(
     inner_radius,
     color,
     mvp: Any = None,
-):
+) -> None:
     if map_w <= 0 or map_h <= 0 or inner_w <= 0 or inner_h <= 0:
         return
     outer_radius = max(0, min(outer_radius, map_w / 2, map_h / 2))
@@ -1199,7 +1199,7 @@ def _draw_filled_rounded_rect_with_hole(
 
 def _draw_filled_rounded_rect_clipped(
     x, y, width, height, radius, color, clip_x, clip_y, clip_w, clip_h, clip_radius, mvp: Any = None
-):
+) -> None:
     """Draw a rounded rect fill intersected with a rounded clip region."""
     if width <= 0 or height <= 0 or clip_w <= 0 or clip_h <= 0:
         return
@@ -1240,7 +1240,7 @@ def _draw_filled_rounded_rect_clipped(
     batch.draw(shader)
 
 
-def _draw_rounded_rect_border(x, y, width, height, radius, color, line_width=1.0, mvp: Any = None):
+def _draw_rounded_rect_border(x, y, width, height, radius, color, line_width=1.0, mvp: Any = None) -> None:
     if width <= 0 or height <= 0:
         return
     radius = max(0, min(radius, width / 2, height / 2))
@@ -1260,7 +1260,7 @@ def _draw_rounded_rect_border(x, y, width, height, radius, color, line_width=1.0
 
 def _draw_rounded_rect_border_varying_sides(
     x, y, width, height, radii, color, line_width=1.0, skip_left=False, skip_right=False, mvp: Any = None
-):
+) -> None:
     if width <= 0 or height <= 0:
         return
     max_r = min(width / 2, height / 2)
@@ -1282,7 +1282,7 @@ def _draw_rounded_rect_border_varying_sides(
     batch.draw(shader)
 
 
-def _draw_pill(x, y, width, height, color, mvp: Any = None):
+def _draw_pill(x, y, width, height, color, mvp: Any = None) -> None:
     if width <= 0 or height <= 0:
         return
 

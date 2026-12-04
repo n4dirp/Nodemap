@@ -52,7 +52,7 @@ _draw_handler = None
 addon_keymap_bindings: list[tuple[bpy.types.KeyMap, bpy.types.KeyMapItem]] = []
 
 
-def _register_keymaps():
+def _register_keymaps() -> None:
     """Register the Ctrl+M toggle shortcut in the add-on keyconfig."""
     window_manager = bpy.context.window_manager
     addon_keyconfig = window_manager.keyconfigs.addon
@@ -63,7 +63,7 @@ def _register_keymaps():
     addon_keymap_bindings.append((node_editor_keymap, toggle_keymap_item))
 
 
-def _unregister_keymaps():
+def _unregister_keymaps() -> None:
     """Remove all keymap items registered by this add-on."""
     for node_editor_keymap, toggle_keymap_item in addon_keymap_bindings:
         node_editor_keymap.keymap_items.remove(toggle_keymap_item)

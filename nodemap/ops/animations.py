@@ -154,51 +154,6 @@ class AnimationController:
         self.editor_anim_target_rect: list[float] = [0.0, 0.0, 0.0, 0.0]
         self.editor_anim_total: float = 1.0
 
-    def reset(self) -> None:
-        """Reset all animation state to defaults."""
-        self.smooth_timer = None
-        self.inertia_active = False
-        self.inertia_mode = None
-        self.smooth_velocity = [0.0, 0.0]
-        self.anim_active = False
-        self.anim_target = [0.0, 0.0]
-        self.anim_applied = [0.0, 0.0]
-        self.anim_progress = 0.0
-        self.anim_acc = [0.0, 0.0]
-        self.anim_total = 1.0
-        self.drag_target = [0.0, 0.0]
-        self.drag_active = False
-        self._last_drag_tick = 0.0
-        self.frame_anim_active = False
-        self.frame_anim_start_rect = None
-        self.frame_anim_target_rect = None
-        self.frame_anim_inset_px = 0.0
-        self.frame_anim_progress = 0.0
-        self.frame_anim_total = 1.0
-        self.zoom_anim_active = False
-        self.zoom_anim_start_zoom = 1.0
-        self.zoom_anim_target_zoom = 1.0
-        self.zoom_anim_start_pan = (0.0, 0.0)
-        self.zoom_anim_target_pan = (0.0, 0.0)
-        self.zoom_anim_progress = 0.0
-        self.zoom_anim_total = 1.0
-        self.editor_anim_active = False
-        self.editor_anim_progress = 0.0
-        self.editor_anim_start_rect = [0.0, 0.0, 0.0, 0.0]
-        self.editor_anim_target_rect = [0.0, 0.0, 0.0, 0.0]
-        self.editor_anim_total = 1.0
-
-    def any_active(self) -> bool:
-        """Return True when any animation is currently running."""
-        return (
-            self.anim_active
-            or self.inertia_active
-            or self.drag_active
-            or self.frame_anim_active
-            or self.zoom_anim_active
-            or self.editor_anim_active
-        )
-
     def create_timer(self, context: Context) -> None:
         if self.smooth_timer:
             return

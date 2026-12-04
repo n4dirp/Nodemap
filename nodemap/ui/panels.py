@@ -45,7 +45,6 @@ class NODEMAP_PT_settings(NodemapSidebarPanel):
     def draw_header_preset(self, context):
         layout = self.layout
         NODEMAP_PT_presets.draw_panel_header(layout)
-        # layout.separator()
 
     def draw(self, context):
         """Draw the minimap toggle with preset and preferences shortcuts."""
@@ -278,7 +277,7 @@ class NODEMAP_PT_layout(NodemapSidebarPanel):
         _draw_layout_settings(col, settings)
 
 
-def draw_minimap_header_button(self, context):
+def draw_minimap_header_button(self, context) -> None:
     """Append only the minimap toggle to the Node Editor header."""
     if context.area.type != "NODE_EDITOR":
         return

@@ -48,8 +48,6 @@ def _draw_key_modifiers(layout) -> None:
     row.label(text="Key Modifiers")
 
     box = split.box().column()
-    # box.label(text="")
-    # box.separator(type="LINE")
 
     shortcuts = [
         ("Ctrl Drag", "Pan View"),

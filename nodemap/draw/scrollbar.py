@@ -159,7 +159,7 @@ def _draw_minimap_scrollbars(
     master_alpha,
     content_rect: tuple[float, float, float, float] | None = None,
     mvp: Any = None,
-):
+) -> None:
     """Draw the interactive minimap scrollbar thumbs when zoomed in.
 
     ``content_rect`` is the reduced node content area ``(left, bottom, width,

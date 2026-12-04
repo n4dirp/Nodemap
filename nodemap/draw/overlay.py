@@ -1,8 +1,6 @@
 """Provide minimap rendering in the Node Editor."""
 
 import logging
-
-# import math
 import time
 from typing import Any
 
@@ -10,7 +8,6 @@ import blf
 import bpy
 import gpu
 
-# from mathutils import Matrix
 from .. import __package__ as base_package
 from ..core.buttons import _visible_button_ids
 from ..core.constants import (
@@ -364,7 +361,6 @@ def _draw_background(
         border_width,
         mvp=mvp,
     )
-    # _draw_rounded_rect_border(map_x, map_y, map_w, map_h, panel_roundness, border_color, border_width, mvp=mvp)
 
     return panel_roundness
 
@@ -493,7 +489,7 @@ def _draw_moving_border(
     hovered_minimap,
     position,
     mvp: Any = None,
-):
+) -> None:
     border_color = _alpha_mul(colors["background_border"], master_alpha)
 
     if moving:

@@ -667,7 +667,7 @@ def _ensure_minimap_batches(
     search_exact_match: bool = False,
     search_case_sensitive: bool = False,
     search_labels_only: bool = False,
-):
+) -> None:
     """Bake content batches in map-local space, rebuilding only when stale."""
     shared = minimap_state.shared
     if shared is None:
