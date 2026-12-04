@@ -779,12 +779,12 @@ def _minimap_has_focus(state: MinimapState) -> bool:
         or interaction.marquee_active
         or interaction.resize_active is not None
         or state.view.moving
-        or state.view.scrollbar_dragging
-        or state.view.h_scrollbar_dragging
+        or state.view.scrollbar.dragging
+        or state.view.h_scrollbar.dragging
         or list_state.search_focused
         or list_state.dragging_width is not None
-        or list_state.scrollbar_dragging
-        or list_state.h_scrollbar_dragging
+        or list_state.scrollbar.dragging
+        or list_state.h_scrollbar.dragging
     )
 
 
@@ -1233,7 +1233,7 @@ def draw_minimap() -> None:
             or state.interaction.pressed
             or state.interaction.resize_active is not None
             or state.list.dragging_width is not None
-            or state.list.scrollbar_dragging
+            or state.list.scrollbar.dragging
         )
         hovered_minimap = state.interaction.hovered_minimap or dragging
         _draw_moving_border(

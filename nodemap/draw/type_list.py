@@ -959,12 +959,12 @@ def _clear_list_interaction(state: MinimapState) -> None:
     state.list.hovered_type_label = None
     state.list.hovered_list_row = None
     state.interaction.hovered_node_id = None
-    state.list.hovered_scrollbar = False
-    state.list.scrollbar_thumb = None
-    state.list.scrollbar_track = None
-    state.list.hovered_h_scrollbar = False
-    state.list.h_scrollbar_thumb = None
-    state.list.h_scrollbar_track = None
+    state.list.scrollbar.hovered = False
+    state.list.scrollbar.thumb = None
+    state.list.scrollbar.track = None
+    state.list.h_scrollbar.hovered = False
+    state.list.h_scrollbar.thumb = None
+    state.list.h_scrollbar.track = None
     state.list.list_zone_rect = None
     state.list.list_view_rect = None
     state.list.search_rect = None
@@ -1921,8 +1921,8 @@ def _draw_list_scrollbar(
     mvp: Any = None,
 ) -> None:
     """Draw the vertical list scrollbar thumb when content overflows."""
-    state.list.scrollbar_thumb = None
-    state.list.scrollbar_track = None
+    state.list.scrollbar.thumb = None
+    state.list.scrollbar.track = None
 
     scroll_max = geo["scroll_max"]
     total_h = geo["total_h"]
@@ -1933,7 +1933,7 @@ def _draw_list_scrollbar(
     bar_offset = int(SCROLLBAR_INSET * ui_scale)
     h_reserve = (int(SCROLLBAR_THICKNESS_HOVER) + 2 * bar_offset) if geo.get("h_scroll_max", 0.0) > 0 else 0
 
-    active = state.list.hovered_scrollbar or state.list.scrollbar_dragging
+    active = state.list.scrollbar.hovered or state.list.scrollbar.dragging
     thick = _scrollbar_thickness(ui_scale, active)
 
     base_y = geo["zone_y"]
@@ -1941,7 +1941,7 @@ def _draw_list_scrollbar(
     track_y = base_y + h_reserve
     track_h = max(geo["view_top"] - base_y - h_reserve, 0.0)
 
-    state.list.scrollbar_thumb, state.list.scrollbar_track = _draw_scrollbar(
+    state.list.scrollbar.thumb, state.list.scrollbar.track = _draw_scrollbar(
         track_x,
         track_y,
         track_h,
@@ -1967,8 +1967,8 @@ def _draw_list_h_scrollbar(
     mvp: Any = None,
 ) -> None:
     """Draw the horizontal list scrollbar thumb when rows overflow sideways."""
-    state.list.h_scrollbar_thumb = None
-    state.list.h_scrollbar_track = None
+    state.list.h_scrollbar.thumb = None
+    state.list.h_scrollbar.track = None
 
     h_scroll_max = geo.get("h_scroll_max", 0.0)
     h_content_w = geo.get("h_content_w", 0.0)
@@ -1987,9 +1987,9 @@ def _draw_list_h_scrollbar(
         return
     track_y = geo["view_bottom"] + bar_offset
 
-    active = state.list.hovered_h_scrollbar or state.list.h_scrollbar_dragging
+    active = state.list.h_scrollbar.hovered or state.list.h_scrollbar.dragging
 
-    state.list.h_scrollbar_thumb, state.list.h_scrollbar_track = _draw_scrollbar(
+    state.list.h_scrollbar.thumb, state.list.h_scrollbar.track = _draw_scrollbar(
         track_x,
         track_y,
         track_w,

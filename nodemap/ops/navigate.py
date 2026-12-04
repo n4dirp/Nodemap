@@ -15,12 +15,10 @@ from ..core.constants import (
     CHIP_HEIGHT,
     CONTENT_PADDING,
     DOCK_DWELL_MS,
-    HANDLE_THICKNESS,
     INERTIA_MIN_SPEED,
     INERTIA_PAN_MIN_SPEED,
     INERTIA_PAN_VELOCITY_SCALE,
     MAX_FRAME_ZOOM,
-    SCROLLBAR_HIT_PAD,
     SMOOTH_DAMP_STILL,
     TYPE_LIST_FONT_ID,
     TYPE_LIST_FONT_SIZE,
@@ -65,12 +63,21 @@ from ..geo.transforms import (
     _get_minimap_transform,
     _get_visible_rect,
     _map_duo_size,
-    _minimap_world_rect,
     _view_for_world_rect,
 )
 from ..ui.menus import open_minimap_button_menu, open_type_list_panel
 from . import resize, selection
 from .animations import AnimationController
+from .scrollbars import (
+    _apply_list_scroll_drag,
+    _apply_map_scroll_drag,
+    _list_h_scrollbar_hit,
+    _list_scrollbar_hit,
+    _map_h_scrollbar_hit,
+    _map_scroll_grab_at,
+    _map_scroll_page,
+    _map_scrollbar_hit,
+)
 
 logger = logging.getLogger(base_package)
 
@@ -331,211 +338,10 @@ def _clear_search_stale_hover(state: MinimapState) -> None:
     state.interaction.hovered_node_id = None
     state.buttons.hovered_button_id = None
     state.list.hovered_chip = None
-    state.list.hovered_scrollbar = False
-    state.list.hovered_h_scrollbar = False
+    state.list.scrollbar.hovered = False
+    state.list.h_scrollbar.hovered = False
     state.interaction.hovered_handle = None
     state.buttons.pressed_button_id = None
-
-
-def _list_scrollbar_hit(region_x: int, region_y: int, state: MinimapState) -> bool:
-    """Return True when the cursor is over the type-list scrollbar gutter."""
-    scrollbar_track = state.list.scrollbar_track
-    if not scrollbar_track or state.list.scroll_max <= 0:
-        return False
-    x, y, w, h = scrollbar_track
-    hit_pad = SCROLLBAR_HIT_PAD * _get_ui_scale()
-    # The scrollbar sits inside the zone, so the right hit pad must not bleed
-    # into the list/map divider band where the LIST resize handle owns hover.
-    right = x + w + hit_pad
-    zone_rect = state.list.list_zone_rect
-    if zone_rect:
-        right = min(right, zone_rect[0] + zone_rect[2])
-    return x - hit_pad <= region_x <= right and y <= region_y <= y + h
-
-
-def _apply_list_scroll_drag(mouse_x: int, mouse_y: int, grab: float, state: MinimapState) -> None:
-    """Scroll the type list so the dragged thumb tracks the cursor.
-
-    *grab* is the cursor-to-thumb-top distance captured at press; mapping the
-    thumb top back to a track fraction keeps the grab point stable.
-    """
-    scrollbar_track = state.list.scrollbar_track
-    scrollbar_thumb = state.list.scrollbar_thumb
-    if not scrollbar_track or not scrollbar_thumb or state.list.scroll_max <= 0:
-        return
-    track_x, track_y, track_w, track_len = scrollbar_track
-    thumb_length = scrollbar_thumb[3]
-    track_span = max(track_len - thumb_length, 1.0)
-    scroll_offset = min(max(mouse_y + grab - thumb_length - track_y, 0.0), track_span)
-    state.list.scroll = (1.0 - scroll_offset / track_span) * state.list.scroll_max
-
-
-def _list_h_scrollbar_hit(region_x: int, region_y: int, state: MinimapState) -> bool:
-    """Return True when the cursor is over the horizontal type-list scrollbar.
-
-    The hit pad never bleeds past the zone edges: with the list on top, the
-    bar hugs the zone bottom and the pad would reach the LIST divider band
-    where the resize handle owns hover.
-    """
-    scrollbar_track = state.list.h_scrollbar_track
-    if not scrollbar_track or state.list.h_scroll_max <= 0:
-        return False
-    x, y, w, h = scrollbar_track
-    hit_pad = SCROLLBAR_HIT_PAD * _get_ui_scale()
-    top = y - hit_pad
-    bottom = y + h + hit_pad
-    zone_rect = state.list.list_zone_rect
-    if zone_rect:
-        top = max(top, zone_rect[1])
-        bottom = min(bottom, zone_rect[1] + zone_rect[3])
-    return x <= region_x <= x + w and top <= region_y <= bottom
-
-
-def _apply_list_h_scroll_drag(mouse_x: int, mouse_y: int, grab: float, state: MinimapState) -> None:
-    """Scroll the type list sideways so the dragged thumb tracks the cursor.
-
-    *grab* is the cursor-to-thumb-left distance captured at press; mapping
-    the thumb left back to a track fraction keeps the grab point stable.
-    """
-    scrollbar_track = state.list.h_scrollbar_track
-    scrollbar_thumb = state.list.h_scrollbar_thumb
-    if not scrollbar_track or not scrollbar_thumb or state.list.h_scroll_max <= 0:
-        return
-    track_x, track_y, track_len, _track_h = scrollbar_track
-    thumb_length = scrollbar_thumb[2]
-    track_span = max(track_len - thumb_length, 1.0)
-    scroll_offset = min(max(mouse_x - grab - track_x, 0.0), track_span)
-    state.list.h_scroll = (scroll_offset / track_span) * state.list.h_scroll_max
-
-
-def _map_scrollbar_hit(region_x: int, region_y: int, state: MinimapState) -> bool:
-    """Return True when the cursor is over the minimap vertical scrollbar gutter.
-
-    The gutter never crosses into the panel edge's resize band, which owns
-    the outermost HANDLE_THICKNESS pixels.
-    """
-    track = state.view.scrollbar_track
-    if not track:
-        return False
-    x, y, w, h = track
-    hit_pad = SCROLLBAR_HIT_PAD * _get_ui_scale()
-    edge = HANDLE_THICKNESS * _get_ui_scale()
-    map_x, map_y, map_w, map_h = state.view.rect
-    right = min(x + w + hit_pad, map_x + map_w - edge)
-    return x - hit_pad <= region_x <= right and y <= region_y <= y + h
-
-
-def _map_h_scrollbar_hit(region_x: int, region_y: int, state: MinimapState) -> bool:
-    """Return True when the cursor is over the minimap horizontal scrollbar.
-
-    The gutter never crosses into the panel edge's resize band, which owns
-    the outermost HANDLE_THICKNESS pixels.
-    """
-    track = state.view.h_scrollbar_track
-    if not track:
-        return False
-    x, y, w, h = track
-    hit_pad = SCROLLBAR_HIT_PAD * _get_ui_scale()
-    edge = HANDLE_THICKNESS * _get_ui_scale()
-    map_x, map_y, map_w, map_h = state.view.rect
-    # Keep the whole gutter inside the panel's resize-free area: the
-    # horizontal bar hugs the bottom edge, so the pad can reach the bottom
-    # resize band otherwise.
-    top = max(y - hit_pad, map_y + edge)
-    bottom = min(y + h + hit_pad, map_y + map_h - edge)
-    return x <= region_x <= x + w and top <= region_y <= bottom
-
-
-def _map_track_content_coord(mouse_x: int, mouse_y: int, state: MinimapState, horizontal: bool = False) -> float | None:
-    """Return the tree-space coordinate the track pixel maps to.
-
-    The track spans the whole scrollable extent, so a cursor over it maps
-    one-to-one onto tree space. The drag keeps that coordinate under the
-    cursor, which keeps the grab stable even while clipping shrinks the thumb.
-    """
-    view = state.view
-    track = view.h_scrollbar_track if horizontal else view.scrollbar_track
-    bounds = view.tree_bounds
-    if not track or (bounds[2] - bounds[0] <= 0) or (bounds[3] - bounds[1] <= 0):
-        return None
-    if horizontal:
-        track_x, _ty, track_len, _th = track
-        if track_len <= 0:
-            return None
-        return bounds[0] + (mouse_x - track_x) / track_len * (bounds[2] - bounds[0])
-    _tx, track_y, _tw, track_len = track
-    if track_len <= 0:
-        return None
-    return bounds[1] + (mouse_y - track_y) / track_len * (bounds[3] - bounds[1])
-
-
-def _map_scroll_page(state: MinimapState, direction: float, horizontal: bool = False, space=None, region=None) -> None:
-    """Pan the minimap by 80% of a window toward *direction* (+1 up/right).
-
-    A trough click steps the view one window toward the click before the
-    press continues as a thumb drag from the stepped position.
-    """
-    view = state.view
-    transform = _get_minimap_transform(state, space, region)
-    scale = transform[2]
-    if scale <= 0:
-        return
-    visible_l, visible_b, visible_r, visible_t = _minimap_world_rect(state, view.user_zoom, view.pan)
-    window = visible_r - visible_l if horizontal else visible_t - visible_b
-    if window <= 0:
-        return
-    step = direction * 0.8 * window * scale
-    if horizontal:
-        view.pan = (view.pan[0] - step, view.pan[1])
-    else:
-        view.pan = (view.pan[0], view.pan[1] - step)
-
-
-def _map_scroll_grab_at(mouse_x: int, mouse_y: int, state: MinimapState, horizontal: bool = False) -> float:
-    """Return the cursor-to-camera edge offset in tree units.
-
-    Captured at press so the drag moves the camera by the same content delta
-    as the cursor, whatever the clipped thumb length is. Also used after a
-    trough click pages the view so the drag continues from the stepped
-    position instead of jumping back.
-    """
-    coord = _map_track_content_coord(mouse_x, mouse_y, state, horizontal)
-    if coord is None:
-        return 0.0
-    view = state.view
-    visible_l, visible_b, _visible_r, _visible_t = _minimap_world_rect(state, view.user_zoom, view.pan)
-    return coord - (visible_l if horizontal else visible_b)
-
-
-def _apply_map_scroll_drag(
-    mouse_x: int, mouse_y: int, grab: float, state: MinimapState, space=None, region=None, horizontal: bool = False
-) -> None:
-    """Pan the minimap so the dragged scrollbar thumb tracks the cursor.
-
-    *grab* is the content offset captured at press. Mapping the cursor back to
-    tree space and offsetting by *grab* moves the camera exactly with the
-    cursor, including while the thumb clips or grows at the bounds, so the
-    thumb and the framed view stay in lockstep.
-    """
-    coord = _map_track_content_coord(mouse_x, mouse_y, state, horizontal)
-    if coord is None:
-        return
-    view = state.view
-    transform = _get_minimap_transform(state, space, region)
-    scale = transform[2]
-    if scale <= 0:
-        return
-    tree_cx, tree_cy = transform[3], transform[4]
-    visible_l, visible_b, visible_r, visible_t = _minimap_world_rect(state, view.user_zoom, view.pan)
-    camera_start = coord - grab
-    if horizontal:
-        window = visible_r - visible_l
-        pan = (tree_cx - (camera_start + window / 2.0)) * scale
-        view.pan = (pan, view.pan[1])
-    else:
-        window = visible_t - visible_b
-        pan = (tree_cy - (camera_start + window / 2.0)) * scale
-        view.pan = (view.pan[0], pan)
 
 
 _CURSOR_MAP: dict[ResizeHandle, str] = {
@@ -1302,26 +1108,26 @@ class NODEMAP_OT_navigate(Operator):
                 self._redraw_ui()
             if self._list_scroll_pressed:
                 self._list_scroll_pressed = False
-                state.list.scrollbar_dragging = False
+                state.list.scrollbar.dragging = False
                 self._list_scroll_grab = 0.0
                 self._redraw_ui()
                 return {"RUNNING_MODAL"}
             if self._list_h_scroll_pressed:
                 self._list_h_scroll_pressed = False
-                state.list.h_scrollbar_dragging = False
+                state.list.h_scrollbar.dragging = False
                 self._list_h_scroll_grab = 0.0
                 self._redraw_ui()
                 return {"RUNNING_MODAL"}
             if self._map_scroll_pressed:
                 self._map_scroll_pressed = False
-                state.view.scrollbar_dragging = False
+                state.view.scrollbar.dragging = False
                 self._map_scroll_grab = 0.0
                 _clamp_pan_to_viewport(self._space, self._region, state)
                 self._redraw_ui()
                 return {"RUNNING_MODAL"}
             if self._map_h_scroll_pressed:
                 self._map_h_scroll_pressed = False
-                state.view.h_scrollbar_dragging = False
+                state.view.h_scrollbar.dragging = False
                 self._map_h_scroll_grab = 0.0
                 _clamp_pan_to_viewport(self._space, self._region, state)
                 self._redraw_ui()
@@ -1545,8 +1351,8 @@ class NODEMAP_OT_navigate(Operator):
             if v_bar and h_bar:
                 # The corner where the gutters meet belongs to the vertical bar.
                 h_bar = False
-            if v_bar and state.view.scrollbar_thumb is not None:
-                thumb = state.view.scrollbar_thumb
+            if v_bar and state.view.scrollbar.thumb is not None:
+                thumb = state.view.scrollbar.thumb
                 thumb_top = thumb[1]
                 if not (thumb_top <= self._mouse_y <= thumb_top + thumb[3]):
                     _map_scroll_page(
@@ -1554,11 +1360,11 @@ class NODEMAP_OT_navigate(Operator):
                     )
                 self._map_scroll_grab = _map_scroll_grab_at(self._mouse_x, self._mouse_y, state, False)
                 self._map_scroll_pressed = True
-                state.view.scrollbar_dragging = True
+                state.view.scrollbar.dragging = True
                 self._redraw_ui()
                 return {"RUNNING_MODAL"}
-            if h_bar and state.view.h_scrollbar_thumb is not None:
-                thumb = state.view.h_scrollbar_thumb
+            if h_bar and state.view.h_scrollbar.thumb is not None:
+                thumb = state.view.h_scrollbar.thumb
                 thumb_left = thumb[0]
                 if not (thumb_left <= self._mouse_x <= thumb_left + thumb[2]):
                     _map_scroll_page(
@@ -1566,7 +1372,7 @@ class NODEMAP_OT_navigate(Operator):
                     )
                 self._map_h_scroll_grab = _map_scroll_grab_at(self._mouse_x, self._mouse_y, state, True)
                 self._map_h_scroll_pressed = True
-                state.view.h_scrollbar_dragging = True
+                state.view.h_scrollbar.dragging = True
                 self._redraw_ui()
                 return {"RUNNING_MODAL"}
             if _in_list_zone(self._mouse_x, self._mouse_y, state):
@@ -1582,8 +1388,8 @@ class NODEMAP_OT_navigate(Operator):
                 if search_rect and _in_rect(self._mouse_x, self._mouse_y, search_rect):
                     self._list_search_pressed = True
                     return {"RUNNING_MODAL"}
-                scrollbar_track = state.list.scrollbar_track
-                scrollbar_thumb = state.list.scrollbar_thumb
+                scrollbar_track = state.list.scrollbar.track
+                scrollbar_thumb = state.list.scrollbar.thumb
                 if _list_scrollbar_hit(self._mouse_x, self._mouse_y, state) and scrollbar_track and scrollbar_thumb:
                     thumb_bottom_y = scrollbar_thumb[1] + scrollbar_thumb[3]
                     if scrollbar_thumb[1] <= self._mouse_y <= thumb_bottom_y:
@@ -1603,11 +1409,11 @@ class NODEMAP_OT_navigate(Operator):
                         scroll_offset = min(track_span * (1.0 - state.list.scroll / state.list.scroll_max), track_span)
                         self._list_scroll_grab = scrollbar_track[1] + scroll_offset + scrollbar_thumb[3] - self._mouse_y
                     self._list_scroll_pressed = True
-                    state.list.scrollbar_dragging = True
+                    state.list.scrollbar.dragging = True
                     self._redraw_ui()
                     return {"RUNNING_MODAL"}
-                h_track = state.list.h_scrollbar_track
-                h_thumb = state.list.h_scrollbar_thumb
+                h_track = state.list.h_scrollbar.track
+                h_thumb = state.list.h_scrollbar.thumb
                 if _list_h_scrollbar_hit(self._mouse_x, self._mouse_y, state) and h_track and h_thumb:
                     thumb_right_x = h_thumb[0] + h_thumb[2]
                     if h_thumb[0] <= self._mouse_x <= thumb_right_x:
@@ -1624,7 +1430,7 @@ class NODEMAP_OT_navigate(Operator):
                         scroll_offset = track_span * (state.list.h_scroll / state.list.h_scroll_max)
                         self._list_h_scroll_grab = self._mouse_x - (h_track[0] + scroll_offset)
                     self._list_h_scroll_pressed = True
-                    state.list.h_scrollbar_dragging = True
+                    state.list.h_scrollbar.dragging = True
                     self._redraw_ui()
                     return {"RUNNING_MODAL"}
                 group_target = self._list_group_node_at(self._mouse_x, self._mouse_y, state)
@@ -1996,22 +1802,22 @@ class NODEMAP_OT_navigate(Operator):
             resize.resize_apply_delta(self, context, event)
             self._redraw_ui()
             return {"RUNNING_MODAL"}
-        if self._list_scroll_pressed and state.list.scrollbar_dragging:
+        if self._list_scroll_pressed and state.list.scrollbar.dragging:
             _apply_list_scroll_drag(self._mouse_x, self._mouse_y, self._list_scroll_grab, state)
             self._redraw_ui()
             return {"RUNNING_MODAL"}
-        if self._list_h_scroll_pressed and state.list.h_scrollbar_dragging:
-            _apply_list_h_scroll_drag(self._mouse_x, self._mouse_y, self._list_h_scroll_grab, state)
+        if self._list_h_scroll_pressed and state.list.h_scrollbar.dragging:
+            _apply_list_scroll_drag(self._mouse_x, self._mouse_y, self._list_h_scroll_grab, state, horizontal=True)
             self._redraw_ui()
             return {"RUNNING_MODAL"}
-        if self._map_scroll_pressed and state.view.scrollbar_dragging:
+        if self._map_scroll_pressed and state.view.scrollbar.dragging:
             _apply_map_scroll_drag(
                 self._mouse_x, self._mouse_y, self._map_scroll_grab, state, self._space, self._region
             )
             _clamp_pan_to_viewport(self._space, self._region, state)
             self._redraw_ui()
             return {"RUNNING_MODAL"}
-        if self._map_h_scroll_pressed and state.view.h_scrollbar_dragging:
+        if self._map_h_scroll_pressed and state.view.h_scrollbar.dragging:
             _apply_map_scroll_drag(
                 self._mouse_x, self._mouse_y, self._map_h_scroll_grab, state, self._space, self._region, horizontal=True
             )
@@ -2052,12 +1858,12 @@ class NODEMAP_OT_navigate(Operator):
                     and _list_scrollbar_hit(self._mouse_x, self._mouse_y, state)
                     and state.interaction.hovered_handle != ResizeHandle.LIST
                 )
-                if state.list.hovered_scrollbar != over_bar:
-                    state.list.hovered_scrollbar = over_bar
+                if state.list.scrollbar.hovered != over_bar:
+                    state.list.scrollbar.hovered = over_bar
                     self._redraw_ui()
                 over_h_bar = in_list and _list_h_scrollbar_hit(self._mouse_x, self._mouse_y, state)
-                if state.list.hovered_h_scrollbar != over_h_bar:
-                    state.list.hovered_h_scrollbar = over_h_bar
+                if state.list.h_scrollbar.hovered != over_h_bar:
+                    state.list.h_scrollbar.hovered = over_h_bar
                     self._redraw_ui()
                 over_chip = _list_chip_at(self._mouse_x, self._mouse_y, state) if in_list else None
                 if state.list.hovered_chip != over_chip:
@@ -2107,19 +1913,19 @@ class NODEMAP_OT_navigate(Operator):
                 # frame button or the list zone takes precedence.
                 if in_minimap and not in_list and new_btn is None:
                     over_v_bar = _map_scrollbar_hit(self._mouse_x, self._mouse_y, state)
-                    if state.view.hovered_scrollbar != over_v_bar:
-                        state.view.hovered_scrollbar = over_v_bar
+                    if state.view.scrollbar.hovered != over_v_bar:
+                        state.view.scrollbar.hovered = over_v_bar
                         self._redraw_ui()
                     over_h_bar = _map_h_scrollbar_hit(self._mouse_x, self._mouse_y, state)
-                    if state.view.hovered_h_scrollbar != over_h_bar:
-                        state.view.hovered_h_scrollbar = over_h_bar
+                    if state.view.h_scrollbar.hovered != over_h_bar:
+                        state.view.h_scrollbar.hovered = over_h_bar
                         self._redraw_ui()
                 elif not in_minimap:
-                    if state.view.hovered_scrollbar:
-                        state.view.hovered_scrollbar = False
+                    if state.view.scrollbar.hovered:
+                        state.view.scrollbar.hovered = False
                         self._redraw_ui()
-                    if state.view.hovered_h_scrollbar:
-                        state.view.hovered_h_scrollbar = False
+                    if state.view.h_scrollbar.hovered:
+                        state.view.h_scrollbar.hovered = False
                         self._redraw_ui()
         if self._list_mmb_dragging and self._list_mmb_drag_start:
             dx = self._mouse_x - self._list_mmb_drag_start[0]
@@ -2730,14 +2536,14 @@ class NODEMAP_OT_navigate(Operator):
             state.buttons.pressed_button_id = None
             state.list.hovered_type_label = None
             state.interaction.hovered_node_id = None
-            state.view.hovered_scrollbar = False
-            state.view.scrollbar_dragging = False
-            state.view.hovered_h_scrollbar = False
-            state.view.h_scrollbar_dragging = False
-            state.list.hovered_scrollbar = False
-            state.list.scrollbar_dragging = False
-            state.list.hovered_h_scrollbar = False
-            state.list.h_scrollbar_dragging = False
+            state.view.scrollbar.hovered = False
+            state.view.scrollbar.dragging = False
+            state.view.h_scrollbar.hovered = False
+            state.view.h_scrollbar.dragging = False
+            state.list.scrollbar.hovered = False
+            state.list.scrollbar.dragging = False
+            state.list.h_scrollbar.hovered = False
+            state.list.h_scrollbar.dragging = False
             state.list.hovered_chip = None
             state.list.search_hovered = False
             state.list.search_cursor = 0
@@ -2977,12 +2783,12 @@ class NODEMAP_OT_navigate(Operator):
             self._state.list.hovered_type_label = None
             self._state.list.hovered_list_row = None
             self._state.interaction.hovered_node_id = None
-            self._state.list.hovered_scrollbar = False
-            self._state.list.scrollbar_dragging = False
-            self._state.view.hovered_scrollbar = False
-            self._state.view.scrollbar_dragging = False
-            self._state.view.hovered_h_scrollbar = False
-            self._state.view.h_scrollbar_dragging = False
+            self._state.list.scrollbar.hovered = False
+            self._state.list.scrollbar.dragging = False
+            self._state.view.scrollbar.hovered = False
+            self._state.view.scrollbar.dragging = False
+            self._state.view.h_scrollbar.hovered = False
+            self._state.view.h_scrollbar.dragging = False
             self._state.list.search_hovered = False
             self._state.list.search_esc_armed = False
             self._state.list.hovered_chip = None

@@ -9,6 +9,7 @@ from enum import StrEnum
 from typing import Any
 
 import bpy
+from bpy.types import Operator
 
 from .. import __package__ as base_package
 from .constants import CONTENT_PADDING
@@ -18,6 +19,9 @@ logger = logging.getLogger(base_package)
 
 Rect = tuple[float, float, float, float]
 Vec2 = tuple[float, float]
+# Type-list row hit rects: (x, y, w, h) plus the row label; child rows add the node name.
+RowHit = tuple[float, float, float, float, str]
+NodeRowHit = tuple[float, float, float, float, str, str]
 
 # Guard flag: set True during handle drags to suppress property update
 # callbacks, preventing tree_data invalidation and the resulting one-frame
@@ -48,6 +52,20 @@ class ResizeHandle(StrEnum):
     TOP_RIGHT = "TOP_RIGHT"
     BOTTOM_LEFT = "BOTTOM_LEFT"
     BOTTOM_RIGHT = "BOTTOM_RIGHT"
+
+
+@dataclass
+class ScrollbarState:
+    """Store hover, drag, and geometry for one scrollbar.
+
+    The draw pass records the track and thumb rects each frame; the modal
+    reads them for gutter hit-tests, grabbing, and thumb tracking.
+    """
+
+    hovered: bool = False
+    dragging: bool = False
+    thumb: Rect | None = None
+    track: Rect | None = None
 
 
 @dataclass
@@ -82,17 +100,10 @@ class ViewState:
     height_clamped: bool = False
     moving: bool = False
     snapped: bool = False
-    # Minimap scrollbar geometry and interaction: the draw pass records the
-    # track/thumb rects (right edge = vertical, top strip = horizontal) and
-    # the modal reads them for hover, grabbing, and panning.
-    hovered_scrollbar: bool = False
-    scrollbar_dragging: bool = False
-    hovered_h_scrollbar: bool = False
-    h_scrollbar_dragging: bool = False
-    scrollbar_thumb: Rect | None = None
-    scrollbar_track: Rect | None = None
-    h_scrollbar_thumb: Rect | None = None
-    h_scrollbar_track: Rect | None = None
+    # Scrollbar geometry and interaction: the draw pass records the
+    # track/thumb rects and the modal reads them for hover, grabbing, and panning.
+    scrollbar: ScrollbarState = field(default_factory=ScrollbarState)
+    h_scrollbar: ScrollbarState = field(default_factory=ScrollbarState)
 
 
 @dataclass
@@ -169,19 +180,13 @@ class ListState:
     follow_pending: str | None = None
     row_height: float = 16.0
     hovered_type_label: str | None = None
-    hovered_list_row: tuple | None = None
-    hovered_scrollbar: bool = False
-    scrollbar_dragging: bool = False
-    hovered_h_scrollbar: bool = False
-    h_scrollbar_dragging: bool = False
+    hovered_list_row: tuple[str, str] | None = None
+    scrollbar: ScrollbarState = field(default_factory=ScrollbarState)
+    h_scrollbar: ScrollbarState = field(default_factory=ScrollbarState)
     expanded: set[str] = field(default_factory=set)
-    row_rects: list[Rect] = field(default_factory=list)
-    node_rects: list[Rect] = field(default_factory=list)
+    row_rects: list[RowHit] = field(default_factory=list)
+    node_rects: list[NodeRowHit] = field(default_factory=list)
     toggle_rects: dict[str, Rect] = field(default_factory=dict)
-    scrollbar_thumb: Rect | None = None
-    scrollbar_track: Rect | None = None
-    h_scrollbar_thumb: Rect | None = None
-    h_scrollbar_track: Rect | None = None
     list_zone_rect: Rect | None = None
     # Row viewport of the type list (excludes toolbar and chips).
     list_view_rect: Rect | None = None
@@ -332,7 +337,7 @@ class MinimapState:
 
 
 _minimap_state: dict[int, MinimapState] = {}
-_minimap_window_operators: dict[int, Any] = {}
+_minimap_window_operators: dict[int, Operator] = {}
 _shared_tree_caches: dict[int, SharedTreeCache] = {}
 _registration_state: dict[str, bool] = {"done": False}
 

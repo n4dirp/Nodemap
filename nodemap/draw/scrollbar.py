@@ -169,10 +169,10 @@ def _draw_minimap_scrollbars(
     modal operator can hit-test, hover, and drag the bars.
     """
     view = state.view
-    view.scrollbar_thumb = None
-    view.scrollbar_track = None
-    view.h_scrollbar_thumb = None
-    view.h_scrollbar_track = None
+    view.scrollbar.thumb = None
+    view.scrollbar.track = None
+    view.h_scrollbar.thumb = None
+    view.h_scrollbar.track = None
 
     # Tuck the bars just inside the content rect: the outer CONTENT_PADDING
     # strip belongs to the resize handles, so keep the bars clear of it.
@@ -218,8 +218,8 @@ def _draw_minimap_scrollbars(
     # A scrollbar never disappears while its own drag is active: a follow-view
     # zoom step can grow the camera window past the whole extent, and the bar
     # must stay under the cursor until release.
-    drag_v = view.scrollbar_dragging
-    drag_h = view.h_scrollbar_dragging
+    drag_v = view.scrollbar.dragging
+    drag_h = view.h_scrollbar.dragging
     if not drag_v and not drag_h and fits_w and fits_h:
         return
     show_h = drag_h or not fits_w
@@ -231,11 +231,11 @@ def _draw_minimap_scrollbars(
         else:
             size_h = visible_w / bbox_w
             frac_h = min(max((v_left - bbox_l) / (bbox_w - visible_w), 0.0), 1.0)
-        active = view.hovered_h_scrollbar or view.h_scrollbar_dragging
+        active = view.h_scrollbar.hovered or view.h_scrollbar.dragging
         track_x = inner_l + chrome_inset
         track_y = map_y + chrome_inset
         track_len = inner_w - 2 * chrome_inset
-        view.h_scrollbar_thumb, view.h_scrollbar_track = _draw_scrollbar(
+        view.h_scrollbar.thumb, view.h_scrollbar.track = _draw_scrollbar(
             track_x,
             track_y,
             track_len,
@@ -258,12 +258,12 @@ def _draw_minimap_scrollbars(
         else:
             size_v = visible_h / bbox_h
             frac_v = min(max((v_bottom - bbox_b) / (bbox_h - visible_h), 0.0), 1.0)
-        active = view.hovered_scrollbar or view.scrollbar_dragging
+        active = view.scrollbar.hovered or view.scrollbar.dragging
         bar_thickness = _scrollbar_thickness(ui_scale, active)
         track_x = map_x + map_w - chrome_inset - bar_thickness
         track_y = inner_b + chrome_inset
         track_len = inner_h - 2 * chrome_inset
-        view.scrollbar_thumb, view.scrollbar_track = _draw_scrollbar(
+        view.scrollbar.thumb, view.scrollbar.track = _draw_scrollbar(
             track_x,
             track_y,
             track_len,
