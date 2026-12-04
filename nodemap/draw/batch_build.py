@@ -1011,8 +1011,11 @@ def _ensure_minimap_batches(
     # colors) each skip the batches they do not affect. Wires share the same
     # bake_scale as rects so the single content matrix scales both in lockstep;
     # no separate wire tolerance (a larger tolerance would desync wire/node
-    # scale between rebuilds).
-    if not wire_fresh:
+    # scale between rebuilds). The scale re-check matters: the sticky adoption
+    # above may have moved bake_scale after wire_fresh/style_fresh were
+    # computed, and a batch baked at the old scale must re-tessellate in this
+    # same frame instead of lagging one frame behind the content matrix.
+    if not wire_fresh or minimap_state.cache.wire_scale != bake_scale:
         logger.debug(
             "WIRE_BATCH rebuild: geometry_version=%d, curvature=%d, thickness=%.3f",
             shared.geometry_version,
@@ -1031,7 +1034,7 @@ def _ensure_minimap_batches(
         )
         minimap_state.cache.wire_key = wire_key
         minimap_state.cache.wire_scale = bake_scale
-    if not style_fresh:
+    if not style_fresh or minimap_state.cache.style_scale != bake_scale:
         logger.debug(
             "STYLE_BATCH rebuild: geometry_version=%d, style_version=%d, curvature=%d, thickness=%.3f",
             shared.geometry_version,
