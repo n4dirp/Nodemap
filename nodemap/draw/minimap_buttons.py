@@ -17,7 +17,7 @@ from ..core.constants import (
     BUTTON_ICON_SIZE,
     BUTTON_SIZE,
     CONTENT_PADDING,
-    ELEMENT_GAP,
+    LIST_MAP_GAP,
 )
 from ..core.state import MinimapState, Rect
 from ..core.theme import _alpha_mul
@@ -95,7 +95,7 @@ def _row_geometry(
         # placement.
         strip_h = min(list_width, map_h - 2 * CONTENT_PADDING * ui_scale)
         zone_bottom = map_y + map_h - CONTENT_PADDING * ui_scale - strip_h
-        top_y = round(zone_bottom - ELEMENT_GAP * ui_scale - size)
+        top_y = round(zone_bottom - LIST_MAP_GAP * ui_scale - size)
     else:
         top_y = round(map_y + map_h - padding - size)
     drag_x = round(map_x + map_w - padding - size)

@@ -14,8 +14,8 @@ from ..core.constants import (
     BORDER_POSITIONS,
     CONTENT_PADDING,
     CORNER_POSITIONS,
-    ELEMENT_GAP,
     FONT_SIZE,
+    LIST_MAP_GAP,
     MIN_MAP_WIDTH,
 )
 from ..core.helpers import (
@@ -544,12 +544,12 @@ def _draw_resize_handles(
         half_handle = thickness / 2.0
 
         if list_state.list_placement == "TOP":
-            x, y = zone_x, round(zone_y - ELEMENT_GAP * half_scale - half_handle)
+            x, y = zone_x, round(zone_y - LIST_MAP_GAP * ui_scale * half_scale - half_handle)
             w, h = zone_w, thickness
         else:  # LEFT
             view = state.view
             zone_right = view.rect[0] + view.inner_padding + list_state.list_width
-            x, y = round(zone_right + 1 + ELEMENT_GAP * half_scale - half_handle), zone_y
+            x, y = round(zone_right + LIST_MAP_GAP * ui_scale * half_scale - half_handle), zone_y
             w, h = thickness, zone_h
 
         _draw_pill(x, y, w, h, fill_color, mvp=mvp)

@@ -41,6 +41,13 @@ CONTENT_PADDING: int = 4
 # CONTENT_PADDING above.
 ELEMENT_GAP: int = 3
 
+# Width of the divider between the type list and the rest of the minimap. It
+# is wider than ELEMENT_GAP so the strip reads as separate from the map and
+# leaves a comfortable band to grab for resizing the list. The left placement
+# separates the zone from the node area; the top placement separates the strip
+# from the button row beneath it.
+LIST_MAP_GAP: int = 6
+
 # Single knob for the gap between the minimap and the editor region edges.
 # Breadcrumb and asset-shelf offsets derive from this plus their fixed heights.
 MINIMAP_MARGIN: int = 12

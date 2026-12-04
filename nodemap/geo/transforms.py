@@ -9,7 +9,7 @@ import bpy
 
 from .. import __package__ as base_package
 from ..core.constants import (
-    ELEMENT_GAP,
+    LIST_MAP_GAP,
     MAX_MAP_SCALE,
     MIN_MAP_FIT_ZOOM_OUT,
     MIN_MAP_HEIGHT,
@@ -45,7 +45,7 @@ def _list_placement(map_w: float, map_h: float, position: str = "AUTO") -> str:
 
 def _list_top_inset(list_width: float, ui_scale: float) -> float:
     """Return the top inset reserved by the list strip."""
-    return ELEMENT_GAP * ui_scale + list_width
+    return LIST_MAP_GAP * ui_scale + list_width
 
 
 def _min_map_height(settings, ui_scale: float, map_w: float, map_h: float) -> float:
@@ -140,7 +140,7 @@ def _get_map_content_rect_for_width(
         return map_x + padding, map_y + padding, max(map_w - 2 * padding, 1.0), max(map_h - padding - top_inset, 1.0)
     left_inset = padding + list_width
     if list_width > 0:
-        left_inset += ELEMENT_GAP * ui_scale
+        left_inset += LIST_MAP_GAP * ui_scale
     return (
         map_x + left_inset,
         map_y + padding,
