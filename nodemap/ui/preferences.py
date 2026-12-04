@@ -450,7 +450,7 @@ class NODEMAP_PG_settings(PropertyGroup):
     show_follow_view_button: BoolProperty(
         name="Follow View Button",
         description="Show a button in the minimap to toggle Follow View",
-        default=False,
+        default=True,
         update=_update_invalidate_batches,
     )
 
