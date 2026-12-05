@@ -99,10 +99,12 @@ def _update_redraw(self, context) -> None:
 
 
 def _update_invalidate_batches(self, context) -> None:
-    """Invalidate GPU batches only for display preference changes.
+    """Invalidate the content batches for display preference changes.
 
     Used when a setting affects how content is rendered but not what tree data
-    is needed. Preserves tree_data to avoid a flash from a full recompile.
+    is needed. Preserves tree_data to avoid a flash from a full recompile, and
+    keeps the wire batches baked: no display setting moves wire geometry, and a
+    rect change re-tessellates the wires on the next bake anyway.
     """
     if _suppress_update:
         return
@@ -111,7 +113,26 @@ def _update_invalidate_batches(self, context) -> None:
         from ..core.state import _minimap_state
 
         for state in _minimap_state.values():
-            state.cache.invalidate_batches_only()
+            state.cache.invalidate_content_batches()
+        redraw_ui("NODE_EDITOR")
+    except (ImportError, AttributeError):
+        pass
+
+
+def _update_invalidate_wires(self, context) -> None:
+    """Invalidate the wire batches for wire-shape preference changes.
+
+    Curvature and thickness change the tessellation and nothing else, so the
+    node, marker, and list batches stay as they are.
+    """
+    if _suppress_update:
+        return
+    try:
+        from ..core.helpers import redraw_ui
+        from ..core.state import _minimap_state
+
+        for state in _minimap_state.values():
+            state.cache.invalidate_wire_batches()
         redraw_ui("NODE_EDITOR")
     except (ImportError, AttributeError):
         pass
@@ -558,7 +579,7 @@ class NODEMAP_PG_settings(PropertyGroup):
         name="Custom Noodle Curving",
         description="Use a custom noodle curving value instead of the Blender theme value",
         default=False,
-        update=_update_invalidate_batches,
+        update=_update_invalidate_wires,
     )
     noodle_curving: IntProperty(
         name="Noodle Curving",
@@ -566,7 +587,7 @@ class NODEMAP_PG_settings(PropertyGroup):
         default=0,
         min=0,
         max=10,
-        update=_update_invalidate_batches,
+        update=_update_invalidate_wires,
     )
     wire_thickness: FloatProperty(
         name="Wire Thickness",
@@ -577,7 +598,7 @@ class NODEMAP_PG_settings(PropertyGroup):
         max=3.0,
         precision=2,
         step=0.1,
-        update=_update_invalidate_batches,
+        update=_update_invalidate_wires,
     )
     wire_opacity: FloatProperty(
         name="Wire Color Alpha",

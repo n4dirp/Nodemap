@@ -48,6 +48,58 @@ def _create_quad_indices(n: int) -> list[tuple[int, int, int]]:
     return indices
 
 
+# Upper bound on the per-tree label metrics cache. Keys carry the label text,
+# font, size, wrap width, and ui scale, so a tree drawn at a fixed zoom reuses
+# the same keys on every rebake; the cap bounds a zoom sweep that would
+# otherwise grow the cache with every size it passes through.
+_LABEL_METRICS_MAX_ENTRIES = 4096
+
+# Wrapped lines, per-line widths, per-line heights, line height, ascent height.
+LabelMetrics = tuple[list[str], list[float], list[float], float, float]
+
+
+def _label_metrics(
+    tree_data: dict,
+    ctx: "_BakeContext",
+    text: str,
+    font_size: int,
+    max_width: float,
+    max_lines: int = 3,
+) -> LabelMetrics:
+    """Return a label's wrapped lines with their measurements, cached per tree.
+
+    Wrapping and BLF measurement run per node per bake, and a rebake at the same
+    zoom measures the same text at the same size, so the results live on the
+    shared tree data keyed by everything the measurement depends on. A change of
+    ui scale or font size produces a different key rather than a stale hit, and
+    the cache is dropped once it grows past the cap.
+    """
+    cache = tree_data.get("label_metrics")
+    if cache is None:
+        cache = {}
+        tree_data["label_metrics"] = cache
+    elif len(cache) > _LABEL_METRICS_MAX_ENTRIES:
+        cache.clear()
+    key = (text, ctx.font_id, font_size, round(max_width, 2), round(ctx.ui_scale, 3), max_lines)
+    metrics = cache.get(key)
+    if metrics is not None:
+        return metrics
+    lines = _get_node_label_lines(text, ctx.font_id, font_size, max_width, max_lines)
+    blf.size(ctx.font_id, font_size)
+    measured = [blf.dimensions(ctx.font_id, line) for line in lines]
+    line_height = blf.dimensions(ctx.font_id, "Ay")[1] + 1
+    ascent_height = blf.dimensions(ctx.font_id, "A")[1]
+    metrics = (
+        lines,
+        [width for width, _ in measured],
+        [height for _, height in measured],
+        line_height,
+        ascent_height,
+    )
+    cache[key] = metrics
+    return metrics
+
+
 def _emit_quad(
     dst: dict,
     left: float,
@@ -315,24 +367,25 @@ def _emit_node(ctx: "_BakeContext", info: dict) -> None:
                 text_color = info["node_label_color"]
                 if label_type == "full":
                     font_size = max(6, min(int(11 * ctx.ui_scale), int(min(node_w, node_h) * 0.35)))
-                    lines = _get_node_label_lines(label_text, ctx.font_id, font_size, node_w - 4 * ctx.ui_scale, 3)
+                    lines, line_widths, _, line_h, ascent_h = _label_metrics(
+                        ctx.tree_data, ctx, label_text, font_size, node_w - 4 * ctx.ui_scale
+                    )
                     if lines:
-                        blf.size(ctx.font_id, font_size)
-                        line_h = blf.dimensions(ctx.font_id, "Ay")[1] + 1
-                        ascent_h = blf.dimensions(ctx.font_id, "A")[1]
                         text_block_h = (len(lines) - 1) * line_h + ascent_h
                         start_y = by + (node_h - text_block_h) / 2
                         for i, line in enumerate(lines):
-                            line_w, _ = blf.dimensions(ctx.font_id, line)
-                            label_x = bx + (node_w - line_w) / 2
+                            label_x = bx + (node_w - line_widths[i]) / 2
                             label_y = start_y + (len(lines) - 1 - i) * line_h
                             ctx.node_labels.append((ctx.font_id, line, label_x, label_y, text_color, font_size))
                 else:
                     font_size = max(6, min(int(11 * ctx.ui_scale), int(min(node_w, node_h) * 0.45)))
-                    blf.size(ctx.font_id, font_size)
-                    text_w, text_h = blf.dimensions(ctx.font_id, label_text)
-                    text_x = bx + (node_w - text_w) / 2
-                    text_y = by + (node_h - text_h) / 2
+                    # An infinite wrap width keeps the label on one line, so the
+                    # first width and height are the measured text extent.
+                    _, line_widths, line_heights, _, _ = _label_metrics(
+                        ctx.tree_data, ctx, label_text, font_size, math.inf
+                    )
+                    text_x = bx + (node_w - line_widths[0]) / 2
+                    text_y = by + (node_h - line_heights[0]) / 2
                     ctx.node_labels.append((ctx.font_id, label_text, text_x, text_y, text_color, font_size))
 
 
@@ -761,7 +814,19 @@ def _ensure_minimap_batches(
     # resize) is therefore a rebuild reason in its own right, not just an
     # indirect scale/anchor change — and it never counts as a zoom defer.
     rect = (map_x, map_y, map_w, map_h)
-    rect_changed = rect != minimap_state.cache.batch_rect
+    previous_rect = minimap_state.cache.batch_rect
+    rect_changed = rect != previous_rect
+    # True while the new window sits inside the margin the last bake was culled
+    # with: every node, wire, and label the new window can show is already in
+    # the baked geometry, so a resize can keep that bake for one more frame.
+    # An uninitialised previous rect (zero width) is never deferred.
+    rect_defer_safe = (
+        previous_rect[2] > 0.0
+        and rect[0] >= previous_rect[0] - CULL_MARGIN_PX
+        and rect[1] >= previous_rect[1] - CULL_MARGIN_PX
+        and rect[0] + rect[2] <= previous_rect[0] + previous_rect[2] + CULL_MARGIN_PX
+        and rect[1] + rect[3] <= previous_rect[1] + previous_rect[3] + CULL_MARGIN_PX
+    )
     # A settle bump changes only the compile generations, so wire freshness
     # must gate the early return too — otherwise wires stay frozen at their
     # pre-drag positions until an unrelated rebuild trigger fires. The regular
@@ -850,6 +915,25 @@ def _ensure_minimap_batches(
         and abs(scale - bake_scale) > SCALE_REBUILD_REL * max(bake_scale, 1e-6)
         and (now - minimap_state.cache.scale_last_change_ts) < ZOOM_SETTLE_MS
         and ZOOM_DEFER_RATIO_MIN * bake_scale <= scale <= ZOOM_DEFER_RATIO_MAX * bake_scale
+    ):
+        return
+    # A panel or list resize moves the cull window, which on its own forces a
+    # rebuild. While the new window stays inside the last bake's cull margin the
+    # geometry still covers it, so the gesture reuses the bake and only the
+    # frames that leave the margin — or the release, which clears batch_rect —
+    # pay for a rebuild. The scale must stay inside the sticky window: a resize
+    # that reframes also changes label sizes and culling density.
+    if (
+        key == minimap_state.cache.batch_key
+        and wire_fresh
+        and style_fresh
+        and not wire_drift_stale
+        and bake_scale > 0.0
+        and rect_changed
+        and rect_defer_safe
+        and abs(scale - bake_scale) <= SCALE_REBUILD_REL * max(bake_scale, 1e-6)
+        and abs(map_anchor_x - anchor_x) <= BATCH_DRIFT_PX
+        and abs(map_anchor_y - anchor_y) <= BATCH_DRIFT_PX
     ):
         return
 

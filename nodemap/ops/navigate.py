@@ -1016,7 +1016,7 @@ class NODEMAP_OT_navigate(Operator):
                 state.view.moving = False
                 state.view.snapped = False
                 state.buttons.pressed_button_id = None
-                state.cache.invalidate_batches_only()
+                state.cache.invalidate_content_batches()
                 self._redraw_ui()
                 return {"RUNNING_MODAL"}
             if self._list_width_dragging:
@@ -1027,7 +1027,7 @@ class NODEMAP_OT_navigate(Operator):
                 state.interaction.hovered_handle = None
                 context.window.cursor_modal_set("DEFAULT")
                 self._last_cursor = ""
-                state.cache.invalidate_batches_only()
+                state.cache.invalidate_content_batches()
                 self._redraw_ui()
                 return {"RUNNING_MODAL"}
             if state.interaction.pressed:
@@ -1159,7 +1159,7 @@ class NODEMAP_OT_navigate(Operator):
                 state.view.height_clamped = False
                 state.interaction.hovered_handle = None
                 state.interaction.resize_active = None
-                state.cache.invalidate_batches_only()
+                state.cache.invalidate_content_batches()
                 self._redraw_ui()
                 return {"RUNNING_MODAL"}
             if self._marquee_dragging:
@@ -1490,7 +1490,7 @@ class NODEMAP_OT_navigate(Operator):
                 state.interaction.hovered_handle = None
                 context.window.cursor_modal_set("DEFAULT")
                 self._last_cursor = ""
-                state.cache.invalidate_batches_only()
+                state.cache.invalidate_content_batches()
                 self._redraw_ui()
                 return {"RUNNING_MODAL"}
             if state.interaction.pressed:
@@ -1507,7 +1507,7 @@ class NODEMAP_OT_navigate(Operator):
                 state.view.height_clamped = False
                 state.interaction.hovered_handle = None
                 state.interaction.resize_active = None
-                state.cache.invalidate_batches_only()
+                state.cache.invalidate_content_batches()
                 self._redraw_ui()
                 return {"RUNNING_MODAL"}
             if self._marquee_dragging:
@@ -2478,7 +2478,7 @@ class NODEMAP_OT_navigate(Operator):
                 state.list.width_clamped = False
                 state.interaction.hovered_handle = None
                 state.interaction.resize_active = None
-                state.cache.invalidate_batches_only()
+                state.cache.invalidate_content_batches()
         if self._moving:
             self._moving = False
             self._move_start_mouse = None

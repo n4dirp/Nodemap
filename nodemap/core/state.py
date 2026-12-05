@@ -302,23 +302,25 @@ class RenderCache:
     scale_last_change_ts: float = 0.0
     _batches_dirty: bool = False
 
-    # Field categories for declarative invalidation.
-    _BATCH_FIELDS: tuple[str, ...] = (
+    # Field categories for declarative invalidation, split by what a rebuild
+    # costs. The wire batches are the only O(links) group: everything else is a
+    # per-node or per-list rebuild, so a change that cannot move wire geometry
+    # leaves them baked.
+    _RECT_FIELDS = (
         "backdrops_batch",
         "borders_batch",
         "frames_fill_batch",
         "frames_border_batch",
         "zone_fills_batch",
         "node_labels",
-        "wire_batches",
-        "wire_highlight_batch",
-        "marker_batch",
         "socket_batch",
         "reroute_batch",
         "batch_key",
         "batch_rect",
-        "wire_key",
-        "style_key",
+    )
+    _STYLE_FIELDS = ("wire_highlight_batch", "marker_batch", "style_key")
+    _WIRE_FIELDS = ("wire_batches", "wire_key")
+    _LIST_FIELDS = (
         "list_key",
         "list_entries",
         "list_layout",
@@ -328,6 +330,7 @@ class RenderCache:
         "list_swatches_border_batch",
         "list_chevrons",
     )
+    _BATCH_FIELDS = _RECT_FIELDS + _STYLE_FIELDS + _WIRE_FIELDS + _LIST_FIELDS
 
     def _reset_fields(self, field_names: tuple[str, ...]) -> None:
         """Reset the given fields to their default values."""
@@ -338,11 +341,28 @@ class RenderCache:
         for name in field_names:
             setattr(self, name, defaults[name])
 
+    def invalidate_content_batches(self) -> None:
+        """Clear the rect, style, and list batches but keep the wire batches.
+
+        Use for settings and gestures that repaint content without changing wire
+        geometry. Nothing is left stale behind: a panel rect change still
+        re-tessellates the wires on the next bake, because the cull window the
+        bake was cut against moved with it.
+        """
+        self._reset_fields(self._RECT_FIELDS + self._STYLE_FIELDS + self._LIST_FIELDS)
+
+    def invalidate_wire_batches(self) -> None:
+        """Clear the wire batches only, for curvature, thickness, or color changes."""
+        self._reset_fields(self._WIRE_FIELDS)
+
     def invalidate_batches_only(self) -> None:
-        """Clear GPU batch data for display-only preference changes.
+        """Clear every GPU batch and layout cache for display-only preference changes.
 
         Use when a setting affects rendering but not what tree data must be
-        compiled; the shared tree data and fingerprints are untouched.
+        compiled, or when the affected group is unknown; the shared tree data and
+        fingerprints are untouched. Prefer :meth:`invalidate_content_batches`
+        when wire geometry cannot change — the wire batches are the expensive
+        ones to rebuild.
         """
         self._reset_fields(self._BATCH_FIELDS)
 
