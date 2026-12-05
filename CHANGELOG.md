@@ -29,6 +29,7 @@
 - The list toggle, search bar, and type-list options now sit in a toolbar above the node list
 
 ### Fixed
+- Minimap scrollbars now keep panning the node editor once the map reaches its edge with Follow View on, instead of stopping dead at the end of the track
 - Clicking a row in the node list now updates the selection highlight right away, instead of sometimes staying stale until the mouse moves over another row
 - Adding, moving, or selecting nodes in the node editor now updates the minimap on its own, instead of sometimes staying stale until the pointer moves again
 - Selecting a type group in the node list, such as Reroute, now selects only that group instead of also dragging in overlapping frames, and no longer takes about a second

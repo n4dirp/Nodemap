@@ -3,7 +3,7 @@
 from ..core.constants import HANDLE_THICKNESS, SCROLLBAR_HIT_PAD
 from ..core.helpers import _get_ui_scale
 from ..core.state import MinimapState, ScrollbarState
-from ..geo.transforms import _get_minimap_transform, _minimap_world_rect
+from ..geo.transforms import _clamp_pan_to_viewport, _get_minimap_transform, _minimap_world_rect
 
 
 def _vertical_scrollbar_hit(
@@ -157,26 +157,47 @@ def _map_track_content_coord(mouse_x: int, mouse_y: int, state: MinimapState, ho
     return bounds[1] + (mouse_y - track_y) / track_len * (bounds[3] - bounds[1])
 
 
-def _map_scroll_page(state: MinimapState, direction: float, horizontal: bool = False, space=None, region=None) -> None:
+def _pan_map_by(state: MinimapState, delta_x: float, delta_y: float, space=None, region=None) -> tuple[float, float]:
+    """Pan the minimap by a delta and return the pan the follow-view clamp rejected.
+
+    A nonzero result means the viewport indicator is pinned against the map
+    border, so the caller forwards the rejected delta to the editor viewport.
+    The unclamped pan stays in state to keep the gesture cursor-locked; the
+    clamp is re-applied passively while drawing.
+    """
+    pan_before = state.view.pan
+    state.view.pan = (pan_before[0] + delta_x, pan_before[1] + delta_y)
+    _clamp_pan_to_viewport(space, region, state)
+    rejected_x = delta_x - (state.view.pan[0] - pan_before[0])
+    rejected_y = delta_y - (state.view.pan[1] - pan_before[1])
+    if rejected_x == 0.0 and rejected_y == 0.0:
+        return (0.0, 0.0)
+    state.view.pan = (pan_before[0] + delta_x, pan_before[1] + delta_y)
+    return (rejected_x, rejected_y)
+
+
+def _map_scroll_page(
+    state: MinimapState, direction: float, horizontal: bool = False, space=None, region=None
+) -> tuple[float, float]:
     """Pan the minimap by 80% of a window toward *direction* (+1 up/right).
 
     A trough click steps the view one window toward the click, then the press
-    continues as a thumb drag from the stepped position.
+    continues as a thumb drag from the stepped position. Returns the pan the
+    follow-view clamp rejected, which the caller forwards to the editor.
     """
     view = state.view
     transform = _get_minimap_transform(state, space, region)
     scale = transform[2]
     if scale <= 0:
-        return
+        return (0.0, 0.0)
     visible_l, visible_b, visible_r, visible_t = _minimap_world_rect(state, view.user_zoom, view.pan)
     window = visible_r - visible_l if horizontal else visible_t - visible_b
     if window <= 0:
-        return
+        return (0.0, 0.0)
     step = direction * 0.8 * window * scale
     if horizontal:
-        view.pan = (view.pan[0] - step, view.pan[1])
-    else:
-        view.pan = (view.pan[0], view.pan[1] - step)
+        return _pan_map_by(state, -step, 0.0, space, region)
+    return _pan_map_by(state, 0.0, -step, space, region)
 
 
 def _map_scroll_grab_at(mouse_x: int, mouse_y: int, state: MinimapState, horizontal: bool = False) -> float:
@@ -220,3 +241,31 @@ def _apply_map_scroll_drag(
         window = visible_t - visible_b
         pan = (tree_cy - (camera_start + window / 2.0)) * scale
         view.pan = (view.pan[0], pan)
+
+
+def _apply_map_scroll_drag_with_redirect(
+    mouse_x: int,
+    mouse_y: int,
+    grab: float,
+    state: MinimapState,
+    space=None,
+    region=None,
+    horizontal: bool = False,
+) -> tuple[float, float]:
+    """Pan the minimap from a scrollbar drag and return the pan the clamp rejected.
+
+    The drag is absolute, so a nonzero result is what the cursor asked for
+    beyond the map border while ``use_follow_view`` is on: the caller forwards
+    it to the editor viewport while the thumb stays pinned to the track end.
+    """
+    _apply_map_scroll_drag(mouse_x, mouse_y, grab, state, space, region, horizontal)
+    # The stored pan may already hold an unclamped value from an earlier event, so
+    # the excess is measured against the pan this event asks for, not against it.
+    pan_desired = state.view.pan
+    _clamp_pan_to_viewport(space, region, state)
+    rejected_x = pan_desired[0] - state.view.pan[0]
+    rejected_y = pan_desired[1] - state.view.pan[1]
+    if rejected_x == 0.0 and rejected_y == 0.0:
+        return (0.0, 0.0)
+    state.view.pan = pan_desired
+    return (rejected_x, rejected_y)

@@ -74,13 +74,14 @@ from . import resize, selection
 from .animations import AnimationController
 from .scrollbars import (
     _apply_list_scroll_drag,
-    _apply_map_scroll_drag,
+    _apply_map_scroll_drag_with_redirect,
     _list_h_scrollbar_hit,
     _list_scrollbar_hit,
     _map_h_scrollbar_hit,
     _map_scroll_grab_at,
     _map_scroll_page,
     _map_scrollbar_hit,
+    _pan_map_by,
 )
 
 logger = logging.getLogger(base_package)
@@ -1268,10 +1269,15 @@ class NODEMAP_OT_navigate(Operator):
                 thumb = state.view.scrollbar.thumb
                 thumb_top = thumb[1]
                 if not (thumb_top <= self._mouse_y <= thumb_top + thumb[3]):
-                    _map_scroll_page(
+                    rejected_x, rejected_y = _map_scroll_page(
                         state, -1.0 if self._mouse_y < thumb_top else 1.0, False, self._space, self._region
                     )
+                else:
+                    rejected_x, rejected_y = 0.0, 0.0
                 self._map_scroll_grab = _map_scroll_grab_at(self._mouse_x, self._mouse_y, state, False)
+                if rejected_x != 0.0 or rejected_y != 0.0:
+                    # The step ran into the map border, so the editor takes the remainder.
+                    self._redirect_to_view2d(context, -rejected_x, -rejected_y)
                 self._map_scroll_pressed = True
                 state.view.scrollbar.dragging = True
                 self._redraw_ui()
@@ -1280,10 +1286,14 @@ class NODEMAP_OT_navigate(Operator):
                 thumb = state.view.h_scrollbar.thumb
                 thumb_left = thumb[0]
                 if not (thumb_left <= self._mouse_x <= thumb_left + thumb[2]):
-                    _map_scroll_page(
+                    rejected_x, rejected_y = _map_scroll_page(
                         state, -1.0 if self._mouse_x < thumb_left else 1.0, True, self._space, self._region
                     )
+                else:
+                    rejected_x, rejected_y = 0.0, 0.0
                 self._map_h_scroll_grab = _map_scroll_grab_at(self._mouse_x, self._mouse_y, state, True)
+                if rejected_x != 0.0 or rejected_y != 0.0:
+                    self._redirect_to_view2d(context, -rejected_x, -rejected_y)
                 self._map_h_scroll_pressed = True
                 state.view.h_scrollbar.dragging = True
                 self._redraw_ui()
@@ -1725,17 +1735,20 @@ class NODEMAP_OT_navigate(Operator):
             self._redraw_ui()
             return {"RUNNING_MODAL"}
         if self._map_scroll_pressed and state.view.scrollbar.dragging:
-            _apply_map_scroll_drag(
+            rejected_x, rejected_y = _apply_map_scroll_drag_with_redirect(
                 self._mouse_x, self._mouse_y, self._map_scroll_grab, state, self._space, self._region
             )
-            _clamp_pan_to_viewport(self._space, self._region, state)
+            if rejected_x != 0.0 or rejected_y != 0.0:
+                # Pinned against the map border: the view keeps sliding along it.
+                self._redirect_to_view2d(context, -rejected_x, -rejected_y)
             self._redraw_ui()
             return {"RUNNING_MODAL"}
         if self._map_h_scroll_pressed and state.view.h_scrollbar.dragging:
-            _apply_map_scroll_drag(
+            rejected_x, rejected_y = _apply_map_scroll_drag_with_redirect(
                 self._mouse_x, self._mouse_y, self._map_h_scroll_grab, state, self._space, self._region, horizontal=True
             )
-            _clamp_pan_to_viewport(self._space, self._region, state)
+            if rejected_x != 0.0 or rejected_y != 0.0:
+                self._redirect_to_view2d(context, -rejected_x, -rejected_y)
             self._redraw_ui()
             return {"RUNNING_MODAL"}
         if self._marquee_dragging:
@@ -1865,16 +1878,11 @@ class NODEMAP_OT_navigate(Operator):
             else:
                 self._anim.smooth_velocity[0] = self._anim.smooth_velocity[0] * 0.6 + dx * 0.4
                 self._anim.smooth_velocity[1] = self._anim.smooth_velocity[1] * 0.6 + dy * 0.4
-            pan_before = state.view.pan
-            state.view.pan = (state.view.pan[0] + dx, state.view.pan[1] + dy)
-            _clamp_pan_to_viewport(self._space, self._region, state)
-            rejected_x = dx - (state.view.pan[0] - pan_before[0])
-            rejected_y = dy - (state.view.pan[1] - pan_before[1])
-            if (rejected_x != 0 or rejected_y != 0) and settings and settings.use_follow_view:
-                state.view.pan = (pan_before[0] + dx, pan_before[1] + dy)
+            rejected_x, rejected_y = _pan_map_by(state, dx, dy, self._space, self._region)
+            if rejected_x != 0.0 or rejected_y != 0.0:
+                # Pinned against the map border: forward the whole drag delta so the
+                # editor view keeps sliding while the indicator stays put.
                 self._redirect_to_view2d(context, -dx, -dy)
-            elif rejected_x != 0 or rejected_y != 0:
-                self._redirect_to_view2d(context, -int(rejected_x), -int(rejected_y))
             self._mmb_drag_start = (self._mouse_x, self._mouse_y)
             self._redraw_ui()
             return {"RUNNING_MODAL"}
