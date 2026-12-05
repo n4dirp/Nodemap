@@ -38,14 +38,39 @@ from .tree_compile import _resolve_wire_items
 logger = logging.getLogger(base_package)
 
 
+# Upper bound on the shared quad index cache. Every quad count a session passes
+# through gets one entry, so a zoom sweep would otherwise grow it without bound;
+# over the cap the whole cache is dropped, the same policy the label metrics use.
+_QUAD_INDEX_MAX_ENTRIES = 512
+
+_quad_indices: dict[int, list[tuple[int, int, int]]] = {}
+
+
 def _create_quad_indices(n: int) -> list[tuple[int, int, int]]:
-    """Return triangular indices for quad batches."""
+    """Return triangular indices for quad batches, shared per quad count.
+
+    The indices depend on nothing but the count, so every layer of the same size
+    reuses one list instead of rebuilding it on each bake. The list is shared,
+    never mutated: ``batch_for_shader`` copies the indices into its own GPU
+    buffer when the batch is created.
+    """
+    indices = _quad_indices.get(n)
+    if indices is not None:
+        return indices
     indices = []
     for i in range(n):
         base = i * 4
         indices.append((base, base + 1, base + 2))
         indices.append((base + 2, base + 3, base))
+    if len(_quad_indices) >= _QUAD_INDEX_MAX_ENTRIES:
+        _quad_indices.clear()
+    _quad_indices[n] = indices
     return indices
+
+
+def _clear_quad_indices() -> None:
+    """Drop the shared quad index cache (unload)."""
+    _quad_indices.clear()
 
 
 # Upper bound on the per-tree label metrics cache. Keys carry the label text,

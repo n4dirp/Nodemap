@@ -30,6 +30,7 @@ from .core.state import (
     _unregister_snapshot_refresh_timer,
 )
 from .core.theme import _srgb_to_linear
+from .draw.batch_build import _clear_quad_indices
 from .draw.icon_textures import _clear_icon_textures
 from .draw.overlay import draw_minimap
 from .ops.navigate import classes as operator_classes
@@ -139,6 +140,7 @@ def unregister():
     _cleanup_shared_tree_caches()
     _cleanup_button_hide_timers()
     _clear_icon_textures()
+    _clear_quad_indices()
     _srgb_to_linear.cache_clear()
     _registration_state["done"] = False
 
