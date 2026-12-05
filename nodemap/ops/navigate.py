@@ -2132,7 +2132,7 @@ class NODEMAP_OT_navigate(Operator):
                 if smooth:
                     rect = _compute_frame_all_rect(self._space, self._region, area_ptr)
                     if rect is not None:
-                        self._anim.start_frame_animation(context, rect)
+                        self._anim.start_frame_animation(context, rect, whole_tree=True)
                 else:
                     frame_all(self._space, self._region, area_ptr)
             case "VIEW":

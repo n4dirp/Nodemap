@@ -1002,6 +1002,7 @@ def draw_minimap() -> None:
             if state.view.framed_rect is not None:
                 state.tree_views[state.last_tree_ptr] = state.view.framed_rect
         saved = state.tree_views.get(tree_ptr)
+        restored = saved is not None
         if saved is None:
             # No saved framing — frame the whole tree for the new tree.
             from ..geo.framing import _compute_frame_all_rect
@@ -1014,6 +1015,9 @@ def draw_minimap() -> None:
             saved = _compute_frame_all_rect(space, region, area_ptr)
         if saved is not None:
             state.view.framed_rect = saved
+        # A fresh whole-tree frame tracks the tree bounds; a rect restored from
+        # another visit keeps the framing it was authored with.
+        state.view.framed_whole_tree = not restored
         state.view.framed_key = None
         state.last_tree_ptr = tree_ptr
 
@@ -1275,14 +1279,6 @@ def draw_minimap() -> None:
         content_rect=_get_map_content_rect(state),
         mvp=base_mvp,
     )
-
-    # Persist current view for this tree so it can be restored when revisiting.
-    try:
-        current_ptr = node_tree.as_pointer() if node_tree else None
-    except ReferenceError:
-        current_ptr = None
-    if current_ptr is not None:
-        state.tree_views[current_ptr] = (state.view.user_zoom, state.view.pan[0], state.view.pan[1])
 
     try:
         gpu.state.blend_set(original_blend if original_blend else "NONE")

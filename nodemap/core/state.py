@@ -100,6 +100,11 @@ class ViewState:
     # Content-rect size the last fit was made against; a difference means the
     # view must be re-fitted for this frame.
     framed_key: tuple[float, float] | None = None
+    # True while the framed rect is a whole-tree frame. The tree bounds carry a
+    # label margin that scales with the map height, so a frame fitted on one
+    # panel size leaves the other size's bounds a few pixels outside the view
+    # and raises the scrollbars; a re-fit then covers the current bounds too.
+    framed_whole_tree: bool = False
     # The (zoom, pan) pair the framing logic last wrote. Any other pair means
     # an interaction moved the view, which then becomes the framed rect.
     authored_view: tuple[float, Vec2] | None = None

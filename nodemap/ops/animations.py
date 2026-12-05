@@ -113,6 +113,7 @@ class AnimationController:
         "frame_anim_target_zoom",
         "frame_anim_target_pan",
         "frame_anim_target_rect",
+        "frame_anim_whole_tree",
         "frame_anim_inset_px",
         "frame_anim_progress",
         "frame_anim_total",
@@ -151,6 +152,7 @@ class AnimationController:
         self.frame_anim_target_zoom: float = 1.0
         self.frame_anim_target_pan: tuple[float, float] = (0.0, 0.0)
         self.frame_anim_target_rect: tuple[float, float, float, float] | None = None
+        self.frame_anim_whole_tree: bool = False
         self.frame_anim_inset_px: float = VIEW_INDICATOR_INSET_PX
         self.frame_anim_progress: float = 0.0
         self.frame_anim_total: float = 1.0
@@ -249,7 +251,7 @@ class AnimationController:
         if state and self.frame_anim_target_rect is not None:
             # Fit the target rect: same rule as every animation step, so the
             # landing frame does not jump.
-            _set_framed_rect(state, self.frame_anim_target_rect, self.frame_anim_inset_px)
+            _set_framed_rect(state, self.frame_anim_target_rect, self.frame_anim_inset_px, self.frame_anim_whole_tree)
             _mark_view_authored(state)
             _clamp_pan_to_viewport(op._space, op._region, state)
             # The final frame lands inside the zoom-settle window, which would
@@ -387,11 +389,14 @@ class AnimationController:
         context: Context,
         target_rect: tuple[float, float, float, float],
         inset_px: float = VIEW_INDICATOR_INSET_PX,
+        whole_tree: bool = False,
     ) -> None:
         """Begin a zoom+pan animation toward *target_rect* in tree coordinates.
 
         *inset_px* keeps the landed rect that many pixels inside the content
-        outline. The eased pair runs from the view it holds now to the fit of
+        outline and *whole_tree* marks the target as a whole-tree frame, so a
+        later content-rect change re-fits against the tree bounds as well.
+        The eased pair runs from the view it holds now to the fit of
         *target_rect*, so the first and last frames sit exactly on both ends.
         A view that already holds that fit lands without animating, which keeps
         a repeated frame action a no-op instead of a wobble.
@@ -416,7 +421,7 @@ class AnimationController:
         ):
             # Already framed: record the target as the framing rect and stop.
             # Nothing moved, so no batch rebuild is needed.
-            _set_framed_rect(state, target_rect, inset_px)
+            _set_framed_rect(state, target_rect, inset_px, whole_tree)
             _mark_view_authored(state)
             return
         self.frame_anim_progress = 0.0
@@ -425,6 +430,7 @@ class AnimationController:
         self.frame_anim_target_zoom = target_zoom
         self.frame_anim_target_pan = (target_pan[0], target_pan[1])
         self.frame_anim_target_rect = target_rect
+        self.frame_anim_whole_tree = whole_tree
         self.frame_anim_inset_px = inset_px
         self.frame_anim_total = self._total_frames(
             context, _smooth_view_fac(_minimap_world_rect(state, start_zoom, start_pan), target_rect)
@@ -434,6 +440,7 @@ class AnimationController:
         # does not change mid-animation, so the key still matches and the view
         # is only re-fitted when the animation lands.
         state.view.framed_rect = target_rect
+        state.view.framed_whole_tree = whole_tree
         state.view.framed_inset_px = inset_px
         self.create_timer(context)
 

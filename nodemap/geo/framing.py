@@ -73,7 +73,7 @@ def frame_all(
     if target is None:
         return
     minimap_state = _state(area_ptr)
-    _set_framed_rect(minimap_state, target)
+    _set_framed_rect(minimap_state, target, whole_tree=True)
     _mark_view_authored(minimap_state)
     # Force a batch rebuild on the next draw: the one-shot zoom/pan change must
     # re-bake nodes/text at the new scale immediately, not wait for a settle

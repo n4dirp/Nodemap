@@ -32,6 +32,7 @@
 - The list toggle, search bar, and type-list options now sit in a toolbar above the node list
 
 ### Fixed
+- Frame All no longer shows scrollbars over a few pixels after toggling the node list, which forced a second Frame All to hide them
 - Frame All and Frame Selected no longer jiggle the map when the view is already framed, and repeated Frame Selected no longer creeps the zoom out step by step
 - Hovering the minimap's resize border no longer also lights up the scrollbar underneath it, which could show a resize cursor and a scrollbar hover at the same time along the panel's right and bottom edges
 - Minimap scrollbars now keep panning the node editor once the map reaches its edge with Follow View on, instead of stopping dead at the end of the track

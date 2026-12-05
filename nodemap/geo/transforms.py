@@ -22,7 +22,7 @@ from ..core.constants import (
     ZONE_FILLET_SEGMENTS,
 )
 from ..core.helpers import _get_ui_scale, get_addon_preferences
-from ..core.state import MinimapState, _state
+from ..core.state import MinimapState, Rect, _state
 
 logger = logging.getLogger(base_package)
 
@@ -222,6 +222,16 @@ def _view_for_world_rect(
     return zoom, ((tree_cx - world_cx) * scale, (tree_cy - world_cy) * scale)
 
 
+def _union_rects(first: Rect, second: Rect) -> Rect:
+    """Return the smallest rect containing both *first* and *second*."""
+    return (
+        min(first[0], second[0]),
+        min(first[1], second[1]),
+        max(first[2], second[2]),
+        max(first[3], second[3]),
+    )
+
+
 def _framed_rect_from_view(minimap_state: MinimapState) -> tuple[float, float, float, float] | None:
     """Return the tree-space rect the running view shows, or None when unavailable."""
     view = minimap_state.view
@@ -236,19 +246,25 @@ def _framed_rect_from_view(minimap_state: MinimapState) -> tuple[float, float, f
     return _minimap_world_rect(minimap_state, view.user_zoom, view.pan)
 
 
-def _fit_framed_view(minimap_state: MinimapState, inset_px: float | None = None) -> bool:
-    """Fit the framed world rect into the current content rect.
+def _fit_framed_view(
+    minimap_state: MinimapState,
+    rect: Rect | None = None,
+    inset_px: float | None = None,
+) -> bool:
+    """Fit a world rect into the current content rect.
 
-    *inset_px* overrides the inset the framed rect was fitted with; the default
-    reuses it, so a re-fit keeps the original margin. Also records the content
-    size and the view pair the fit wrote, so an interaction-driven change can be
-    told apart from a fit.
+    *rect* overrides the framed rect; the default fits it. *inset_px* overrides
+    the inset the framed rect was fitted with; the default reuses it, so a
+    re-fit keeps the original margin. Also records the content size and the view
+    pair the fit wrote, so an interaction-driven change can be told apart from
+    a fit.
     """
     view = minimap_state.view
-    if view.framed_rect is None:
+    target = view.framed_rect if rect is None else rect
+    if target is None:
         return False
     inset = view.framed_inset_px if inset_px is None else inset_px
-    fitted = _view_for_world_rect(minimap_state, view.framed_rect, inset)
+    fitted = _view_for_world_rect(minimap_state, target, inset)
     if fitted is None:
         return False
     zoom, pan = fitted
@@ -270,21 +286,24 @@ def _set_framed_rect(
     minimap_state: MinimapState,
     rect: tuple[float, float, float, float],
     inset_px: float = VIEW_INDICATOR_INSET_PX,
+    whole_tree: bool = False,
 ) -> bool:
     """Remember *rect* as the framed world rect and fit it to the content rect.
 
     *inset_px* keeps the framed bounds that many pixels inside the content
-    outline and is remembered for later re-fits. Framing actions call this so
-    the same world rect is re-fitted when the type list or the panel changes the
-    content rect. The fit runs in follow view too:
-    an explicit frame must move the view, while the automatic re-fits leave
-    follow view to its per-draw dynamics.
+    outline and is remembered for later re-fits. *whole_tree* marks the rect as
+    a whole-tree frame, so a later content-rect change re-fits against the tree
+    bounds as well. Framing actions call this so the same world rect is re-fitted
+    when the type list or the panel changes the content rect. The fit runs in
+    follow view too: an explicit frame must move the view, while the automatic
+    re-fits leave follow view to its per-draw dynamics.
     """
     view = minimap_state.view
     view.framed_rect = (float(rect[0]), float(rect[1]), float(rect[2]), float(rect[3]))
     view.framed_inset_px = inset_px
+    view.framed_whole_tree = whole_tree
     view.framed_key = None
-    return _fit_framed_view(minimap_state, inset_px)
+    return _fit_framed_view(minimap_state, inset_px=inset_px)
 
 
 def _adopt_view_framing(minimap_state: MinimapState) -> None:
@@ -303,6 +322,7 @@ def _adopt_view_framing(minimap_state: MinimapState) -> None:
     if rect is None:
         return
     view.framed_rect = rect
+    view.framed_whole_tree = False
     view.framed_key = _content_size_key(minimap_state)
     _mark_view_authored(minimap_state)
 
@@ -316,7 +336,14 @@ def _refit_framed_view(minimap_state: MinimapState) -> None:
         _adopt_view_framing(minimap_state)
         return
     if view.framed_key != _content_size_key(minimap_state):
-        _fit_framed_view(minimap_state)
+        target = view.framed_rect
+        if view.framed_whole_tree:
+            # The bounds margin scales with the map height, so the panel size the
+            # list toggle lands on can carry wider bounds than the frame was
+            # fitted against. Cover both so the view never clips the bounds and
+            # raises the scrollbars over a few pixels.
+            target = _union_rects(target, view.tree_bounds)
+        _fit_framed_view(minimap_state, target)
 
 
 def _compute_base_map_geom(
