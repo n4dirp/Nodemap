@@ -16,6 +16,7 @@
 - A Layout panel in the Node Editor sidebar with the dock mode and position options
 
 ### Changed
+- Compact node labels now follow the same style as Blender's compact sidebar tabs: multi-word labels show the first letter of their first two words, single-word labels their first two letters, so `Reroute` shows as `Re` and `Name` as `Na`
 - Improved minimap responsiveness on large node trees: the tree is now re-read only when it changes instead of on every frame
 - Wheel scrolling and middle-drag panning now apply only over the node list rows, not over its toolbar or filter chips
 - The Unlinked filter and `[U]` marker now find nodes with no outgoing links, including dead ends with connected inputs, instead of only fully isolated nodes

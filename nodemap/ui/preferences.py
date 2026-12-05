@@ -512,7 +512,7 @@ class NODEMAP_PG_settings(PropertyGroup):
 
     compact_node_labels: BoolProperty(
         name="Compact Node Labels",
-        description="Display abbreviated initials instead of full node names",
+        description="Display abbreviated labels instead of full node names",
         default=True,
         update=_update_invalidate_all,
     )

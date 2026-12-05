@@ -13,8 +13,8 @@ from ..core.constants import (
     ZONE_IO_TRIM,
 )
 from ..core.helpers import (
+    _compact_node_label,
     _get_node_dims,
-    _get_node_initials,
 )
 from ..core.list_filter import (
     TRAIT_FRAME,
@@ -513,12 +513,12 @@ def _build_node_infos(
         if is_frame:
             frame_label = node.label
             if frame_label and show_frame_labels:
-                # Follow the node-label rule: initials while compact, the full
+                # Follow the node-label rule: compact while compact, the full
                 # label otherwise.
                 if compact_labels:
-                    initials = _get_node_initials(frame_label)
-                    if initials:
-                        frame_label = initials
+                    compact = _compact_node_label(frame_label)
+                    if compact:
+                        frame_label = compact
                 text_color = _alpha_mul(colors["node_text"], master_alpha)
                 frame_rgba = info["frame_color"]
                 bg_label_color = _srgb_to_linear((frame_rgba[0], frame_rgba[1], frame_rgba[2], 0.4 * master_alpha))
@@ -536,10 +536,10 @@ def _build_node_infos(
                     info["node_label_type"] = "full"
                     info["node_label_text"] = label
                 else:
-                    initials = _get_node_initials(label)
-                    if initials:
+                    compact = _compact_node_label(label)
+                    if compact:
                         info["node_label_type"] = "initials"
-                        info["node_label_text"] = initials
+                        info["node_label_text"] = compact
 
                 info["node_label_color"] = _alpha_mul(colors["node_text"], text_alpha * master_alpha)
 
@@ -960,8 +960,8 @@ def _compile_tree_data(shared: SharedTreeCache, node_tree, colors, settings, mas
                         if not compact_labels:
                             label_text = label
                         else:
-                            initials = _get_node_initials(label)
-                            label_text = initials if initials else label
+                            compact = _compact_node_label(label)
+                            label_text = compact if compact else label
                         if label_text:
                             mute_alpha = MUTE_ALPHA if getattr(node, "mute", False) else 1.0
                             text_color = _alpha_mul(colors["node_text"], mute_alpha * master_alpha)
