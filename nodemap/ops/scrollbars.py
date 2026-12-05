@@ -141,13 +141,24 @@ def _scrollbar_proximity(mouse_x: int, mouse_y: int, bar: ScrollbarState, inner:
     return round(proximity * SCROLLBAR_PROXIMITY_STEPS) / SCROLLBAR_PROXIMITY_STEPS
 
 
+def _map_resize_free_edge(state: MinimapState) -> float:
+    """Return the panel edge inset that keeps a scrollbar gutter off the resize band.
+
+    The resize border owns the outer ``HANDLE_THICKNESS`` band on every side, and
+    both hit-tests are inclusive, so clamping a gutter exactly on the band's inner
+    edge would leave one shared line where the cursor turns into a resize arrow
+    and the bar lights up at once. The gutter stops a pixel short of it instead.
+    """
+    return HANDLE_THICKNESS * _get_ui_scale() + 1.0
+
+
 def _map_scrollbar_hit(region_x: int, region_y: int, state: MinimapState) -> bool:
     """Return True when the cursor is over the minimap vertical scrollbar gutter.
 
     The gutter never crosses into the panel edge's resize band.
     """
     hit_pad = SCROLLBAR_HIT_PAD * _get_ui_scale()
-    edge = HANDLE_THICKNESS * _get_ui_scale()
+    edge = _map_resize_free_edge(state)
     map_x, _map_y, map_w, _map_h = state.view.rect
     clamp_right = map_x + map_w - edge
     return _vertical_scrollbar_hit(region_x, region_y, state.view.scrollbar, hit_pad, clamp_right)
@@ -159,7 +170,7 @@ def _map_h_scrollbar_hit(region_x: int, region_y: int, state: MinimapState) -> b
     The gutter never crosses into the panel edge's resize band.
     """
     hit_pad = SCROLLBAR_HIT_PAD * _get_ui_scale()
-    edge = HANDLE_THICKNESS * _get_ui_scale()
+    edge = _map_resize_free_edge(state)
     _map_x, map_y, _map_w, map_h = state.view.rect
     # Keep the whole gutter inside the panel's resize-free area: the
     # horizontal bar hugs the bottom edge, so the pad can reach the bottom

@@ -33,6 +33,7 @@
 
 ### Fixed
 - Frame All and Frame Selected no longer jiggle the map when the view is already framed, and repeated Frame Selected no longer creeps the zoom out step by step
+- Hovering the minimap's resize border no longer also lights up the scrollbar underneath it, which could show a resize cursor and a scrollbar hover at the same time along the panel's right and bottom edges
 - Minimap scrollbars now keep panning the node editor once the map reaches its edge with Follow View on, instead of stopping dead at the end of the track
 - Clicking a row in the node list now updates the selection highlight right away, instead of sometimes staying stale until the mouse moves over another row
 - Adding, moving, or selecting nodes in the node editor now updates the minimap on its own, instead of sometimes staying stale until the pointer moves again
