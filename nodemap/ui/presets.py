@@ -83,6 +83,8 @@ class NODEMAP_OT_preset(AddPresetBase, Operator):
         "settings.background_type",
         "settings.high_gradient",
         "settings.low_gradient",
+        "settings.use_custom_chrome_background",
+        "settings.chrome_background_color",
         "settings.show_text_shadow",
         "settings.show_node_colors",
         "settings.show_wire_color",

@@ -352,6 +352,24 @@ class NODEMAP_PG_settings(PropertyGroup):
         update=_update_invalidate_batches,
     )
 
+    use_custom_chrome_background: BoolProperty(
+        name="Panel Background",
+        description="Use a custom color for the area around the node map instead of the background color",
+        default=False,
+        update=_update_invalidate_batches,
+    )
+
+    chrome_background_color: FloatVectorProperty(
+        name="Panel Background Color",
+        description="Color of the area around the node map",
+        default=(0.188, 0.188, 0.188, 1.0),
+        size=4,
+        min=0.0,
+        max=1.0,
+        subtype="COLOR_GAMMA",
+        update=_update_invalidate_batches,
+    )
+
     show_text_shadow: BoolProperty(
         name="Text Outline",
         description="Draw an outline behind minimap text and a shadow behind type-list text",

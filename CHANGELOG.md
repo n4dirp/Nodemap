@@ -14,6 +14,7 @@
 - A translucent background behind the node list, search bar, and buttons that hides nodes underneath them
 - The Minimap toggle now switches to a dark icon on light themed buttons
 - A Layout panel in the Node Editor sidebar with the dock mode and position options
+- Panel Background option in the Theme settings to color the area around the node map separately from the node background
 
 ### Changed
 - Minimap and node list scrollbars now grow as the cursor nears them from the content side, instead of only once it is already over the bar

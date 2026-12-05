@@ -377,7 +377,7 @@ def _draw_chrome_background(
 ) -> None:
     """Fill the chrome zones, leaving the node content area uncovered."""
     inner_x, inner_y, inner_w, inner_h = _clamped_map_content_rect(state, map_x, map_y, map_w, map_h)
-    fill_color = _alpha_mul(colors["background"], 0.9 * master_alpha)
+    fill_color = _alpha_mul(colors["chrome_background"], 0.9 * master_alpha)
     if inner_w > 0 and inner_h > 0:
         _draw_filled_rounded_rect_with_hole(
             map_x,

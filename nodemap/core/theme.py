@@ -175,6 +175,10 @@ def _get_node_editor_theme_colors() -> dict[str, Any]:
         background = theme_background
         background_low = _color_contrast(theme_background, 0.6)
 
+    # The chrome zones (button row, list area, panel edges) cover stray nodes and
+    # follow the node background unless a dedicated color is set.
+    chrome_background = tuple(settings.chrome_background_color) if settings.use_custom_chrome_background else background
+
     selected = _theme_rgba("user_interface.wcol_regular.text_sel", (0.28, 0.45, 0.7, 1.0))
     if settings.use_custom_viewport_fill:
         active_view_color = tuple(settings.viewport_fill_color)
@@ -184,6 +188,7 @@ def _get_node_editor_theme_colors() -> dict[str, Any]:
     result = {
         "background": background,
         "background_low": background_low,
+        "chrome_background": chrome_background,
         "background_border": _theme_rgba("user_interface.wcol_toolbar_item.outline", (1.0, 1.0, 1.0, 0.08)),
         "node_backdrop": _theme_rgba("node_editor.node_backdrop", (0.188, 0.188, 0.188, 1.0)),
         "node_selected": _theme_rgba("node_editor.node_selected", (0.929, 0.341, 0.0, 1.0)),

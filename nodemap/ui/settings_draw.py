@@ -209,4 +209,10 @@ def _draw_theme_settings(layout, settings, advanced: bool = False) -> None:
         else:
             col.prop(settings, "high_gradient", text="Color")
 
+    row = col.row(heading="Panel")
+    row.prop(settings, "use_custom_chrome_background", text="")
+    sub = row.row(align=True)
+    sub.active = settings.use_custom_chrome_background
+    sub.prop(settings, "chrome_background_color", text="")
+
     col.prop(settings, "show_text_shadow", text="Text Outline")
