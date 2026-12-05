@@ -213,7 +213,6 @@ FONT_SIZE: int = 11
 BUTTON_SIZE: int = 20
 # Drawn glyph extent for the 32px button icon PNGs, in ui_scale units.
 BUTTON_ICON_SIZE: int = 16
-BUTTON_HOVER_ALPHA: float = 0.05
 
 # Minimap area kept free of the type list: left placement reserves horizontal
 # space, top placement reserves vertical space.

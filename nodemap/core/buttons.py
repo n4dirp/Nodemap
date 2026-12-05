@@ -201,29 +201,46 @@ def _row_xs(row_right_x: float, count: int, size: int) -> list[int]:
     return [origin_x + button_index * size for button_index in range(count)]
 
 
-def _row_hover_geometry(
-    button_x: float, button_w: float, index: int, count: int, hover_radius: float
+def _row_fill_geometry(
+    button_x: float,
+    button_w: float,
+    index: int,
+    count: int,
+    border_width: float,
+    radius: float,
 ) -> tuple[float, float, tuple[float, float, float, float]]:
-    """Return ``(hover_x, hover_width, radii)`` for a combined-row button overlay.
+    """Return ``(fill_x, fill_width, radii)`` for a combined-row button fill.
 
-    The overlay insets one pixel on both sides so it never paints over the
-    row's border strokes; only the row's external corners round.
+    The fill is inset by *border_width* on the row's outer edges and by half
+    of *border_width* at each seam, so the shared outline between adjacent
+    buttons is centered. Only the row's external corners round; seam corners
+    use ``border_width / 2`` to avoid overlapping fills.
     """
+    bw = border_width
+    half_bw = bw / 2.0
+    inner_radius = max(0.0, radius - bw)
+    seam_radius = max(0.0, half_bw)
+
+    # Horizontal insets: bw on outer edges, half_bw at seams.
+    left_inset = bw if index == 0 else half_bw
+    right_inset = bw if index == count - 1 else half_bw
+    fill_x = button_x + left_inset
+    fill_width = button_w - left_inset - right_inset
+
+    # Per-corner radii (TL, TR, BR, BL).
+    radii: list[float] = [0.0, 0.0, 0.0, 0.0]
     if index == 0:
-        return (button_x + 1, button_w - 2, (hover_radius, 0.0, 0.0, hover_radius))
+        radii[0] = inner_radius  # TL
+        radii[3] = inner_radius  # BL
     if index == count - 1:
-        return (button_x + 1, button_w - 2, (0.0, hover_radius, hover_radius, 0.0))
-    return (button_x + 1, button_w - 2, (0.0, 0.0, 0.0, 0.0))
+        radii[1] = inner_radius  # TR
+        radii[2] = inner_radius  # BR
+    # Seam corners get a small radius so fills don't overlap.
+    if index > 0:
+        radii[0] = seam_radius  # TL
+        radii[3] = seam_radius  # BL
+    if index < count - 1:
+        radii[1] = seam_radius  # TR
+        radii[2] = seam_radius  # BR
 
-
-def _row_radii(index: int, count: int, radius: float) -> tuple[float, float, float, float]:
-    """Return per-corner radii for a combined-row button (Blender align style).
-
-    Only the row's external corners round; inner corners stay square. Order
-    is top-left, top-right, bottom-right, bottom-left.
-    """
-    if index == 0:
-        return (radius, 0.0, 0.0, radius)
-    if index == count - 1:
-        return (0.0, radius, radius, 0.0)
-    return (0.0, 0.0, 0.0, 0.0)
+    return (fill_x, fill_width, (radii[0], radii[1], radii[2], radii[3]))

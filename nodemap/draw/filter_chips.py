@@ -3,10 +3,10 @@
 import blf
 import gpu
 
-from ..core.constants import BUTTON_HOVER_ALPHA, CHIP_GAP, CHIP_HEIGHT, CHIP_PAD_X, TYPE_LIST_FONT_ID
+from ..core.constants import CHIP_GAP, CHIP_HEIGHT, CHIP_PAD_X, TYPE_LIST_FONT_ID
 from ..core.list_filter import CHIP_LABELS, FILTER_CHIPS
 from ..core.state import MinimapState
-from ..core.theme import _alpha_mul
+from ..core.theme import _alpha_mul, _color_contrast
 from .gpu_draw import _draw_filled_rounded_rect, _draw_rounded_rect_border
 from .minimap_buttons import _resolve_button_theme
 
@@ -144,13 +144,12 @@ def _paint_chips(
     mvp=None,
 ) -> None:
     """Paint the chip chrome, hover overlays, and labels for the visible chips."""
-    # The chips share the regular button chrome: the wider fill radius keeps
-    # the anti-aliased edge smooth while the border keeps the base radius.
+    # The chips share the regular button chrome: border on the full rect,
+    # then fill inset by border_width with the same radius.
     theme = _resolve_button_theme(colors, master_alpha, ui_scale)
 
     active_fill = theme.regular_selected
     inactive_fill = theme.regular_bg
-    hover_fill = (1.0, 1.0, 1.0, BUTTON_HOVER_ALPHA * master_alpha)
     text_color = theme.regular_text_selected
     inactive_text = _alpha_mul(colors["regular_text"], _INACTIVE_TEXT_ALPHA * master_alpha)
 
@@ -158,15 +157,26 @@ def _paint_chips(
     # NONE, which would render later fills and text shadows as solid blocks.
     gpu.state.blend_set("ALPHA")
 
+    bw = theme.border_width
+    shadow_offset = round(1 * ui_scale)
+    shadow_height = round(1 * ui_scale)
+    shadow_color = (0, 0, 0, 0.15 * master_alpha)
     for chip, (chip_x, chip_y, chip_w, chip_h) in visible_rects:
         active = chip in state.list.chips
+        hovered = state.list.hovered_chip == chip and not active
+        if active:
+            fill = active_fill
+        elif hovered:
+            fill = _color_contrast(inactive_fill, 1.15)
+        else:
+            fill = inactive_fill
         _draw_filled_rounded_rect(
-            chip_x,
-            chip_y,
-            chip_w,
-            chip_h,
-            theme.fill_radius,
-            active_fill if active else inactive_fill,
+            chip_x + theme.radius,
+            chip_y - shadow_offset,
+            chip_w - 2 * theme.radius,
+            shadow_height,
+            0,
+            shadow_color,
             mvp=mvp,
         )
         _draw_rounded_rect_border(
@@ -176,21 +186,16 @@ def _paint_chips(
             chip_h,
             theme.radius,
             theme.regular_border,
-            theme.border_width,
+            bw,
             mvp=mvp,
         )
-
-    for chip, (chip_x, chip_y, chip_w, chip_h) in visible_rects:
-        active = chip in state.list.chips
-        if state.list.hovered_chip != chip or active:
-            continue
         _draw_filled_rounded_rect(
-            chip_x + 1,
-            chip_y + 1,
-            chip_w - 2,
-            chip_h - 2,
-            max(2.0, theme.fill_radius - 1),
-            hover_fill,
+            chip_x + bw,
+            chip_y + bw,
+            chip_w - 2 * bw,
+            chip_h - 2 * bw,
+            max(0.0, theme.radius - bw),
+            fill,
             mvp=mvp,
         )
 

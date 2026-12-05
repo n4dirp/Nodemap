@@ -47,7 +47,7 @@ def _scrollbar_corner_margin(ui_scale: float) -> float:
     The vertical bar hugs the right edge and the horizontal bar the bottom edge
     at the same inset, so one margin works for both corners.
     """
-    return CONTENT_PADDING * ui_scale + SCROLLBAR_INSET + _scrollbar_thickness(ui_scale, 1.0)
+    return CONTENT_PADDING * ui_scale + SCROLLBAR_INSET * ui_scale + _scrollbar_thickness(ui_scale, 1.0)
 
 
 def _scrollbar_track_color(colors: dict, master_alpha: float, grow: float) -> tuple:
@@ -188,7 +188,7 @@ def _draw_minimap_scrollbars(
 
     # Tuck the bars just inside the content rect: the outer CONTENT_PADDING
     # strip belongs to the resize handles, so keep the bars clear of it.
-    chrome_inset = CONTENT_PADDING * ui_scale + SCROLLBAR_INSET
+    chrome_inset = CONTENT_PADDING * ui_scale + SCROLLBAR_INSET * ui_scale
 
     if content_rect is None:
         inner_l = map_x + padding

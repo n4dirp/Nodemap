@@ -53,6 +53,7 @@ from ..core.state import MinimapState
 from ..core.theme import (
     _COLOR_TAG_TO_THEME_ATTR,
     _alpha_mul,
+    _color_contrast,
     _srgb_to_linear,
     _theme_rgba,
 )
@@ -1457,36 +1458,31 @@ def _draw_list_fills(
     if settings.show_search_bar and search_draw_h > 0:
         gpu.state.scissor_set(*zone_scissor)
 
+        shadow_offset = round(1 * ui_scale)
+        shadow_height = round(1 * ui_scale)
         _draw_filled_rounded_rect(
             search_x + radius,
-            search_pill_y - 1,
+            search_pill_y - shadow_offset,
             search_w - 2 * radius,
-            1,
+            shadow_height,
             0,
             (0, 0, 0, 0.15 * master_alpha),
             mvp=mvp,
         )
 
-        pill_fill_color = (
+        search_bw = 1.0 * ui_scale
+        base_fill = (
             _alpha_mul(colors["search_background_selected"], master_alpha)
             if state.list.search_focused
             else _alpha_mul(colors["search_background"], master_alpha)
         )
-        # Button-style fill radius (their fill uses radius * 1.5); the border
-        # below keeps the plain radius like the buttons do.
-        fill(search_x, search_pill_y, search_w, search_draw_h, radius * 1.5, pill_fill_color)
-
-        # Button-style hover fill, shown only while the box is not focused.
         if state.list.search_hovered and not state.list.search_focused:
-            fill(
-                search_x + 1,
-                search_pill_y + 1,
-                search_w - 2,
-                search_draw_h - 2,
-                max(2.0, radius * 1.5 - 1),
-                (1, 1, 1, 0.005 * master_alpha),
-            )
+            pill_fill_color = _color_contrast(base_fill, 1.15)
+        else:
+            pill_fill_color = base_fill
 
+        # Border first on the full rect, then fill inset by border_width
+        # with the same radius — both elements share the same roundness.
         border(
             search_x,
             search_pill_y,
@@ -1494,7 +1490,15 @@ def _draw_list_fills(
             search_draw_h,
             radius,
             _alpha_mul(colors["search_text_outline"], master_alpha),
-            0.5 * ui_scale,
+            search_bw,
+        )
+        fill(
+            search_x + search_bw,
+            search_pill_y + search_bw,
+            search_w - 2 * search_bw,
+            search_draw_h - 2 * search_bw,
+            max(0.0, radius - search_bw),
+            pill_fill_color,
         )
 
         gpu.state.scissor_set(*view_scissor)

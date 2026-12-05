@@ -8,25 +8,22 @@ from ..core.buttons import (
     BUTTONS,
     ButtonKind,
     _group_button_ids,
-    _row_hover_geometry,
-    _row_radii,
+    _row_fill_geometry,
     _row_xs,
 )
 from ..core.constants import (
-    BUTTON_HOVER_ALPHA,
     BUTTON_ICON_SIZE,
     BUTTON_SIZE,
     CONTENT_PADDING,
     LIST_MAP_GAP,
 )
 from ..core.state import MinimapState, Rect
-from ..core.theme import _alpha_mul
+from ..core.theme import _alpha_mul, _color_contrast
 from ..geo.transforms import _get_map_content_rect
 from .gpu_draw import (
     _draw_filled_rounded_rect,
     _draw_filled_rounded_rect_varying,
     _draw_rounded_rect_border,
-    _draw_rounded_rect_border_varying_sides,
     _draw_tinted_image,
 )
 from .icon_textures import _get_button_texture
@@ -44,10 +41,14 @@ class ButtonLayout:
 
 @dataclass(frozen=True)
 class ButtonTheme:
-    """Store resolved button colors and metrics for one frame."""
+    """Store resolved button colors and metrics for one frame.
+
+    Both the background fill and the border share *radius* for their
+    roundness. The fill is drawn inset by *border_width* inside the border
+    rect, so the inner corners naturally round to ``radius - border_width``.
+    """
 
     radius: float
-    fill_radius: float
     border_width: float
     tool_bg: tuple
     tool_border: tuple
@@ -239,8 +240,7 @@ def _resolve_button_theme(colors: dict, master_alpha: float, ui_scale: float) ->
     radius = colors["node_roundness"] * ui_scale
     return ButtonTheme(
         radius=radius,
-        fill_radius=radius * 1.2,
-        border_width=0.5 * ui_scale,
+        border_width=1.0 * ui_scale,
         tool_bg=_alpha_mul(colors["tool_inner"], master_alpha),
         tool_border=_alpha_mul(colors["tool_outline"], master_alpha),
         tool_pressed=_alpha_mul(colors["tool_selected"], master_alpha),
@@ -278,103 +278,132 @@ def _paint_buttons(
     else:
         targets = [button_id for button_id in BUTTON_ORDER if button_id in rects]
 
+    shadow_offset = round(1 * ui_scale)
+    shadow_height = round(1 * ui_scale)
     shadow_color = (0, 0, 0, 0.15 * master_alpha)
+    bw = theme.border_width
+
+    # Resolve the effective fill color for every target button.
+    fill_colors: dict[str, tuple] = {}
+    icon_colors: dict[str, tuple] = {}
+    for button_id in targets:
+        button_def = BUTTONS.get(button_id)
+        is_pressed = state.buttons.pressed_button_id == button_id
+        is_hovered = (not is_pressed) and state.buttons.hovered_button_id == button_id
+        if button_def is not None and button_def.kind == ButtonKind.REGULAR:
+            toggled = bool(button_def.toggle_attr and getattr(settings, button_def.toggle_attr, False))
+            base_fill = theme.regular_selected if toggled else theme.regular_bg
+            pressed_fill = theme.regular_selected
+            icon_color = theme.regular_text_selected if (toggled or is_pressed) else theme.regular_text
+        else:
+            base_fill = theme.tool_bg
+            pressed_fill = theme.tool_pressed
+            icon_color = theme.tool_text_selected if is_pressed else theme.tool_text
+        if is_pressed:
+            fill_colors[button_id] = pressed_fill
+        elif is_hovered:
+            fill_colors[button_id] = _color_contrast(base_fill, 1.15)
+        else:
+            fill_colors[button_id] = base_fill
+        icon_colors[button_id] = icon_color
+
+    # Draw row borders, seam lines, and fills.
     if only_id is None:
         for row_ids in layout.rows:
             row_x, row_y = rects[row_ids[0]][0], rects[row_ids[0]][1]
             row_w = len(row_ids) * layout.size
             _draw_filled_rounded_rect(
                 row_x + theme.radius,
-                row_y - 1,
+                row_y - shadow_offset,
                 row_w - 2 * theme.radius,
-                1,
+                shadow_height,
                 0,
                 shadow_color,
                 mvp=mvp,
             )
-            # Draw each button as its own box, edge-to-edge with no gap.
-            # Only the external corners round, inner corners meet square; each
-            # button's border is drawn on its own rect, so neighboring borders
-            # coincide at the seam and every interior is equally inset.
-            # Fills use the wider radius to keep anti-aliased edges smooth while
-            # borders keep the base radius. Buttons that have a left neighbor
-            # skip their left border stroke: two coincident strokes would stack
-            # into a heavy 2px seam, so the seam line is emitted once by the
-            # neighbor's right border only.
+            # Draw one border around the whole row, then each fill inset
+            # by border_width on the outer edges and by half the border
+            # width at each seam, so the shared outline is centered
+            # between adjacent buttons. A seam line is drawn at each
+            # internal boundary. Only the row's external corners round;
+            # seam corners use a small radius to avoid overlap.
+            row_h = rects[row_ids[0]][3]
+            _draw_rounded_rect_border(
+                row_x,
+                row_y,
+                row_w,
+                row_h,
+                theme.radius,
+                theme.tool_border,
+                bw,
+                mvp=mvp,
+            )
             for button_index, button_id in enumerate(row_ids):
                 button_x, button_y, button_w, button_h = rects[button_id]
-                fill_radii = _row_radii(button_index, len(row_ids), theme.fill_radius)
-                border_radii = _row_radii(button_index, len(row_ids), theme.radius)
-                _draw_filled_rounded_rect_varying(
-                    button_x, button_y, button_w, button_h, fill_radii, theme.tool_bg, mvp=mvp
+                fill_x, fill_w, fill_radii = _row_fill_geometry(
+                    button_x, button_w, button_index, len(row_ids), bw, theme.radius
                 )
-                _draw_rounded_rect_border_varying_sides(
-                    button_x,
-                    button_y,
-                    button_w,
-                    button_h,
-                    border_radii,
+                _draw_filled_rounded_rect_varying(
+                    fill_x,
+                    button_y + bw,
+                    fill_w,
+                    button_h - 2 * bw,
+                    fill_radii,
+                    fill_colors[button_id],
+                    mvp=mvp,
+                )
+            # Draw a seam line at each internal boundary between buttons.
+            for button_index in range(1, len(row_ids)):
+                seam_x = rects[row_ids[button_index]][0]
+                _draw_filled_rounded_rect(
+                    seam_x - bw / 2.0,
+                    row_y + bw,
+                    bw,
+                    row_h - 2 * bw,
+                    0,
                     theme.tool_border,
-                    theme.border_width,
-                    skip_left=button_index > 0,
                     mvp=mvp,
                 )
 
+    # Draw shadows and standalone button chrome.
     for button_id in targets:
         if button_id in layout.slots:
             continue
         button_x, button_y, button_w = rects[button_id][:3]
         _draw_filled_rounded_rect(
             button_x + theme.radius,
-            button_y - 1,
+            button_y - shadow_offset,
             button_w - 2 * theme.radius,
-            1,
+            shadow_height,
             0,
             shadow_color,
             mvp=mvp,
         )
+
     for button_id in targets:
+        if button_id in layout.slots:
+            continue
         button_def = BUTTONS.get(button_id)
         button_x, button_y, button_w, button_h = rects[button_id]
-        is_pressed = state.buttons.pressed_button_id == button_id
-        is_hovered = (not is_pressed) and state.buttons.hovered_button_id == button_id
-        standalone = button_id not in layout.slots
-        if button_def is not None and button_def.kind == ButtonKind.REGULAR:
-            toggled = bool(button_def.toggle_attr and getattr(settings, button_def.toggle_attr, False))
-            box_fill = theme.regular_selected if toggled else theme.regular_bg
-            box_border = theme.regular_border
-            pressed_fill = theme.regular_selected
-            icon_color = theme.regular_text_selected if (toggled or is_pressed) else theme.regular_text
-        else:
-            box_fill = theme.tool_bg
-            box_border = theme.tool_border
-            pressed_fill = theme.tool_pressed
-            icon_color = theme.tool_text_selected if is_pressed else theme.tool_text
-        if standalone:
-            _draw_filled_rounded_rect(button_x, button_y, button_w, button_h, theme.fill_radius, box_fill, mvp=mvp)
-            _draw_rounded_rect_border(
-                button_x, button_y, button_w, button_h, theme.radius, box_border, theme.border_width, mvp=mvp
-            )
-        if is_pressed or is_hovered:
-            fill_color = pressed_fill if is_pressed else (1, 1, 1, BUTTON_HOVER_ALPHA * master_alpha)
-            if not standalone:
-                # Only the row's external corners round, inner corners stay square.
-                hover_radius = max(2.0, theme.fill_radius - 1)
-                button_index, row_count = layout.slots[button_id]
-                hover_x, hover_width, hover_radii = _row_hover_geometry(
-                    button_x, button_w, button_index, row_count, hover_radius
-                )
-                _draw_filled_rounded_rect_varying(
-                    hover_x, button_y + 1, hover_width, button_h - 2, hover_radii, fill_color, mvp=mvp
-                )
-            else:
-                _draw_filled_rounded_rect(
-                    button_x + 1,
-                    button_y + 1,
-                    button_w - 2,
-                    button_h - 2,
-                    max(2.0, theme.fill_radius - 1),
-                    fill_color,
-                    mvp=mvp,
-                )
-        _paint_button_icon(button_id, button_x, button_y, button_w, icon_color, ui_scale, mvp=mvp)
+        is_regular = button_def is not None and button_def.kind == ButtonKind.REGULAR
+        box_border = theme.regular_border if is_regular else theme.tool_border
+        # Border first on the full rect, then fill inset by border_width
+        # with the same radius — both elements share the same roundness.
+        _draw_rounded_rect_border(button_x, button_y, button_w, button_h, theme.radius, box_border, bw, mvp=mvp)
+        _draw_filled_rounded_rect(
+            button_x + bw,
+            button_y + bw,
+            button_w - 2 * bw,
+            button_h - 2 * bw,
+            max(0.0, theme.radius - bw),
+            fill_colors[button_id],
+            mvp=mvp,
+        )
+        _paint_button_icon(button_id, button_x, button_y, button_w, icon_colors[button_id], ui_scale, mvp=mvp)
+
+    # Paint icons for row buttons (fills and border already drawn above).
+    if only_id is None:
+        for row_ids in layout.rows:
+            for button_id in row_ids:
+                button_x, button_y, button_w = rects[button_id][:3]
+                _paint_button_icon(button_id, button_x, button_y, button_w, icon_colors[button_id], ui_scale, mvp=mvp)
