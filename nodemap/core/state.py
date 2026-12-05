@@ -249,6 +249,53 @@ class SharedTreeCache:
 
 
 @dataclass
+class RebuildStats:
+    """Count and time batch rebuilds, by trigger reason.
+
+    Diagnostics only. The draw path counts a rebuild whenever a trigger fires
+    and times the work that rebuild does, so a slow frame can be attributed to
+    a trigger instead of inferred from the stage totals. A cached frame returns
+    long before any of this runs, so the steady path pays nothing.
+
+    Count tags: ``key``, ``rect``, ``scale``, ``drift``, ``wire_drift``, and
+    ``initial`` are the content-bake triggers (one rebuild can carry several);
+    ``content`` counts one content rebake, ``wires`` and ``markers`` the two
+    wire-side rebuilds, and ``invalidate`` an explicit cache reset.
+    """
+
+    counts: dict[str, int] = field(default_factory=dict)
+    microseconds: dict[str, float] = field(default_factory=dict)
+
+    def record(self, *tags: str) -> None:
+        """Count one rebuild under each of its *tags*."""
+        for tag in tags:
+            self.counts[tag] = self.counts.get(tag, 0) + 1
+
+    def record_time(self, stage: str, seconds: float) -> None:
+        """Add *seconds* of rebuild work to the running total for *stage*."""
+        self.microseconds[stage] = self.microseconds.get(stage, 0.0) + seconds * 1e6
+
+    def reset(self) -> None:
+        """Drop every count and duration."""
+        self.counts.clear()
+        self.microseconds.clear()
+
+    def tally(self) -> dict[str, Any]:
+        """Return a JSON-ready snapshot: rebuild counts and per-stage milliseconds."""
+        return {
+            "counts": dict(sorted(self.counts.items())),
+            "ms": {stage: round(value / 1000.0, 3) for stage, value in sorted(self.microseconds.items())},
+        }
+
+    def summary(self) -> str:
+        """Return a one-line summary of the tally for the debug log."""
+        counts = ", ".join(f"{tag}={count}" for tag, count in sorted(self.counts.items()))
+        times = ", ".join(f"{stage}={value / 1000.0:.1f}ms" for stage, value in sorted(self.microseconds.items()))
+        parts = [part for part in (counts, times) if part]
+        return "; ".join(parts) if parts else "no rebuilds"
+
+
+@dataclass
 class RenderCache:
     """Cache per-area GPU batches and type-list layout state."""
 
@@ -300,6 +347,9 @@ class RenderCache:
     last_seen_scale: float = 0.0
     # Monotonic timestamp in milliseconds of the last scale change.
     scale_last_change_ts: float = 0.0
+    # Rebuild tally for the debug log and the benchmark; not a batch field, so
+    # an invalidation keeps the history it is supposed to explain.
+    rebuild_stats: RebuildStats = field(default_factory=RebuildStats)
     _batches_dirty: bool = False
 
     # Field categories for declarative invalidation, split by what a rebuild
@@ -349,10 +399,12 @@ class RenderCache:
         re-tessellates the wires on the next bake, because the cull window the
         bake was cut against moved with it.
         """
+        self.rebuild_stats.record("invalidate")
         self._reset_fields(self._RECT_FIELDS + self._STYLE_FIELDS + self._LIST_FIELDS)
 
     def invalidate_wire_batches(self) -> None:
         """Clear the wire batches only, for curvature, thickness, or color changes."""
+        self.rebuild_stats.record("invalidate")
         self._reset_fields(self._WIRE_FIELDS)
 
     def invalidate_batches_only(self) -> None:
@@ -364,6 +416,7 @@ class RenderCache:
         when wire geometry cannot change — the wire batches are the expensive
         ones to rebuild.
         """
+        self.rebuild_stats.record("invalidate")
         self._reset_fields(self._BATCH_FIELDS)
 
 

@@ -104,7 +104,10 @@ def _draw_node_settings(layout, settings) -> None:
     col.prop(settings, "show_node_labels", text="Node Labels")
     if settings.show_frames:
         col.prop(settings, "show_frame_labels", text="Frame Labels")
-    col.prop(settings, "compact_node_labels", text="Compact Labels")
+
+    sub = col.row()
+    sub.active = settings.show_node_labels or settings.show_frame_labels
+    sub.prop(settings, "compact_node_labels", text="Compact Labels")
 
     layout.separator()
     col = layout.column(heading="Layout")

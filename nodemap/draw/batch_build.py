@@ -937,21 +937,36 @@ def _ensure_minimap_batches(
     ):
         return
 
+    # Short tags ride alongside the readable reasons so the tally counts one
+    # class of trigger per rebuild, whatever else fired in the same frame.
+    reason_tags: list[str] = []
     reasons = []
     if key != minimap_state.cache.batch_key:
+        reason_tags.append("key")
         reasons.append("batch_key mismatch")
     if not wire_fresh:
         reasons.append("wires stale")
     if not style_fresh:
         reasons.append("markers/highlights stale")
     if rect_changed:
+        reason_tags.append("rect")
         reasons.append("panel rect changed")
     if bake_scale <= 0.0 or abs(scale - bake_scale) > SCALE_REBUILD_REL * max(bake_scale, 1e-6):
+        reason_tags.append("scale")
         reasons.append(f"scale {bake_scale:.4f} -> {scale:.4f}")
     if abs(map_anchor_x - anchor_x) > BATCH_DRIFT_PX or abs(map_anchor_y - anchor_y) > BATCH_DRIFT_PX:
+        reason_tags.append("drift")
         reasons.append(f"drift ({map_anchor_x - anchor_x:.1f}, {map_anchor_y - anchor_y:.1f}) px")
     if wire_drift_stale:
+        reason_tags.append("wire_drift")
         reasons.append(f"wire drift ({wire_drift:.1f} px)")
+    if not reason_tags:
+        reason_tags.append("initial")
+    stats = minimap_state.cache.rebuild_stats
+    stats.record("content", *reason_tags)
+    # Covers the whole bake body, wire and marker stages included; those two are
+    # timed separately below so their share stays readable.
+    rebuild_start = time.perf_counter()
     logger.debug("BATCH_BUILD triggered: %s", ", ".join(reasons) if reasons else "initial")
 
     origin_x, origin_y = origin
@@ -1154,6 +1169,7 @@ def _ensure_minimap_batches(
             wire_thickness,
             not tree_fits,
         )
+        wire_start = time.perf_counter()
         _rebuild_wire_batches(
             minimap_state,
             tree_data,
@@ -1165,6 +1181,8 @@ def _ensure_minimap_batches(
             filter_names,
             None if tree_fits else (cull_left, cull_right, cull_bottom, cull_top),
         )
+        stats.record("wires")
+        stats.record_time("wires", time.perf_counter() - wire_start)
         minimap_state.cache.wire_key = wire_key
         minimap_state.cache.wire_scale = bake_scale
         minimap_state.cache.wire_anchor = (map_anchor_x, map_anchor_y)
@@ -1177,6 +1195,7 @@ def _ensure_minimap_batches(
             int(wire_curvature),
             wire_thickness,
         )
+        marker_start = time.perf_counter()
         _rebuild_marker_highlight_batches(
             minimap_state,
             tree_data,
@@ -1191,6 +1210,8 @@ def _ensure_minimap_batches(
             show_borders,
             _alpha_mul(node_outline, master_alpha) if node_outline else None,
         )
+        stats.record("markers")
+        stats.record_time("markers", time.perf_counter() - marker_start)
         minimap_state.cache.style_key = style_key
         minimap_state.cache.style_scale = bake_scale
 
@@ -1198,6 +1219,9 @@ def _ensure_minimap_batches(
     minimap_state.cache.batch_scale = bake_scale
     minimap_state.cache.batch_anchor = (map_anchor_x, map_anchor_y)
     minimap_state.cache.batch_rect = rect
+    elapsed = time.perf_counter() - rebuild_start
+    stats.record_time("content", elapsed)
+    logger.debug("BATCH rebuilt in %.2f ms (%s)", elapsed * 1000.0, stats.summary())
 
 
 def _convert_wire_endpoints(
