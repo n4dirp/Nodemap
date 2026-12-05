@@ -52,33 +52,53 @@ void main() {
 }
 """
 
-_FILL_FRAG_LINEAR_SRC = """
+# Gradients interpolate in sRGB and convert the result once. Mixing the
+# already-linear endpoints instead crushes the dark end of a light-to-dark
+# ramp into the last fifth of the rect, so the low color reads as missing.
+_SRGB_TO_LINEAR_SRC = """
+vec3 srgbToLinear(vec3 c) {
+    vec3 c01 = clamp(c, 0.0, 1.0);
+    vec3 low = c01 / 12.92;
+    vec3 high = pow((c01 + 0.055) / 1.055, vec3(2.4));
+    return mix(high, low, step(c01, vec3(0.04045)));
+}
+"""
+
+_FILL_FRAG_LINEAR_SRC = (
+    _SRGB_TO_LINEAR_SRC
+    + """
 float sdRoundRect(vec2 p, vec2 b, float r) {
     vec2 q = abs(p) - b + vec2(r);
     return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
 }
 void main() {
     float t = clamp(vUv.y / halfSize.y * 0.5 + 0.5, 0.0, 1.0);
-    vec3 colorMix = mix(colorBottom.rgb, colorTop.rgb, t);
+    vec3 colorMix = srgbToLinear(mix(colorBottom.rgb, colorTop.rgb, t));
     float dist = sdRoundRect(vUv, halfSize, radius);
     float alpha = 1.0 - smoothstep(0.0, 1.0, dist);
     fragColor = vec4(colorMix, mix(colorBottom.a, colorTop.a, t) * alpha);
 }
 """
+)
 
-_FILL_FRAG_VIGNETTE_SRC = """
+_FILL_FRAG_VIGNETTE_SRC = (
+    _SRGB_TO_LINEAR_SRC
+    + """
 float sdRoundRect(vec2 p, vec2 b, float r) {
     vec2 q = abs(p) - b + vec2(r);
     return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
 }
 void main() {
+    // Circular falloff normalized by the longer half-size, so the vignette keeps
+    // its round shape on a non-square rect instead of hugging the edges.
     float t = clamp(length(vUv) / max(halfSize.x, halfSize.y), 0.0, 1.0);
-    vec3 colorMix = mix(colorCenter.rgb, colorEdge.rgb, t);
+    vec3 colorMix = srgbToLinear(mix(colorCenter.rgb, colorEdge.rgb, t));
     float dist = sdRoundRect(vUv, halfSize, radius);
     float alpha = 1.0 - smoothstep(0.0, 1.0, dist);
     fragColor = vec4(colorMix, mix(colorCenter.a, colorEdge.a, t) * alpha);
 }
 """
+)
 
 _FILL_FRAG_VARYING_SRC = """
 float sdRoundRectVarying(vec2 p, vec2 b, vec4 r) {
@@ -1048,8 +1068,9 @@ def _draw_filled_rounded_rect_linear(x, y, width, height, radius, color_top, col
 
     shader.bind()
     shader.uniform_float("ModelViewProjectionMatrix", _translated_mvp(x + half_w, y + half_h, mvp))
-    shader.uniform_float("colorTop", _srgb_to_linear(color_top))
-    shader.uniform_float("colorBottom", _srgb_to_linear(color_bottom))
+    # sRGB endpoints: the shader interpolates and converts (see _SRGB_TO_LINEAR_SRC).
+    shader.uniform_float("colorTop", color_top)
+    shader.uniform_float("colorBottom", color_bottom)
     shader.uniform_float("halfSize", (half_w, half_h))
     shader.uniform_float("radius", radius)
     batch.draw(shader)
@@ -1066,8 +1087,9 @@ def _draw_filled_rounded_rect_vignette(x, y, width, height, radius, color_center
 
     shader.bind()
     shader.uniform_float("ModelViewProjectionMatrix", _translated_mvp(x + half_w, y + half_h, mvp))
-    shader.uniform_float("colorCenter", _srgb_to_linear(color_center))
-    shader.uniform_float("colorEdge", _srgb_to_linear(color_edge))
+    # sRGB endpoints: the shader interpolates and converts (see _SRGB_TO_LINEAR_SRC).
+    shader.uniform_float("colorCenter", color_center)
+    shader.uniform_float("colorEdge", color_edge)
     shader.uniform_float("halfSize", (half_w, half_h))
     shader.uniform_float("radius", radius)
     batch.draw(shader)
