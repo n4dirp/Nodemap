@@ -21,9 +21,11 @@ from .core.state import (
     _cleanup_shared_tree_caches,
     _ensure_area_states,
     _minimap_window_operators,
+    _register_file_loaded_handler,
     _register_snapshot_dirty_handler,
     _register_snapshot_refresh_timer,
     _registration_state,
+    _unregister_file_loaded_handler,
     _unregister_snapshot_dirty_handler,
     _unregister_snapshot_refresh_timer,
 )
@@ -94,6 +96,7 @@ def register():
 
     _ensure_area_states()
     _register_snapshot_dirty_handler()
+    _register_file_loaded_handler()
     _register_snapshot_refresh_timer()
 
     _registration_state["done"] = True
@@ -130,6 +133,7 @@ def unregister():
             pass
 
     _minimap_window_operators.clear()
+    _unregister_file_loaded_handler()
     _unregister_snapshot_dirty_handler()
     _unregister_snapshot_refresh_timer()
     _cleanup_shared_tree_caches()

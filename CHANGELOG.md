@@ -50,6 +50,7 @@
 - Node color changes now refresh on the minimap instead of keeping the previous color
 - Wires now follow nodes when a node is collapsed or a socket is hidden, instead of staying at their old positions while the selected-wire highlight moved
 - Wires no longer shift out of line with the nodes after moving a node and then changing the selection, muting, recoloring, or relabelling something else
+- Opening, reverting, or creating a file now resets the minimap to frame the new node tree, instead of keeping the previous file's zoom, pan, search, and filters
 
 ## [2.3.0] - 2026-11-09
 

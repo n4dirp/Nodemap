@@ -10,6 +10,7 @@ from enum import StrEnum
 from typing import Any
 
 import bpy
+from bpy.app.handlers import persistent
 from bpy.types import Operator
 
 from .. import __package__ as base_package
@@ -581,6 +582,106 @@ def _cleanup_area_states() -> None:
         del _shared_tree_caches[tree_ptr]
     if stale_tree_pointers:
         logger.debug("_cleanup_area_states: removed %d stale tree caches", len(stale_tree_pointers))
+
+
+def _reset_list_state(list_state: ListState) -> None:
+    """Clear the type list's search, chips, expansion, scroll, and animation state.
+
+    Every one of these names nodes of the tree the list was built for, so they
+    cannot survive a change of node tree.
+    """
+    list_state.anim_active = False
+    list_state.anim_target = -1.0
+    list_state.search_query = ""
+    list_state.search_cursor = 0
+    list_state.chips.clear()
+    list_state.chip_rects.clear()
+    list_state.hovered_chip = None
+    list_state.expanded.clear()
+    list_state.scroll = 0.0
+    list_state.h_scroll = 0.0
+    list_state.followed_active = None
+    list_state.follow_pending = None
+    list_state.matched_count = None
+    list_state.hovered_type_label = None
+    list_state.hovered_list_row = None
+    list_state.row_rects.clear()
+    list_state.node_rects.clear()
+    list_state.toggle_rects.clear()
+    list_state.visible_row_keys.clear()
+    list_state.visible_row_index_map.clear()
+
+
+def _reset_area_state_for_new_file(state: MinimapState) -> None:
+    """Reset one area's minimap state after a .blend file was loaded.
+
+    The compiled tree data, the GPU batches, and the saved per-tree framing all
+    belong to data-blocks the load just freed, so they are dropped and the view
+    is left to re-frame the new tree from scratch. The ``enabled`` flag and the
+    area's own identity survive: the area itself is still there.
+    """
+    _cancel_button_hide_timer(state)
+    state.shared = None
+    state.cache.invalidate_batches_only()
+    # Fields _BATCH_FIELDS does not cover: the bake generations and anchors the
+    # next bake compares against, plus the filter set the hover highlight reads.
+    state.cache.filter_names = None
+    state.cache.batch_scale = 0.0
+    state.cache.batch_anchor = (0.0, 0.0)
+    state.cache.batch_rect = (0.0, 0.0, 0.0, 0.0)
+    state.cache.wire_scale = 1.0
+    state.cache.wire_anchor = (0.0, 0.0)
+    state.cache.wire_unculled = False
+    state.cache.style_scale = 1.0
+    state.cache.scale_last_change_ts = 0.0
+    state.last_tree_ptr = None
+    state.tree_views.clear()
+    state.view = ViewState()
+    state.interaction = InteractionState()
+    _reset_list_state(state.list)
+    state.buttons.hovered_button_id = None
+    state.buttons.pressed_button_id = None
+    state.buttons.auto_hidden = False
+
+
+def _clear_file_loaded_state() -> None:
+    """Drop every cache built from the previous file (called from load_post).
+
+    Loading a .blend frees all of its data-blocks. The shared caches are keyed
+    by tree pointer and a freed pointer can be handed to the new file's tree,
+    so keeping them would draw the previous file's compile against the new
+    tree. Pending settle timers and the per-area GPU batches go with them.
+    """
+    for shared in _shared_tree_caches.values():
+        _unregister_pending_timer(shared)
+    _shared_tree_caches.clear()
+    for state in _minimap_state.values():
+        _reset_area_state_for_new_file(state)
+    logger.debug("file load: cleared shared tree caches and area batches")
+
+
+@persistent
+def _on_file_loaded(*_args) -> None:
+    """Clear the caches after a .blend file loads.
+
+    Marked persistent so Blender keeps the handler through the load that calls
+    it; a plain handler is dropped before it ever runs.
+    """
+    _clear_file_loaded_state()
+
+
+def _register_file_loaded_handler() -> None:
+    """Append the file-load cleanup handler to load_post."""
+    handlers = bpy.app.handlers.load_post
+    if _on_file_loaded not in handlers:
+        handlers.append(_on_file_loaded)
+
+
+def _unregister_file_loaded_handler() -> None:
+    """Remove the file-load cleanup handler (unload)."""
+    handlers = bpy.app.handlers.load_post
+    if _on_file_loaded in handlers:
+        handlers.remove(_on_file_loaded)
 
 
 def _ensure_area_states() -> None:
