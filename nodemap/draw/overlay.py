@@ -17,6 +17,7 @@ from ..core.constants import (
     FONT_SIZE,
     LIST_MAP_GAP,
     MIN_MAP_WIDTH,
+    PANEL_RADIUS_SCALE,
     SNAPSHOT_FALLBACK_SECS,
 )
 from ..core.helpers import (
@@ -329,7 +330,10 @@ def _draw_background(
 
     bg_color = _alpha_mul(colors["background"], master_alpha)
     bg_low_color = _alpha_mul(colors["background_low"], master_alpha)
-    panel_roundness = colors["panel_roundness"]
+    # The theme value is scale-free, like node_roundness, and this function hands
+    # the radius to every panel draw below, so scale it once here: the corners
+    # then grow with the borders and the node radii instead of staying fixed.
+    panel_roundness = colors["panel_roundness"] * ui_scale
     shadow_offset = 1
     # border_color = _alpha_mul(colors["background_border"], master_alpha)
     border_width = 0.5 * ui_scale
@@ -337,7 +341,7 @@ def _draw_background(
     if settings.background_type in ("LINEAR", "VIGNETTE"):
         # Keep a flat backdrop outside the node area; gradients only belong
         # behind the nodes, not behind the list or buttons.
-        _draw_filled_rounded_rect(map_x, map_y, map_w, map_h, panel_roundness * 1.2, bg_color, mvp=mvp)
+        _draw_filled_rounded_rect(map_x, map_y, map_w, map_h, panel_roundness * PANEL_RADIUS_SCALE, bg_color, mvp=mvp)
         inner_x, inner_y, inner_w, inner_h = _clamped_map_content_rect(state, map_x, map_y, map_w, map_h)
         if inner_w > 0 and inner_h > 0:
             if settings.background_type == "LINEAR":
@@ -349,7 +353,7 @@ def _draw_background(
                     inner_x, inner_y, inner_w, inner_h, panel_roundness, bg_color, bg_low_color, mvp=mvp
                 )
     else:
-        _draw_filled_rounded_rect(map_x, map_y, map_w, map_h, panel_roundness * 1.2, bg_color, mvp=mvp)
+        _draw_filled_rounded_rect(map_x, map_y, map_w, map_h, panel_roundness * PANEL_RADIUS_SCALE, bg_color, mvp=mvp)
     _draw_rounded_rect_border(
         map_x - shadow_offset,
         map_y - shadow_offset,
@@ -378,13 +382,16 @@ def _draw_chrome_background(
     """Fill the chrome zones, leaving the node content area uncovered."""
     inner_x, inner_y, inner_w, inner_h = _clamped_map_content_rect(state, map_x, map_y, map_w, map_h)
     fill_color = _alpha_mul(colors["chrome_background"], 0.9 * master_alpha)
+    # The outer radius matches the backdrop's, so the chrome covers the panel
+    # silhouette instead of cutting tighter corners inside it.
+    outer_radius = panel_roundness * PANEL_RADIUS_SCALE
     if inner_w > 0 and inner_h > 0:
         _draw_filled_rounded_rect_with_hole(
             map_x,
             map_y,
             map_w,
             map_h,
-            panel_roundness,
+            outer_radius,
             inner_x,
             inner_y,
             inner_w,
@@ -394,7 +401,7 @@ def _draw_chrome_background(
             mvp=mvp,
         )
     else:
-        _draw_filled_rounded_rect(map_x, map_y, map_w, map_h, panel_roundness, fill_color, mvp=mvp)
+        _draw_filled_rounded_rect(map_x, map_y, map_w, map_h, outer_radius, fill_color, mvp=mvp)
 
 
 def _draw_content_outline(
@@ -432,7 +439,9 @@ def _draw_moving_panel(
     """Draw the darkened panel fill and thin border shown while moving or resizing."""
     border_width = 1.5 * ui_scale
     border_color = _alpha_mul(colors["background_border"], master_alpha)
-    _draw_filled_rounded_rect(map_x, map_y, map_w, map_h, panel_roundness * 1.2, (0, 0, 0, 0.4 * master_alpha), mvp=mvp)
+    _draw_filled_rounded_rect(
+        map_x, map_y, map_w, map_h, panel_roundness * PANEL_RADIUS_SCALE, (0, 0, 0, 0.4 * master_alpha), mvp=mvp
+    )
     _draw_rounded_rect_border(map_x, map_y, map_w, map_h, panel_roundness, border_color, border_width, mvp=mvp)
 
 
@@ -529,7 +538,7 @@ def _draw_resize_handles(
 
     if resize_handle == ResizeHandle.LIST:
         _draw_filled_rounded_rect(
-            map_x, map_y, map_w, map_h, panel_roundness * 1.2, (0, 0, 0, 0.2 * master_alpha), mvp=mvp
+            map_x, map_y, map_w, map_h, panel_roundness * PANEL_RADIUS_SCALE, (0, 0, 0, 0.2 * master_alpha), mvp=mvp
         )
 
         list_state = state.list
@@ -638,7 +647,7 @@ def _draw_viewport_overlay(
                     map_y,
                     map_w,
                     map_h,
-                    panel_roundness,
+                    panel_roundness * PANEL_RADIUS_SCALE,
                     view_left,
                     view_bottom,
                     hole_width,
@@ -648,7 +657,9 @@ def _draw_viewport_overlay(
                     mvp=mvp,
                 )
             else:
-                _draw_filled_rounded_rect(map_x, map_y, map_w, map_h, panel_roundness, overlay, mvp=mvp)
+                _draw_filled_rounded_rect(
+                    map_x, map_y, map_w, map_h, panel_roundness * PANEL_RADIUS_SCALE, overlay, mvp=mvp
+                )
         finally:
             if scissor_temporarily_disabled:
                 gpu.state.scissor_test_set(True)
@@ -1188,6 +1199,12 @@ def draw_minimap() -> None:
         mvp=base_mvp,
     )
 
+    # The scissor clips node content to the panel interior. Everything after it
+    # is panel-fixed chrome and UI laid out inside the rect, so it paints
+    # unclipped: the chrome fill reaches the panel edge instead of stopping one
+    # pixel short of it.
+    _teardown_scissor(scissor_state)
+
     # Cover any nodes that strayed under the list, search header, or buttons
     # while keeping the framed node area clear.
     _draw_chrome_background(state, map_x, map_y, map_w, map_h, colors, master_alpha, panel_roundness, mvp=base_mvp)
@@ -1246,8 +1263,6 @@ def draw_minimap() -> None:
         current_ptr = None
     if current_ptr is not None:
         state.tree_views[current_ptr] = (state.view.user_zoom, state.view.pan[0], state.view.pan[1])
-
-    _teardown_scissor(scissor_state)
 
     try:
         gpu.state.blend_set(original_blend if original_blend else "NONE")

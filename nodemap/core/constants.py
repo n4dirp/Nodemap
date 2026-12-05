@@ -7,6 +7,12 @@ from __future__ import annotations
 # ---------------------------------------------------------------------------
 MIN_MAP_WIDTH: int = 160
 MIN_MAP_HEIGHT: int = 100
+# The panel's outer corner radius, as a factor of the theme's panel roundness.
+# Every fill that covers the whole panel rect uses it, so the backdrop and the
+# chrome zones share one silhouette: a chrome fill at the bare radius cuts
+# tighter corners than the panel behind it, which shows once the chrome has a
+# color of its own.
+PANEL_RADIUS_SCALE: float = 1.1
 # Minimum height while the type list sits on top and is open. The strip needs
 # room for its toolbar and at least one row above the reserved minimap area;
 # a shorter panel would push the list chrome into the buttons below. The chip

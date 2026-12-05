@@ -15,6 +15,9 @@ _INACTIVE_TEXT_ALPHA: float = 0.7
 # Alpha of the edge-fade veil at the cut side of the band, before the
 # master opacity is applied.
 _FADE_EDGE_ALPHA: float = 0.4
+# The veil ramps the panel chrome color in over the cut chips, so it dissolves
+# into the list zone instead of darkening the content under it.
+_VEIL_COLOR_KEY = "chrome_background"
 
 
 def _chip_row_height(ui_scale: float) -> float:
@@ -117,7 +120,7 @@ def _draw_filter_chips(
 
     try:
         _paint_chips(state, visible_rects, settings, colors, master_alpha, ui_scale, geo, mvp=mvp)
-        _paint_edge_fades(state, (band_x, band_y, band_w, band_h), master_alpha, ui_scale, mvp=mvp)
+        _paint_edge_fades(state, (band_x, band_y, band_w, band_h), colors, master_alpha, ui_scale, mvp=mvp)
     finally:
         if clipped:
             try:
@@ -224,15 +227,17 @@ def _paint_chips(
 def _paint_edge_fades(
     state: MinimapState,
     band: tuple[float, float, float, float],
+    colors: dict,
     master_alpha: float,
     ui_scale: float,
     mvp=None,
 ) -> None:
     """Paint a gradient veil over the chip row's cut edges while it scrolls.
 
-    The chips float over live minimap content, so the scissor cut cannot
-    dissolve into a flat background; a dark veil ramping to the band edge reads
-    as more content instead. Only edges that are actually cut off are veiled.
+    The chips float over live minimap content, so the scissor cut cannot simply
+    end; the panel chrome color ramps in over the cut chips, which reads as the
+    row dissolving into the list zone instead of more content. Only edges that
+    are actually cut off are veiled.
     """
     band_x, band_y, band_w, band_h = band
     fade_w = min(round(12.0 * ui_scale), int(band_w))
@@ -248,7 +253,7 @@ def _paint_edge_fades(
     # at this width, and a half-pixel overlap hides the anti-aliased seams.
     steps = fade_w
     step_w = fade_w / steps
-    edge_alpha = _FADE_EDGE_ALPHA * master_alpha
+    veil_rgb = colors[_VEIL_COLOR_KEY]
     for cut, origin_x, left_side in ((left_cut, band_x, True), (right_cut, band_x + band_w - fade_w, False)):
         if not cut:
             continue
@@ -260,6 +265,6 @@ def _paint_edge_fades(
                 step_w + 0.5,
                 band_h,
                 0,
-                (0.0, 0.0, 0.0, edge_alpha * strength),
+                _alpha_mul(veil_rgb, _FADE_EDGE_ALPHA * master_alpha * strength),
                 mvp=mvp,
             )
