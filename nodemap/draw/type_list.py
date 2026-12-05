@@ -13,12 +13,15 @@ from ..core.constants import (
     BUTTON_ICON_SIZE,
     BUTTON_SIZE,
     CHIP_HEIGHT,
+    CHROME_SHADOW_COLOR,
+    CHROME_SHADOW_DROP,
     CONTENT_PADDING,
     ELEMENT_GAP,
     LIST_COUNT_GAP,
     LIST_PAD_X,
     LIST_SWATCH,
     LIST_SWATCH_GAP,
+    OUTLINE_WIDTH,
     SCROLLBAR_INSET,
     SCROLLBAR_THICKNESS_HOVER,
     SEARCH_BAR_MAX_WIDTH,
@@ -32,6 +35,7 @@ from ..core.constants import (
 from ..core.helpers import (
     _get_type_list_width,
     _schedule_list_anim_redraw,
+    _text_cap_height,
 )
 from ..core.list_filter import (
     _ROW_CHILD,
@@ -1087,7 +1091,8 @@ def _compute_zone_geometry(
     toolbar_bottom = toolbar_top - toolbar_h
     search_bottom = toolbar_bottom
     search_draw_h = max(0.0, search_h)
-    search_pad_v = round((search_draw_h - line_h) / 2.0) + 1 if search_h > 0 else 0
+    cap_h = _text_cap_height(TYPE_LIST_FONT_ID, font_size)
+    search_pad_v = round((search_draw_h - cap_h) / 2.0) if search_h > 0 else 0
 
     # The toolbar floats above the panel: keep an ELEMENT_GAP space between
     # its bottom edge and the list background so the minimap shows through.
@@ -1183,13 +1188,16 @@ def _compute_zone_geometry(
     panel_h = max(content_top - zone_y, 0.0)
 
     if panel_h > 0:
+        # The drop shadow hangs below the panel by the shared chrome depth, so it
+        # reads the same at every interface scale.
+        shadow_drop = round(CHROME_SHADOW_DROP * ui_scale)
         _draw_filled_rounded_rect(
             zone_x + zone_radius,
-            zone_y - 1,
+            zone_y - shadow_drop,
             zone_w - 2 * zone_radius,
-            1,
+            shadow_drop,
             0,
-            (0, 0, 0, 0.15 * master_alpha),
+            _alpha_mul(CHROME_SHADOW_COLOR, master_alpha),
             mvp=mvp,
         )
         _draw_filled_rounded_rect(
@@ -1209,7 +1217,7 @@ def _compute_zone_geometry(
             panel_h,
             zone_radius,
             _alpha_mul(colors["background_border"], master_alpha),
-            0.5 * ui_scale,
+            OUTLINE_WIDTH * ui_scale,
             mvp=mvp,
         )
 
@@ -1269,7 +1277,10 @@ def _compute_zone_geometry(
         h_view_w = header_full_avail
         h_content_w = widest_header_plain
 
-    text_y_off = round((row_h - line_h) / 2)
+    # Center the cap box in the drawn row band: the row height keeps the
+    # "Ay" line box so descender-bearing labels still fit, but the baseline
+    # follows the glyph mass, which carries no descender of its own.
+    text_y_off = round((row_draw_h - cap_h) / 2)
 
     text_color = _alpha_mul(colors["outliner_text"], master_alpha)
     dim_color = _alpha_mul(colors["outliner_text"], 0.6 * master_alpha)
@@ -1315,12 +1326,14 @@ def _compute_zone_geometry(
         state.list.search_clear_hovered = False
 
     # Clips only the search section (fills and text); padded by 1px so the
-    # flush pill's border stroke is not cut at the zone edges.
+    # flush pill's border stroke is not cut at the zone edges. The bottom pad
+    # also carries the drop shadow, which hangs below the pill by its own depth.
+    shadow_drop = round(CHROME_SHADOW_DROP * ui_scale)
     zone_scissor = (
         int(search_x - 1),
-        int(search_bottom - 1),
+        int(search_bottom) - shadow_drop,
         max(0, int(search_w + 2)),
-        max(0, int(search_h + 2)),
+        max(0, int(search_h + 1 + shadow_drop)),
     )
 
     view_scissor = (
@@ -1448,7 +1461,7 @@ def _draw_list_fills(
     header_color = _header_type_color
 
     radius = colors["node_roundness"] * ui_scale
-    active_border_w = 0.5 * ui_scale
+    active_border_w = OUTLINE_WIDTH * ui_scale
 
     row_alternate_color = _alpha_mul(colors["outliner_row_alternate"], 0.2 * master_alpha)
 
@@ -1458,19 +1471,19 @@ def _draw_list_fills(
     if settings.show_search_bar and search_draw_h > 0:
         gpu.state.scissor_set(*zone_scissor)
 
-        shadow_offset = round(1 * ui_scale)
-        shadow_height = round(1 * ui_scale)
+        shadow_offset = round(CHROME_SHADOW_DROP * ui_scale)
+        shadow_height = shadow_offset
         _draw_filled_rounded_rect(
             search_x + radius,
             search_pill_y - shadow_offset,
             search_w - 2 * radius,
             shadow_height,
             0,
-            (0, 0, 0, 0.15 * master_alpha),
+            _alpha_mul(CHROME_SHADOW_COLOR, master_alpha),
             mvp=mvp,
         )
 
-        search_bw = 1.0 * ui_scale
+        search_bw = OUTLINE_WIDTH * ui_scale
         base_fill = (
             _alpha_mul(colors["search_background_selected"], master_alpha)
             if state.list.search_focused

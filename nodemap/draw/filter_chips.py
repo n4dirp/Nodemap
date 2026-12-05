@@ -3,7 +3,15 @@
 import blf
 import gpu
 
-from ..core.constants import CHIP_GAP, CHIP_HEIGHT, CHIP_PAD_X, TYPE_LIST_FONT_ID
+from ..core.constants import (
+    CHIP_GAP,
+    CHIP_HEIGHT,
+    CHIP_PAD_X,
+    CHROME_SHADOW_COLOR,
+    CHROME_SHADOW_DROP,
+    TYPE_LIST_FONT_ID,
+)
+from ..core.helpers import _text_cap_height
 from ..core.list_filter import CHIP_LABELS, FILTER_CHIPS
 from ..core.state import MinimapState
 from ..core.theme import _alpha_mul, _color_contrast
@@ -82,6 +90,11 @@ def _draw_filter_chips(
         return
 
     band_x, band_y, band_w, band_h = band
+    # The drop shadow hangs below the row, so the clip carries its depth or the
+    # band's bottom edge cuts the shadow away and nothing of it is visible.
+    shadow_drop = round(CHROME_SHADOW_DROP * ui_scale)
+    row_bottom = int(band_y) - shadow_drop
+    row_top = int(band_y + band_h)
     # The scissor state query is missing on some GPU backends; assume the
     # test is off when it cannot be read (the overlay guards the same way).
     scissor_was_active = False
@@ -96,11 +109,11 @@ def _draw_filter_chips(
         # Intersect with the minimap-internal scissor the overlay runs under.
         old_x, old_y, old_w, old_h = scissor_old
         clip_x = max(old_x, int(band_x))
-        clip_y = max(old_y, int(band_y))
+        clip_y = max(old_y, row_bottom)
         clip_w = min(old_x + old_w, int(band_x + band_w)) - clip_x
-        clip_h = min(old_y + old_h, int(band_y + band_h)) - clip_y
+        clip_h = min(old_y + old_h, row_top) - clip_y
     else:
-        clip_x, clip_y, clip_w, clip_h = (int(band_x), int(band_y), int(band_w), int(band_h))
+        clip_x, clip_y, clip_w, clip_h = int(band_x), row_bottom, int(band_w), row_top - row_bottom
 
     # Skip chips fully scrolled off the left edge; the right edge is cut by
     # the scissor below.
@@ -158,9 +171,9 @@ def _paint_chips(
     gpu.state.blend_set("ALPHA")
 
     bw = theme.border_width
-    shadow_offset = round(1 * ui_scale)
-    shadow_height = round(1 * ui_scale)
-    shadow_color = (0, 0, 0, 0.15 * master_alpha)
+    shadow_offset = round(CHROME_SHADOW_DROP * ui_scale)
+    shadow_height = shadow_offset
+    shadow_color = _alpha_mul(CHROME_SHADOW_COLOR, master_alpha)
     for chip, (chip_x, chip_y, chip_w, chip_h) in visible_rects:
         active = chip in state.list.chips
         hovered = state.list.hovered_chip == chip and not active
@@ -202,7 +215,7 @@ def _paint_chips(
     font_id = TYPE_LIST_FONT_ID
     font_size = geo["font_size"]
     blf.size(font_id, font_size)
-    _, line_h = blf.dimensions(font_id, "Ay")
+    cap_h = _text_cap_height(font_id, font_size)
 
     with_shadow = settings.show_text_shadow
     if with_shadow:
@@ -215,9 +228,9 @@ def _paint_chips(
         label = CHIP_LABELS[chip]
         text_w, _text_h = blf.dimensions(font_id, label)
         text_x = round(chip_x + (chip_w - text_w) / 2.0)
-        # The line box carries the font descent, so the no-descender chip
-        # labels sit 1px low without the optical correction the search text uses.
-        text_y = round(chip_y + (chip_h - line_h) / 2.0) + 1
+        # Center the cap box: chip labels carry no descender, and the baseline
+        # offset follows the glyph mass instead of a line box that includes one.
+        text_y = round(chip_y + (chip_h - cap_h) / 2.0)
         blf.position(font_id, text_x, text_y, 0)
         blf.color(font_id, *(text_color if active else inactive_text))
         blf.draw(font_id, label)

@@ -14,8 +14,10 @@ from ..core.buttons import (
 from ..core.constants import (
     BUTTON_ICON_SIZE,
     BUTTON_SIZE,
+    CHROME_SHADOW_COLOR,
     CONTENT_PADDING,
     LIST_MAP_GAP,
+    OUTLINE_WIDTH,
 )
 from ..core.state import MinimapState, Rect
 from ..core.theme import _alpha_mul, _color_contrast
@@ -240,7 +242,7 @@ def _resolve_button_theme(colors: dict, master_alpha: float, ui_scale: float) ->
     radius = colors["node_roundness"] * ui_scale
     return ButtonTheme(
         radius=radius,
-        border_width=1.0 * ui_scale,
+        border_width=OUTLINE_WIDTH * ui_scale,
         tool_bg=_alpha_mul(colors["tool_inner"], master_alpha),
         tool_border=_alpha_mul(colors["tool_outline"], master_alpha),
         tool_pressed=_alpha_mul(colors["tool_selected"], master_alpha),
@@ -280,7 +282,7 @@ def _paint_buttons(
 
     shadow_offset = round(1 * ui_scale)
     shadow_height = round(1 * ui_scale)
-    shadow_color = (0, 0, 0, 0.15 * master_alpha)
+    shadow_color = _alpha_mul(CHROME_SHADOW_COLOR, master_alpha)
     bw = theme.border_width
 
     # Resolve the effective fill color for every target button.

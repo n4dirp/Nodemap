@@ -12,11 +12,14 @@ from .. import __package__ as base_package
 from ..core.buttons import _visible_button_ids
 from ..core.constants import (
     BORDER_POSITIONS,
+    CHROME_SHADOW_COLOR,
+    CHROME_SHADOW_DROP,
     CONTENT_PADDING,
     CORNER_POSITIONS,
     FONT_SIZE,
     LIST_MAP_GAP,
     MIN_MAP_WIDTH,
+    OUTLINE_WIDTH,
     PANEL_RADIUS_SCALE,
     SNAPSHOT_FALLBACK_SECS,
 )
@@ -401,8 +404,23 @@ def _draw_content_outline(
     if inner_w <= 0 or inner_h <= 0:
         return
     radius = min(panel_roundness, inner_w / 2.0, inner_h / 2.0)
-    border_color = _alpha_mul(colors["background_border"], 0.5 * master_alpha)
-    _draw_rounded_rect_border(inner_x, inner_y, inner_w, inner_h, radius, border_color, 0.5 * ui_scale, mvp=mvp)
+    # Drop shadow under the framed content, matching the list-zone chrome. It
+    # paints first so the outline sits on top of it.
+    shadow_drop = round(CHROME_SHADOW_DROP * ui_scale)
+    if shadow_drop > 0:
+        _draw_filled_rounded_rect(
+            inner_x + radius,
+            inner_y - shadow_drop,
+            inner_w - 2 * radius,
+            shadow_drop,
+            0,
+            _alpha_mul(CHROME_SHADOW_COLOR, master_alpha),
+            mvp=mvp,
+        )
+    border_color = _alpha_mul(colors["background_border"], master_alpha)
+    _draw_rounded_rect_border(
+        inner_x, inner_y, inner_w, inner_h, radius, border_color, OUTLINE_WIDTH * ui_scale, mvp=mvp
+    )
 
 
 def _draw_moving_panel(
@@ -485,7 +503,9 @@ def _draw_moving_border(
     else:
         if not hovered_minimap:
             border_color = _alpha_mul(border_color, 0.2 * master_alpha)
-        _draw_rounded_rect_border(map_x, map_y, map_w, map_h, panel_roundness, border_color, 0.5 * ui_scale, mvp=mvp)
+        _draw_rounded_rect_border(
+            map_x, map_y, map_w, map_h, panel_roundness, border_color, OUTLINE_WIDTH * ui_scale, mvp=mvp
+        )
 
     if snapped and (snap_sides := _snap_sides_for(position)):
         snap_color = _alpha_mul(colors["regular_selected"], master_alpha)
@@ -1120,7 +1140,7 @@ def draw_minimap() -> None:
         map_w + 2,
         map_h + 2,
         panel_roundness,
-        (0, 0, 0, 0.15 * master_alpha),
+        _alpha_mul(CHROME_SHADOW_COLOR, master_alpha),
         0.5 * ui_scale,
         mvp=base_mvp,
     )

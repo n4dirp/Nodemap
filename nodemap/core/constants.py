@@ -173,9 +173,22 @@ TYPE_LIST_ASPECT_THRESHOLD: float = 1.0
 SEARCH_BAR_MIN_WIDTH: float = 64.0
 SEARCH_BAR_MAX_WIDTH: float = 116.0
 
+# Width of the outline strokes around the chrome elements (minimap panel, node
+# content area, type-list panel and its selected rows, search pill, buttons and
+# chips), in interface-scale units.
+OUTLINE_WIDTH: float = 0.75
+
+# Drop shadow under the chrome elements (minimap panel, content outline, button
+# row, filter chips, search pill, type list panel). The depth is in
+# interface-scale units and the paint clip for that chrome has to carry it, or
+# the scissor cuts the shadow away. The alpha is applied with the frame's master
+# opacity at each draw site.
+CHROME_SHADOW_DROP: int = 1
+CHROME_SHADOW_COLOR: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.2)
+
 # Quick-filter chip row metrics: fixed chip height (clear of the largest
 # type-list font), horizontal text padding, and the gap between chips.
-CHIP_HEIGHT: int = 16
+CHIP_HEIGHT: int = 18
 CHIP_PAD_X: float = 6.0
 CHIP_GAP: float = 3.0
 

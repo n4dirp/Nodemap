@@ -278,11 +278,12 @@ def _compact_node_label(label: str) -> str:
     A multi-word label keeps the first character of its first two words, and a
     single-word label keeps its first two characters, so ``Mix Shader`` becomes
     ``MS`` and ``Name`` becomes ``Na``. A leading symbol or emoji is kept on its
-    own, and the original casing is preserved.
+    own, and the original casing is preserved. A label with no visible text, such
+    as a whitespace-only custom label, returns an empty string.
     """
     label = label.strip()
     if not label:
-        return "?"
+        return ""
     # An emoji or symbol can span several bytes; Blender only treats it as its own
     # title when the first character takes more than two bytes of UTF-8.
     if len(label[0].encode("utf-8")) > 2:
@@ -293,6 +294,19 @@ def _compact_node_label(label: str) -> str:
     if len(words) > 1:
         return words[0][0] + words[1][0]
     return label[:2]
+
+
+def _text_cap_height(font_id: int, font_size: int) -> float:
+    """Return the cap height of a font at a size, for baseline-anchored centering.
+
+    ``blf.dimensions`` measures the glyph box from the baseline, so a probe with a
+    descender reports cap height plus that descender and centers one descender too
+    low — an error that grows with the font size. A caps-only probe keeps the box
+    entirely above the baseline, so ``(box_height - cap_height) / 2`` centers the
+    glyph mass the way Blender's own icon labels do.
+    """
+    blf.size(font_id, font_size)
+    return blf.dimensions(font_id, "A")[1]
 
 
 def _get_node_label_lines(label: str, font_id: int, font_size: int, max_width: float, max_lines: int = 3) -> list[str]:
