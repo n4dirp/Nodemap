@@ -1106,6 +1106,7 @@ class NODEMAP_OT_navigate(Operator):
             if self._list_child_pressed:
                 # The selection already ran on press; just consume the release
                 # so it does not fall through to the map click handler.
+                logger.debug("LIST release: child row %s consumed", self._list_child_pressed)
                 self._list_child_pressed = None
                 return {"RUNNING_MODAL"}
             if self._list_group_edit_pressed:
@@ -1131,6 +1132,7 @@ class NODEMAP_OT_navigate(Operator):
                 return {"RUNNING_MODAL"}
             if self._list_row_pressed:
                 # The selection already ran on press; consume the release.
+                logger.debug("LIST release: header row %s consumed", self._list_row_pressed)
                 self._list_row_pressed = None
                 return {"RUNNING_MODAL"}
             if self._resize_handle:
@@ -1355,6 +1357,7 @@ class NODEMAP_OT_navigate(Operator):
                     # release handler instead of the map click.
                     self._list_child_pressed = child_row
                     label, node_name = child_row
+                    logger.debug("LIST press: child row %s (type %s)", node_name, label)
                     state.request_immediate_compile()
                     if event.shift:
                         selection.apply_list_range(
@@ -1377,6 +1380,7 @@ class NODEMAP_OT_navigate(Operator):
                             # Armed only so the release is consumed by the
                             # release handler instead of the map click.
                             self._list_row_pressed = row_label
+                            logger.debug("LIST press: header row %s", row_label)
                             state.request_immediate_compile()
                             if event.shift:
                                 selection.apply_list_range(

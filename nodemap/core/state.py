@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import time
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from enum import StrEnum
@@ -12,7 +13,7 @@ import bpy
 from bpy.types import Operator
 
 from .. import __package__ as base_package
-from .constants import CONTENT_PADDING
+from .constants import CONTENT_PADDING, SNAPSHOT_FALLBACK_SECS, SNAPSHOT_REFRESH_INTERVAL
 from .helpers import get_addon_preferences, redraw_ui
 
 logger = logging.getLogger(base_package)
@@ -224,6 +225,10 @@ class SharedTreeCache:
     # the regular wires.
     geometry_version: int = 0
     style_version: int = 0
+    # Signature of the compiled wire endpoints. The compile measures this after
+    # every full recompile to decide the geometry bump, because a fingerprint
+    # slot cannot see every geometry edit (socket visibility, node collapse).
+    wire_signature: int = 0
     tree_ptr: int | None = None
     pending_timer: Any = None
     pending_timer_deadline: float = 0.0
@@ -277,6 +282,14 @@ class RenderCache:
     batch_rect: Rect = (0.0, 0.0, 0.0, 0.0)
     wire_key: Any = None
     wire_scale: float = 1.0
+    # View state at the last wire tessellation. Wire batches are culled
+    # against the cull window, so view drift is measured from here rather
+    # than from batch_anchor (which updates on every rebuild). wire_unculled
+    # is True when the whole tree fit inside the window at bake time: every
+    # wire is present, so drift cannot expose a missing wire and the drift
+    # trigger may be skipped until the next re-tessellation.
+    wire_anchor: Vec2 = (0.0, 0.0)
+    wire_unculled: bool = False
     # Gate for the marker + wire-highlight batches (style generation plus the
     # same wire parameters; markers also depend on show_borders).
     style_key: Any = None
@@ -351,14 +364,22 @@ class MinimapState:
         return shared.tree_data if shared is not None else None
 
     def request_immediate_compile(self) -> None:
-        """Flag the shared tree cache so the next draw compiles immediately."""
+        """Flag the shared tree cache so the next draw re-reads and compiles at once.
+
+        Selection changes never tag the depsgraph, so the snapshot dirty flag
+        has to be raised here too: without it the next draw reuses the cached
+        snapshot, the fingerprint looks unchanged, and the compile is skipped.
+        The flag is consumed by the snapshot read, so it costs one tree walk.
+        """
         shared = self.shared
         if shared is not None:
             shared.force_immediate = True
+            shared.snapshot_dirty = True
 
 
 _minimap_state: dict[int, MinimapState] = {}
 _minimap_window_operators: dict[int, Operator] = {}
+_snapshot_refresh_timer: Any = None
 _shared_tree_caches: dict[int, SharedTreeCache] = {}
 _registration_state: dict[str, bool] = {"done": False}
 
@@ -412,6 +433,47 @@ def _unregister_snapshot_dirty_handler() -> None:
     handlers = bpy.app.handlers.depsgraph_update_post
     if _mark_snapshots_dirty in handlers:
         handlers.remove(_mark_snapshots_dirty)
+
+
+def _minimap_refresh_tick() -> float | None:
+    """Redraw the areas whose cached tree snapshot has aged past the fallback window.
+
+    The snapshot cache is only re-read from a draw, so an edit the depsgraph
+    never announces would leave the minimap frozen on its last frame until some
+    unrelated event tags a redraw. Redrawing the aged areas bounds that lag to
+    the fallback window instead of leaving it open-ended.
+    """
+    now = time.perf_counter()
+    for area_ptr, state in _minimap_state.items():
+        shared = state.shared
+        if not state.enabled or shared is None or shared.snapshot is None:
+            continue
+        if now - shared.snapshot_ts >= SNAPSHOT_FALLBACK_SECS:
+            redraw_ui("NODE_EDITOR", area_ptr, log=False)
+    return SNAPSHOT_REFRESH_INTERVAL
+
+
+def _register_snapshot_refresh_timer() -> None:
+    """Start the repeating snapshot refresh timer, replacing any earlier one."""
+    global _snapshot_refresh_timer
+    _unregister_snapshot_refresh_timer()
+    try:
+        bpy.app.timers.register(_minimap_refresh_tick, first_interval=SNAPSHOT_REFRESH_INTERVAL)
+        _snapshot_refresh_timer = _minimap_refresh_tick
+    except (RuntimeError, ValueError):
+        _snapshot_refresh_timer = None
+
+
+def _unregister_snapshot_refresh_timer() -> None:
+    """Stop the snapshot refresh timer (unload)."""
+    global _snapshot_refresh_timer
+    if _snapshot_refresh_timer is None:
+        return
+    try:
+        bpy.app.timers.unregister(_snapshot_refresh_timer)
+    except (ValueError, RuntimeError):
+        pass
+    _snapshot_refresh_timer = None
 
 
 def _cancel_button_hide_timer(state: MinimapState) -> None:

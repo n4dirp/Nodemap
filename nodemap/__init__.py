@@ -22,8 +22,10 @@ from .core.state import (
     _ensure_area_states,
     _minimap_window_operators,
     _register_snapshot_dirty_handler,
+    _register_snapshot_refresh_timer,
     _registration_state,
     _unregister_snapshot_dirty_handler,
+    _unregister_snapshot_refresh_timer,
 )
 from .core.theme import _srgb_to_linear
 from .draw.icon_textures import _clear_icon_textures
@@ -92,6 +94,7 @@ def register():
 
     _ensure_area_states()
     _register_snapshot_dirty_handler()
+    _register_snapshot_refresh_timer()
 
     _registration_state["done"] = True
 
@@ -128,6 +131,7 @@ def unregister():
 
     _minimap_window_operators.clear()
     _unregister_snapshot_dirty_handler()
+    _unregister_snapshot_refresh_timer()
     _cleanup_shared_tree_caches()
     _cleanup_button_hide_timers()
     _clear_icon_textures()

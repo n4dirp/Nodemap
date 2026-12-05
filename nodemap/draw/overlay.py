@@ -656,7 +656,7 @@ def _draw_viewport_overlay(
     # Outline the viewport extent when it overlaps the minimap
     if hole_width > 0 and hole_height > 0:
         outline_color = _alpha_mul(colors["active_view_color"], master_alpha)
-        border_width = 0.5 * ui_scale
+        border_width = 1.5 * ui_scale
 
         _draw_rounded_rect_border(view_x, view_y, view_w, view_h, node_roundness, outline_color, border_width, mvp=mvp)
 
@@ -882,14 +882,12 @@ def draw_minimap() -> None:
     state.list.view_rect = visible
 
     show_borders = settings.show_node_outline
-    # The corner status text reports selected nodes, and the Selected chip
-    # reads the same flags, so both need selection in the fingerprint or the
-    # counts can go stale.
+    # The corner status text reports selected nodes, the Selected chip reads the
+    # same flags, and the type list paints selected rows and header tints from
+    # compiled metadata, so all of them need selection in the fingerprint or the
+    # counts and highlights can go stale.
     include_selection = (
-        show_borders
-        or settings.show_wires_selected
-        or settings.show_node_count
-        or (settings.show_type_list and bool(state.list.chips))
+        show_borders or settings.show_wires_selected or settings.show_node_count or settings.show_type_list
     )
     # Label and color slots are only consumed when the minimap paints them;
     # gate their per-node reads on the same display settings the compile uses.

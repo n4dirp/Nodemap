@@ -59,16 +59,16 @@ def _is_move_only_diff(old: tuple | None, current: tuple) -> bool:
     return old is not None and len(old) == len(current) and old[:1] == current[:1] and old[2:] == current[2:]
 
 
-# Fingerprint slots whose difference can change wire or marker geometry: node
-# count, positions, dimensions, link count, and link endpoints. Everything
-# else (active, selection, mute, hide, labels, colors) is display-only styling
-# that rebuilds rects, wire highlights, and markers without re-tessellating
-# the regular wires.
+# Fingerprint slots whose difference can move the bake origin or a wire: node
+# count, positions, dimensions, link count, and link endpoints. The wire bake
+# is laid out around the tree-bounds center, so a count-only change (adding or
+# removing an unlinked node) moves every baked coordinate even when no endpoint
+# moves — the measured signature cannot see that, the slots can.
 _GEOMETRY_DIFF_SLOTS: tuple[int, ...] = (0, 1, 6, 7, 8, 11)
 
 
 def _is_geometry_diff(old: tuple | None, current: tuple) -> bool:
-    """Return True when a fingerprint diff can change wire geometry.
+    """Return True when a fingerprint diff can move the wire bake.
 
     An unknown or mismatched old fingerprint always counts as geometry: the
     first compile and the settings-driven recompiles (which clear the
@@ -77,6 +77,31 @@ def _is_geometry_diff(old: tuple | None, current: tuple) -> bool:
     if old is None or len(old) != len(current):
         return True
     return any(old[index] != current[index] for index in _GEOMETRY_DIFF_SLOTS)
+
+
+def _wire_geometry_signature(tree_data: dict) -> int:
+    """Return a signature of every compiled wire endpoint, zero when there are none.
+
+    The wire bake is keyed on the geometry generation, so the compile measures
+    whether the endpoints actually moved instead of inferring it from the
+    fingerprint. Fingerprint slots miss edits that move endpoints anyway —
+    socket visibility and node collapse change the socket rows without touching
+    a slot — and inferring froze the wires while the highlights repainted.
+
+    Only the regular wire lists are signed. Every link lands in them, and the
+    highlight lists are a subset picked out of the same segments, so selecting
+    a node leaves the signature alone and never re-tessellates the wires.
+
+    This catches the moves the fingerprint slots cannot (socket visibility,
+    node collapse); the slots still carry the origin-affecting ones, so the two
+    are checked together.
+    """
+    signature = 0
+    for key in ("wire_items", "wire_dashed_items"):
+        for segments in (tree_data.get(key) or {}).values():
+            for segment in segments:
+                signature += hash(segment)
+    return signature
 
 
 def _is_bounds_stable_diff(old: tuple | None, current: tuple) -> bool:
@@ -146,11 +171,15 @@ def _debounced_compile(
             path = "move_patch"
             logger.debug("SETTLE move_patch: position-only diff, version=%d", shared.tree_version)
     if not applied:
+        previous_signature = shared.wire_signature
         _compile_tree_data(shared, node_tree, colors, settings, master_alpha, ui_scale)
         shared.fingerprint = current_fingerprint
         # Split the wire generation from the style generation: a selection,
         # color, or label-only diff must not re-tessellate the regular wires.
-        if _is_geometry_diff(old_fingerprint, current_fingerprint):
+        # The fingerprint slots carry the origin-affecting changes (node count
+        # and bounds), the measured signature carries the edits no slot sees,
+        # and either one alone means the wires moved.
+        if _is_geometry_diff(old_fingerprint, current_fingerprint) or shared.wire_signature != previous_signature:
             shared.geometry_version += 1
         else:
             shared.style_version += 1
@@ -1021,6 +1050,7 @@ def _compile_tree_data(shared: SharedTreeCache, node_tree, colors, settings, mas
                 depth += 1
         frame_depths[ptr] = depth
     tree_data["frame_depths"] = frame_depths
+    shared.wire_signature = _wire_geometry_signature(tree_data)
     shared.tree_data = tree_data
     shared.tree_version += 1
     shared.position_version += 1
@@ -1337,5 +1367,8 @@ def _apply_move_updates(shared: SharedTreeCache, node_tree, colors, ui_scale) ->
         tree_data["wire_dashed_items"] = wire_dashed_items
         tree_data["wire_highlight_items"] = wire_highlight_items
         tree_data["wire_highlight_dashed_items"] = wire_highlight_dashed_items
+        # Keep the signature in step with the patched endpoints, so the next
+        # full compile compares against the moved geometry.
+        shared.wire_signature = _wire_geometry_signature(tree_data)
         shared.position_version += 1
     return True

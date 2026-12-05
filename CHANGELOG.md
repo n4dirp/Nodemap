@@ -29,6 +29,8 @@
 - The list toggle, search bar, and type-list options now sit in a toolbar above the node list
 
 ### Fixed
+- Clicking a row in the node list now updates the selection highlight right away, instead of sometimes staying stale until the mouse moves over another row
+- Adding, moving, or selecting nodes in the node editor now updates the minimap on its own, instead of sometimes staying stale until the pointer moves again
 - Selecting a type group in the node list, such as Reroute, now selects only that group instead of also dragging in overlapping frames, and no longer takes about a second
 - The Muted quick filter now lists only nodes that are actually muted, instead of also including hidden nodes
 - Zooming out now works on node trees large enough that the whole tree fits below the minimap's minimum node scale, instead of stopping at the frame-all extent
@@ -42,6 +44,8 @@
 - The search pill now centers on the panel when the type list sits at the top
 - Clicks on panel padding and type-list gutters no longer move the node editor view
 - Node color changes now refresh on the minimap instead of keeping the previous color
+- Wires now follow nodes when a node is collapsed or a socket is hidden, instead of staying at their old positions while the selected-wire highlight moved
+- Wires no longer shift out of line with the nodes after moving a node and then changing the selection, muting, recoloring, or relabelling something else
 
 ## [2.3.0] - 2026-11-09
 

@@ -217,6 +217,13 @@ TYPE_LIST_RESERVE_TOP: int = 4 * BUTTON_SIZE + 3 * CONTENT_PADDING - 1
 # instead of leaving the minimap stale for the rest of the session.
 SNAPSHOT_FALLBACK_SECS: float = 0.5
 
+# The snapshot is only re-read from a draw, so an edit the depsgraph never
+# announces (a selection click, say) would leave the minimap frozen on its last
+# frame until some unrelated event tags a redraw. This repeating tick redraws
+# the areas whose snapshot has aged past the fallback window, so that lag stays
+# bounded instead of open-ended.
+SNAPSHOT_REFRESH_INTERVAL: float = 0.1
+
 # ---------------------------------------------------------------------------
 # Batch building
 # ---------------------------------------------------------------------------

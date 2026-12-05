@@ -233,6 +233,7 @@ def apply_list_range(
                 if not select_node_via_operator(op, context, node, extend=True, deselect_all=False):
                     node.select = True
     state.list.arrow_key = target_key
+    logger.debug("SELECT: range to %s applied", target_key)
     op._redraw_ui()
 
 
@@ -271,6 +272,7 @@ def select_type_nodes(
                 node = node_tree.nodes.get(name)
                 if node and node.select:
                     node.select = False
+            logger.debug("SELECT: type %s deselected (%d nodes)", label, len(names))
             op._redraw_ui()
             return
         extend = True
@@ -299,6 +301,7 @@ def select_type_nodes(
         # The native pick already made the first node active; pin it in case a
         # later direct assignment left a different node as the active one.
         node_tree.nodes.active = first_node
+    logger.debug("SELECT: type %s selected (%d nodes, extend=%s, toggle=%s)", label, len(names), extend, toggle)
     op._redraw_ui()
 
 
@@ -337,6 +340,7 @@ def select_single_node(
         if not select_node_via_operator(op, context, node, extend=extend, deselect_all=False):
             node.select = True
             node_tree.nodes.active = node
+    logger.debug("SELECT: node %s selected (extend=%s, toggle=%s)", node_name, extend, toggle)
     op._redraw_ui()
 
 

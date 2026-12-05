@@ -435,9 +435,18 @@ def _bake_sockets(ctx: "_BakeContext") -> None:
             if ctx.filter_names is not None and name_by_ptr.get(node_ptr) not in ctx.filter_names:
                 continue
             for color, sx_tree, sy_tree in dots:
-                linear_color = _srgb_to_linear(color)
                 socket_baked_x = (sx_tree - ctx.origin_x) * ctx.bake_scale
                 socket_baked_y = (sy_tree - ctx.origin_y) * ctx.bake_scale
+                # Cull far off-screen sockets before emitting vertices, like
+                # the reroute pills.
+                if (
+                    socket_baked_x < ctx.cull_left - half_w - socket_pad - 2
+                    or socket_baked_x > ctx.cull_right + half_w + socket_pad + 2
+                    or socket_baked_y < ctx.cull_bottom - half_h - socket_pad - 2
+                    or socket_baked_y > ctx.cull_top + half_h + socket_pad + 2
+                ):
+                    continue
+                linear_color = _srgb_to_linear(color)
                 _emit_quad(
                     socket_attr,
                     socket_baked_x - half_w - socket_pad,
@@ -759,9 +768,16 @@ def _ensure_minimap_batches(
     # wires ride geometry_version alone (positions, link endpoints, structure);
     # markers and wire highlights ride both generations, since selection and
     # color changes repaint them without moving any wire.
+    # Both keys carry the bake origin: every batch is stored in origin-local
+    # space, and a compile that moves the tree bounds (a node drag settles
+    # first, then any style edit recompiles) shifts the origin without moving a
+    # single endpoint. Skipping those generations would leave them baked around
+    # the old origin, displacing every wire against the node rects.
+    origin_key = (round(origin[0], 3), round(origin[1], 3))
     wire_key = (
         tree_id,
         shared.geometry_version,
+        origin_key,
         round(ui_scale, 3),
         int(wire_curvature),
         round(wire_thickness, 3),
@@ -775,6 +791,7 @@ def _ensure_minimap_batches(
         tree_id,
         shared.geometry_version,
         shared.style_version,
+        origin_key,
         round(ui_scale, 3),
         show_borders,
         int(wire_curvature),
@@ -787,6 +804,16 @@ def _ensure_minimap_batches(
     )
     wire_fresh = wire_key == minimap_state.cache.wire_key and minimap_state.cache.wire_scale == bake_scale
     style_fresh = style_key == minimap_state.cache.style_key and minimap_state.cache.style_scale == bake_scale
+    # Wire batches are culled against the view window, so their staleness is
+    # measured from the last tessellation anchor — batch_anchor updates on
+    # every rebuild and would mask drift that accumulated across them. An
+    # unculled bake (whole tree inside the window) holds every wire, so drift
+    # cannot expose a missing one and the trigger stays quiet.
+    wire_drift = max(
+        abs(map_anchor_x - minimap_state.cache.wire_anchor[0]),
+        abs(map_anchor_y - minimap_state.cache.wire_anchor[1]),
+    )
+    wire_drift_stale = wire_drift > BATCH_DRIFT_PX and not minimap_state.cache.wire_unculled
     # Milliseconds, so the settle window below lines up with ZOOM_SETTLE_MS.
     now = time.monotonic() * 1000.0
     # Track active zoom so scale-bucket rebuilds can be deferred until the
@@ -799,6 +826,7 @@ def _ensure_minimap_batches(
         and wire_fresh
         and style_fresh
         and not rect_changed
+        and not wire_drift_stale
         and bake_scale > 0.0
         and abs(scale - bake_scale) <= SCALE_REBUILD_REL * max(bake_scale, 1e-6)
         and abs(map_anchor_x - anchor_x) <= BATCH_DRIFT_PX
@@ -815,6 +843,7 @@ def _ensure_minimap_batches(
         and wire_fresh
         and style_fresh
         and not rect_changed
+        and not wire_drift_stale
         and bake_scale > 0.0
         and abs(map_anchor_x - anchor_x) <= BATCH_DRIFT_PX
         and abs(map_anchor_y - anchor_y) <= BATCH_DRIFT_PX
@@ -837,6 +866,8 @@ def _ensure_minimap_batches(
         reasons.append(f"scale {bake_scale:.4f} -> {scale:.4f}")
     if abs(map_anchor_x - anchor_x) > BATCH_DRIFT_PX or abs(map_anchor_y - anchor_y) > BATCH_DRIFT_PX:
         reasons.append(f"drift ({map_anchor_x - anchor_x:.1f}, {map_anchor_y - anchor_y:.1f}) px")
+    if wire_drift_stale:
+        reasons.append(f"wire drift ({wire_drift:.1f} px)")
     logger.debug("BATCH_BUILD triggered: %s", ", ".join(reasons) if reasons else "initial")
 
     origin_x, origin_y = origin
@@ -1014,13 +1045,30 @@ def _ensure_minimap_batches(
     # scale between rebuilds). The scale re-check matters: the sticky adoption
     # above may have moved bake_scale after wire_fresh/style_fresh were
     # computed, and a batch baked at the old scale must re-tessellate in this
-    # same frame instead of lagging one frame behind the content matrix.
-    if not wire_fresh or minimap_state.cache.wire_scale != bake_scale:
+    # same frame instead of lagging one frame behind the content matrix. A
+    # panel rect change moves the cull window arbitrarily, and view drift past
+    # the budget can expose wires the last culled bake dropped, so both force
+    # a re-tessellation too.
+    if not wire_fresh or minimap_state.cache.wire_scale != bake_scale or rect_changed or wire_drift_stale:
+        # When the whole tree fits inside the cull window no wire can be
+        # dropped; bake everything and record the bake as unculled so view
+        # drift cannot expose a missing wire until the next re-tessellation.
+        bounds = tree_data.get("bounds")
+        tree_fits = False
+        if bounds:
+            tree_fits = (
+                (bounds[0] - origin_x) * bake_scale >= cull_left
+                and (bounds[2] - origin_x) * bake_scale <= cull_right
+                and (bounds[1] - origin_y) * bake_scale >= cull_bottom
+                and (bounds[3] - origin_y) * bake_scale <= cull_top
+            )
+
         logger.debug(
-            "WIRE_BATCH rebuild: geometry_version=%d, curvature=%d, thickness=%.3f",
+            "WIRE_BATCH rebuild: geometry_version=%d, curvature=%d, thickness=%.3f, culled=%s",
             shared.geometry_version,
             int(wire_curvature),
             wire_thickness,
+            not tree_fits,
         )
         _rebuild_wire_batches(
             minimap_state,
@@ -1031,9 +1079,12 @@ def _ensure_minimap_batches(
             int(wire_curvature),
             wire_thickness,
             filter_names,
+            None if tree_fits else (cull_left, cull_right, cull_bottom, cull_top),
         )
         minimap_state.cache.wire_key = wire_key
         minimap_state.cache.wire_scale = bake_scale
+        minimap_state.cache.wire_anchor = (map_anchor_x, map_anchor_y)
+        minimap_state.cache.wire_unculled = tree_fits
     if not style_fresh or minimap_state.cache.style_scale != bake_scale:
         logger.debug(
             "STYLE_BATCH rebuild: geometry_version=%d, style_version=%d, curvature=%d, thickness=%.3f",
@@ -1071,11 +1122,22 @@ def _convert_wire_endpoints(
     origin_y: float,
     bake_scale: float,
     curvature: float,
+    cull: tuple[float, float, float, float] | None = None,
+    pad: float = 0.0,
 ) -> tuple[list[tuple[float, ...]], list[tuple[float, float, float, float]]]:
-    """Convert tree-space wire endpoints to baked noodle controls or pill quads."""
+    """Convert tree-space wire endpoints to baked noodle controls or pill quads.
+
+    When *cull* ``(left, right, bottom, top)`` is given in baked space, wires
+    whose full extent misses the window are skipped. The test box spans the
+    Bezier control points — the curve stays inside their hull — expanded by
+    *pad* for the strip half-width, so a long link crossing the view survives
+    even when both endpoints are outside.
+    """
     use_curve = curvature > 1e-6
     controls: list[tuple[float, ...]] = []
     pills: list[tuple[float, float, float, float]] = []
+    if cull is not None:
+        cull_left, cull_right, cull_bottom, cull_top = cull
     for out_x, out_y, in_x, in_y in items:
         x1 = (out_x - origin_x) * bake_scale
         y1 = (out_y - origin_y) * bake_scale
@@ -1094,8 +1156,28 @@ def _convert_wire_endpoints(
             slope = (abs(dy) / abs(dx)) if abs(dx) > 1e-9 else 0.0
             factor = min(1.0, slope * (4.5 - 0.25 * curvature))
             dist_h = curvature * 0.10 * abs(dx) * factor
+            if cull is not None:
+                # Backward links push the handles away from the far endpoint,
+                # so the control box can exceed the endpoint box on both sides.
+                # Handles are horizontal; y stays within the endpoints.
+                lo_x = min(x1, x2 - dist_h) - pad
+                hi_x = max(x1 + dist_h, x2) + pad
+                lo_y = min(y1, y2) - pad
+                hi_y = max(y1, y2) + pad
+                if hi_x < cull_left or lo_x > cull_right or hi_y < cull_bottom or lo_y > cull_top:
+                    continue
             controls.append((x1, y1, x1 + dist_h, y1, x2 - dist_h, y2, x2, y2))
         else:
+            if cull is not None:
+                # The pill spans exactly the endpoint segment, so the endpoint
+                # box bounds it.
+                if (
+                    max(x1, x2) + pad < cull_left
+                    or min(x1, x2) - pad > cull_right
+                    or max(y1, y2) + pad < cull_bottom
+                    or min(y1, y2) - pad > cull_top
+                ):
+                    continue
             length = math.hypot(dx, dy)
             angle = math.atan2(dy, dx)
             mid_x = (x1 + x2) * 0.5
@@ -1114,24 +1196,27 @@ def _bake_dashed_group(
     dash_len: float,
     dash_gap: float,
     color,
+    cull: tuple[float, float, float, float] | None = None,
+    pad: float = 0.0,
 ) -> list[tuple]:
     """Bake one color group of dashed wire segments into wire batch entries.
 
     Curved wires bake the full arc-length curve as static geometry; straight
     wires keep a single pill quad per segment. Both carry the dash lengths so
-    the shader can mask the pattern.
+    the shader can mask the pattern. *cull* and *pad* forward to the endpoint
+    conversion like the solid wires.
     """
     use_curve = curvature > 1e-6
     half_thickness = thickness * 0.5
     if use_curve:
-        controls, _pills = _convert_wire_endpoints(items, origin_x, origin_y, bake_scale, curvature)
+        controls, _pills = _convert_wire_endpoints(items, origin_x, origin_y, bake_scale, curvature, cull, pad)
         if not controls:
             return []
         _shader, batch = _build_noodle_batch(controls, half_thickness)
         if batch is None:
             return []
         return [(color, batch, half_thickness, dash_len, dash_gap)]
-    pills = _convert_wire_endpoints(items, origin_x, origin_y, bake_scale, curvature)[1]
+    pills = _convert_wire_endpoints(items, origin_x, origin_y, bake_scale, curvature, cull, pad)[1]
     if not pills:
         return []
     _shader, batch = _build_pill_batch(pills, thickness)
@@ -1184,24 +1269,33 @@ def _rebuild_wire_batches(
     wire_curvature: int = 5,
     wire_thickness: float = 1.0,
     filter_names: frozenset[str] | None = None,
+    cull: tuple[float, float, float, float] | None = None,
 ) -> None:
     """Bake the regular wire batches (the geometry generation only).
 
     Selection and color changes never touch these: they ride
     geometry_version, so a style-only diff skips the O(links) re-tessellation.
+    *cull* ``(left, right, bottom, top)`` in baked space drops wires whose
+    full extent — endpoints plus Bezier handle reach, padded by the strip
+    half-width — misses the window, so a zoomed-in bake costs what is visible.
     """
     # Wires — cubic noodle strips when curvature is on, straight pills at 0.
     # The user wire_thickness multiplier scales the baked thickness.
     thickness = max(1.6, 2.0 * bake_scale) * wire_thickness
     curvature = float(wire_curvature)
     use_curve = curvature > 1e-6
+    # The cull pad covers the widest strip half-width (solid and dashed share
+    # one thickness) plus a pixel of float slack.
+    pad = thickness * 0.5 + 1.0
     wire_batches: list[tuple] = []
     per_color_wires: dict[Any, list[tuple[float, float, float, float, float, float, float, float]]] = {}
 
     wire_items, wire_dashed_items, _, _ = _resolve_wire_item_sets(tree_data, filter_names)
 
     for color, items in wire_items.items():
-        group_controls, group_pills = _convert_wire_endpoints(items, origin_x, origin_y, bake_scale, curvature)
+        group_controls, group_pills = _convert_wire_endpoints(
+            items, origin_x, origin_y, bake_scale, curvature, cull, pad
+        )
         if use_curve and group_controls:
             per_color_wires[color] = group_controls
         elif group_pills:
@@ -1217,7 +1311,9 @@ def _rebuild_wire_batches(
     # alike, keeping dashed wires as cheap to bake as solid ones.
     for color, items in wire_dashed_items.items():
         wire_batches.extend(
-            _bake_dashed_group(items, origin_x, origin_y, bake_scale, curvature, thickness, dash_len, dash_gap, color)
+            _bake_dashed_group(
+                items, origin_x, origin_y, bake_scale, curvature, thickness, dash_len, dash_gap, color, cull, pad
+            )
         )
 
     if use_curve:

@@ -44,8 +44,12 @@ def get_addon_preferences(context=None):
         return None
 
 
-def redraw_ui(mode: str = "VIEW_3D", area_pointer: int | None = None) -> None:
-    """Redraw all areas matching the given mode, or a specific area by pointer."""
+def redraw_ui(mode: str = "VIEW_3D", area_pointer: int | None = None, log: bool = True) -> None:
+    """Redraw all areas matching the given mode, or a specific area by pointer.
+
+    Pass *log=False* for a repeating background refresh, which would otherwise
+    flood the console at the tick rate.
+    """
     ctx = bpy.context
     if not ctx or not ctx.window_manager:
         return
@@ -60,7 +64,8 @@ def redraw_ui(mode: str = "VIEW_3D", area_pointer: int | None = None) -> None:
                     continue
             if mode == "ALL" or area.type == mode:
                 area.tag_redraw()
-                logger.debug("redraw_ui: %s area=%d", area.type if mode == "ALL" else mode, area.as_pointer())
+                if log:
+                    logger.debug("redraw_ui: %s area=%d", area.type if mode == "ALL" else mode, area.as_pointer())
 
 
 def _get_ui_scale() -> float:
