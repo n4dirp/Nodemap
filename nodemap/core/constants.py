@@ -148,7 +148,7 @@ EMPTY_FINGERPRINT: tuple = (0, 0.0, "", 0, 0, 0, 0.0, 0.0, 0, 0, 0, 0)
 # Scrollbar appearance
 SCROLLBAR_THICKNESS: float = 3.0
 SCROLLBAR_THICKNESS_HOVER: float = 6.0
-SCROLLBAR_INSET: float = 2.0
+SCROLLBAR_INSET: float = 3
 SCROLLBAR_MIN_THUMB: float = 9.0
 SCROLLBAR_ALPHA: float = 0.2
 # Cursor distance, in pixels, over which a scrollbar grows toward its hovered

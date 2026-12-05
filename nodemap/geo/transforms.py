@@ -376,18 +376,27 @@ def _smooth_view_fac(rect_a: tuple[float, float, float, float], rect_b: tuple[fl
     return min(fac_max, 1.0)
 
 
-def _interp_rect(
-    rect_a: tuple[float, float, float, float] | list[float],
-    rect_b: tuple[float, float, float, float] | list[float],
-    fac: float,
-) -> list[float]:
-    """Return the bounds of *rect_a* interpolated toward *rect_b* by *fac*.
+def _world_rect_at_zoom(
+    minimap_state: MinimapState,
+    zoom: float,
+    center_x: float,
+    center_y: float,
+    inset_px: float = 0.0,
+) -> tuple[float, float, float, float]:
+    """Return the tree-space rect that holds *zoom* around a point, inset by *inset_px*.
 
-    Minimap analog of ``BLI_rctf_interp``; the caller passes the eased progress
-    as *fac*.
+    The rect is the inverse of ``_view_for_world_rect`` for the same inset and
+    content rect, so fitting it again reproduces *zoom* exactly. A framing target
+    built this way is a fixed point of the fit: re-framing on it keeps the zoom
+    instead of shaving the inset off it on every call.
     """
-    ifac = 1.0 - fac
-    return [a * ifac + b * fac for a, b in zip(rect_a, rect_b)]
+    _inner_l, _inner_b, inner_w, inner_h, _bw, _bh, base_scale, _tree_cx, _tree_cy = _compute_base_map_geom(
+        minimap_state
+    )
+    scale = base_scale * max(zoom, 1e-6)
+    half_w = max(inner_w / 2.0 - inset_px, 1.0) / scale
+    half_h = max(inner_h / 2.0 - inset_px, 1.0) / scale
+    return (center_x - half_w, center_y - half_h, center_x + half_w, center_y + half_h)
 
 
 def _minimap_world_rect(

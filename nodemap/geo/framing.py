@@ -11,12 +11,11 @@ from ..core.helpers import (
 )
 from ..core.state import _state
 from .transforms import (
-    _compute_map_transform,
     _follow_view_enabled,
     _get_visible_rect,
     _mark_view_authored,
-    _minimap_world_rect,
     _set_framed_rect,
+    _world_rect_at_zoom,
 )
 
 
@@ -101,13 +100,6 @@ def _frame_to_bounds(
     _redraw()
 
 
-def _compute_center_pan(tree_x: float, tree_y: float, area_ptr: int | None = None) -> tuple[float, float]:
-    """Compute minimap pan values that center the given tree point, keeping zoom."""
-    minimap_state = _state(area_ptr)
-    _, _, scale, tree_center_x, tree_center_y = _compute_map_transform(minimap_state)
-    return -(tree_x - tree_center_x) * scale, -(tree_y - tree_center_y) * scale
-
-
 def _get_selected_bounds(nodes) -> tuple[float, float, float, float] | None:
     """Return the ``(min_x, min_y, max_x, max_y)`` bounds of the selected nodes, or None."""
     min_x = min_y = float("inf")
@@ -133,8 +125,8 @@ def _compute_frame_selected_targets(
 ) -> tuple[float, float, float, float] | None:
     """Return the tree-space rect that frames the selected nodes.
 
-    A single regular node yields the visible rect centered on it, which keeps
-    the current zoom. Return ``None`` when nothing is selected or data is
+    A single regular node yields a rect centered on it at the current zoom,
+    which keeps the zoom. Return ``None`` when nothing is selected or data is
     unavailable.
     """
     minimap_state = _state(area_ptr)
@@ -174,8 +166,16 @@ def _compute_frame_selected_targets(
         margin = margin_px * bounds_h / inner_h
         return (min_x - margin, min_y - margin, max_x + margin, max_y + margin)
 
-    pan_x, pan_y = _compute_center_pan((min_x + max_x) / 2, (min_y + max_y) / 2, area_ptr)
-    return _minimap_world_rect(minimap_state, minimap_state.view.user_zoom, (pan_x, pan_y))
+    # Keep the zoom by building the target as the inverse of the inset fit the
+    # caller applies: deriving it from the visible rect instead would shave the
+    # inset off the zoom on every call and creep out on repeated framing.
+    return _world_rect_at_zoom(
+        minimap_state,
+        minimap_state.view.user_zoom,
+        (min_x + max_x) / 2,
+        (min_y + max_y) / 2,
+        VIEW_INDICATOR_INSET_PX,
+    )
 
 
 def _compute_editor_frame_selected_targets(

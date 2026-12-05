@@ -22,7 +22,6 @@ from ..core.constants import (
     SMOOTH_DAMP_STILL,
     TYPE_LIST_FONT_ID,
     TYPE_LIST_FONT_SIZE,
-    VIEW_INDICATOR_INSET_PX,
     WHEEL_ZOOM_IN,
     WHEEL_ZOOM_OUT,
 )
@@ -65,7 +64,6 @@ from ..geo.transforms import (
     _map_duo_size,
     _region_to_tree,
     _tree_from_region,
-    _view_for_world_rect,
     _view_zoom_factors,
     _zoom_minimap_by,
     _zoom_minimap_target,
@@ -2150,22 +2148,10 @@ class NODEMAP_OT_navigate(Operator):
                                 map_h,
                                 state.view.inner_padding,
                             )
-                        # The inset fit leaves the view showing slightly more
-                        # than the viewport rect, so re-framing would otherwise
-                        # animate a sub-pixel step on every press. Skip the
-                        # animation when the view already holds the fit.
-                        target_fit = _view_for_world_rect(state, visible, inset_px=VIEW_INDICATOR_INSET_PX)
-                        if target_fit is not None:
-                            target_zoom, target_pan = target_fit
-                            view = state.view
-                            if (
-                                abs(view.user_zoom - target_zoom) < 1e-4
-                                and abs(view.pan[0] - target_pan[0]) < 0.01
-                                and abs(view.pan[1] - target_pan[1]) < 0.01
-                            ):
-                                return
                         # The inset fit keeps the viewport rect inside the
                         # content outline, matching the instant frame_view.
+                        # start_frame_animation skips the animation when the view
+                        # already holds that fit, so a repeated press stays put.
                         self._anim.start_frame_animation(context, visible)
                 else:
                     frame_view(self._space, self._region, area_ptr)

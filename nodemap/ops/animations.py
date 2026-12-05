@@ -22,9 +22,7 @@ from ..geo.framing import _compute_editor_frame_selected_targets
 from ..geo.transforms import (
     _adopt_view_framing,
     _clamp_pan_to_viewport,
-    _framed_rect_from_view,
     _get_visible_rect,
-    _interp_rect,
     _mark_view_authored,
     _minimap_world_rect,
     _set_framed_rect,
@@ -57,6 +55,12 @@ _DRAG_LAMBDA: float = 25.0
 _DRAG_BOOST_GAIN: float = 0.4
 _DRAG_LAMBDA_MAX: float = 32.0
 _ANIM_FINISH_EPS: float = 0.5
+
+# Landing tolerances for a frame animation: a view within them of the target
+# fit already holds that framing, so repeating the action is a no-op instead of
+# an animation that starts and ends where it began.
+_FRAME_ANIM_ZOOM_EPS: float = 1e-4
+_FRAME_ANIM_PAN_EPS: float = 0.01
 
 
 def _drag_rate(dist: float) -> float:
@@ -104,7 +108,10 @@ class AnimationController:
         "drag_active",
         "_last_drag_tick",
         "frame_anim_active",
-        "frame_anim_start_rect",
+        "frame_anim_start_zoom",
+        "frame_anim_start_pan",
+        "frame_anim_target_zoom",
+        "frame_anim_target_pan",
         "frame_anim_target_rect",
         "frame_anim_inset_px",
         "frame_anim_progress",
@@ -139,7 +146,10 @@ class AnimationController:
         self.drag_active: bool = False
         self._last_drag_tick: float = 0.0
         self.frame_anim_active: bool = False
-        self.frame_anim_start_rect: tuple[float, float, float, float] | None = None
+        self.frame_anim_start_zoom: float = 1.0
+        self.frame_anim_start_pan: tuple[float, float] = (0.0, 0.0)
+        self.frame_anim_target_zoom: float = 1.0
+        self.frame_anim_target_pan: tuple[float, float] = (0.0, 0.0)
         self.frame_anim_target_rect: tuple[float, float, float, float] | None = None
         self.frame_anim_inset_px: float = VIEW_INDICATOR_INSET_PX
         self.frame_anim_progress: float = 0.0
@@ -381,7 +391,10 @@ class AnimationController:
         """Begin a zoom+pan animation toward *target_rect* in tree coordinates.
 
         *inset_px* keeps the landed rect that many pixels inside the content
-        outline.
+        outline. The eased pair runs from the view it holds now to the fit of
+        *target_rect*, so the first and last frames sit exactly on both ends.
+        A view that already holds that fit lands without animating, which keeps
+        a repeated frame action a no-op instead of a wobble.
         """
         op = self._op
         state: MinimapState | None = op._state
@@ -389,14 +402,33 @@ class AnimationController:
             return
         if self.frame_anim_active:
             self.frame_anim_active = False
-        start_rect = _framed_rect_from_view(state)
-        if start_rect is None:
+        view = state.view
+        fitted = _view_for_world_rect(state, target_rect, inset_px)
+        if fitted is None:
+            return
+        target_zoom, target_pan = fitted
+        start_zoom = view.user_zoom
+        start_pan = (view.pan[0], view.pan[1])
+        if (
+            abs(target_zoom - start_zoom) < _FRAME_ANIM_ZOOM_EPS
+            and abs(target_pan[0] - start_pan[0]) < _FRAME_ANIM_PAN_EPS
+            and abs(target_pan[1] - start_pan[1]) < _FRAME_ANIM_PAN_EPS
+        ):
+            # Already framed: record the target as the framing rect and stop.
+            # Nothing moved, so no batch rebuild is needed.
+            _set_framed_rect(state, target_rect, inset_px)
+            _mark_view_authored(state)
             return
         self.frame_anim_progress = 0.0
-        self.frame_anim_start_rect = start_rect
+        self.frame_anim_start_zoom = start_zoom
+        self.frame_anim_start_pan = start_pan
+        self.frame_anim_target_zoom = target_zoom
+        self.frame_anim_target_pan = (target_pan[0], target_pan[1])
         self.frame_anim_target_rect = target_rect
         self.frame_anim_inset_px = inset_px
-        self.frame_anim_total = self._total_frames(context, _smooth_view_fac(start_rect, target_rect))
+        self.frame_anim_total = self._total_frames(
+            context, _smooth_view_fac(_minimap_world_rect(state, start_zoom, start_pan), target_rect)
+        )
         self.frame_anim_active = True
         # Remember the target as the framed rect right away: the content rect
         # does not change mid-animation, so the key still matches and the view
@@ -411,7 +443,7 @@ class AnimationController:
         if not self.frame_anim_active:
             return
         state: MinimapState | None = op._state
-        if not state or self.frame_anim_start_rect is None or self.frame_anim_target_rect is None:
+        if not state or self.frame_anim_target_rect is None:
             self.frame_anim_active = False
             self.destroy_timer(context)
             return
@@ -422,13 +454,11 @@ class AnimationController:
             op._redraw_ui()
             return
         eased = self._ease_smooth(progress)
-        interp = _interp_rect(self.frame_anim_start_rect, self.frame_anim_target_rect, eased)
-        fitted = _view_for_world_rect(state, interp)
-        if fitted is None:
-            self._finish_frame_animation(context)
-            op._redraw_ui()
-            return
-        zoom, pan = fitted
+        zoom = self.frame_anim_start_zoom + (self.frame_anim_target_zoom - self.frame_anim_start_zoom) * eased
+        pan = (
+            self.frame_anim_start_pan[0] + (self.frame_anim_target_pan[0] - self.frame_anim_start_pan[0]) * eased,
+            self.frame_anim_start_pan[1] + (self.frame_anim_target_pan[1] - self.frame_anim_start_pan[1]) * eased,
+        )
         state.view.user_zoom = zoom
         state.view.anchor_zoom = zoom
         state.view.pan = pan
