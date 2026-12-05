@@ -23,12 +23,22 @@ def _get_scrollbar_style(ui_scale: float) -> tuple[int, int]:
     return max(2, int(SCROLLBAR_THICKNESS * ui_scale)), int(SCROLLBAR_INSET * ui_scale)
 
 
-def _scrollbar_thickness(ui_scale: float, active: bool = False) -> int:
-    """Return the scrollbar thumb thickness; expand while hovered or dragged."""
+def _scrollbar_grow(active: bool, proximity: float) -> float:
+    """Return 0..1 for how far a scrollbar shows its hovered appearance.
+
+    Hovering or dragging pins it to 1.0; otherwise the cursor distance drives it,
+    so the bar grows before the cursor reaches the gutter.
+    """
+    if active:
+        return 1.0
+    return min(max(proximity, 0.0), 1.0)
+
+
+def _scrollbar_thickness(ui_scale: float, grow: float = 0.0) -> float:
+    """Return the scrollbar thumb thickness, expanding with *grow*."""
     thick, _ = _get_scrollbar_style(ui_scale)
-    if not active:
-        return thick
-    return max(thick + 1, int(SCROLLBAR_THICKNESS_HOVER * ui_scale))
+    hover_thick = max(thick + 1, int(SCROLLBAR_THICKNESS_HOVER * ui_scale))
+    return thick + (hover_thick - thick) * min(max(grow, 0.0), 1.0)
 
 
 def _scrollbar_corner_margin(ui_scale: float) -> float:
@@ -37,13 +47,15 @@ def _scrollbar_corner_margin(ui_scale: float) -> float:
     The vertical bar hugs the right edge and the horizontal bar the bottom edge
     at the same inset, so one margin works for both corners.
     """
-    return CONTENT_PADDING * ui_scale + SCROLLBAR_INSET + _scrollbar_thickness(ui_scale, True)
+    return CONTENT_PADDING * ui_scale + SCROLLBAR_INSET + _scrollbar_thickness(ui_scale, 1.0)
 
 
-def _scrollbar_track_color(colors: dict, master_alpha: float, active: bool) -> tuple:
-    """Return the scrollbar track fill, brightened while hovered or dragged."""
+def _scrollbar_track_color(colors: dict, master_alpha: float, grow: float) -> tuple:
+    """Return the scrollbar track fill, brightened as *grow* rises toward 1.0."""
     inner = colors["scroll_inner"]
-    alpha = (min(inner[3], 0.15) if not active else max(inner[3], 0.3)) * master_alpha
+    resting = min(inner[3], 0.15)
+    bright = max(inner[3], 0.3)
+    alpha = (resting + (bright - resting) * grow) * master_alpha
     return (inner[0], inner[1], inner[2], alpha)
 
 
@@ -62,14 +74,17 @@ def _draw_scrollbar(
     active: bool,
     horizontal: bool = False,
     mvp: Any = None,
+    proximity: float = 0.0,
 ) -> tuple[tuple[float, float, float, float], tuple[float, float, float, float]]:
     """Draw a scrollbar track background and thumb, returning `(thumb_rect, track_rect)`.
 
-    The track fill brightens while ``active`` (hover or drag).
+    The track fill brightens and the bar thickens as the cursor nears (or hovers
+    or drags) the bar.
     """
     gpu.state.blend_set("ALPHA")
-    thick = _scrollbar_thickness(ui_scale, active)
-    fill_color = _scrollbar_track_color(colors, master_alpha, active)
+    grow = _scrollbar_grow(active, proximity)
+    thick = _scrollbar_thickness(ui_scale, grow)
+    fill_color = _scrollbar_track_color(colors, master_alpha, grow)
 
     if horizontal:
         _draw_filled_rounded_rect(track_x, track_y, track_len, thick, thick / 2.0, fill_color, mvp=mvp)
@@ -88,6 +103,7 @@ def _draw_scrollbar(
         horizontal=horizontal,
         active=active,
         mvp=mvp,
+        proximity=proximity,
     )
 
 
@@ -104,17 +120,19 @@ def _draw_scrollbar_thumb(
     active: bool = False,
     pressed: bool = False,
     mvp: Any = None,
+    proximity: float = 0.0,
 ) -> tuple[tuple[float, float, float, float], tuple[float, float, float, float]]:
     """Draw a scrollbar thumb pill and return `(thumb_rect, track_rect)`.
 
     ``visible_frac`` sizes the thumb, ``pos_frac`` slides it along the track.
     """
-    thick = _scrollbar_thickness(ui_scale, active)
+    grow = _scrollbar_grow(active, proximity)
+    thick = _scrollbar_thickness(ui_scale, grow)
 
-    if not active:
-        color = _alpha_mul(colors["scroll_item"], master_alpha * SCROLLBAR_ALPHA)
+    rgba = colors["scroll_item"]
+    if grow <= 0.0:
+        color = _alpha_mul(rgba, master_alpha * SCROLLBAR_ALPHA)
     else:
-        rgba = colors["scroll_item"]
         if pressed:
             lift = 5.0 / 255.0
             rgba = (
@@ -123,7 +141,7 @@ def _draw_scrollbar_thumb(
                 min(rgba[2] + lift, 1.0),
                 rgba[3],
             )
-        color = _alpha_mul(rgba, master_alpha)
+        color = _alpha_mul(rgba, master_alpha * (SCROLLBAR_ALPHA + (1.0 - SCROLLBAR_ALPHA) * grow))
 
     min_thumb_len = int(SCROLLBAR_MIN_THUMB * ui_scale)
     thumb_len = max(min_thumb_len, int(track_len * visible_frac))
@@ -244,6 +262,7 @@ def _draw_minimap_scrollbars(
             active,
             horizontal=True,
             mvp=mvp,
+            proximity=view.h_scrollbar.proximity,
         )
 
     if show_v:
@@ -253,7 +272,8 @@ def _draw_minimap_scrollbars(
             size_v = visible_h / bbox_h
             frac_v = min(max((v_bottom - bbox_b) / (bbox_h - visible_h), 0.0), 1.0)
         active = view.scrollbar.hovered or view.scrollbar.dragging
-        bar_thickness = _scrollbar_thickness(ui_scale, active)
+        # The bar grows inward from its pinned outer edge, so the grab point stays put.
+        bar_thickness = _scrollbar_thickness(ui_scale, _scrollbar_grow(active, view.scrollbar.proximity))
         track_x = map_x + map_w - chrome_inset - bar_thickness
         track_y = inner_b + chrome_inset
         track_len = inner_h - 2 * chrome_inset
@@ -271,4 +291,5 @@ def _draw_minimap_scrollbars(
             ui_scale,
             active,
             mvp=mvp,
+            proximity=view.scrollbar.proximity,
         )

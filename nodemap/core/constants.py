@@ -145,6 +145,12 @@ SCROLLBAR_THICKNESS_HOVER: float = 6.0
 SCROLLBAR_INSET: float = 2.0
 SCROLLBAR_MIN_THUMB: float = 9.0
 SCROLLBAR_ALPHA: float = 0.2
+# Cursor distance, in pixels, over which a scrollbar grows toward its hovered
+# appearance before the cursor reaches its gutter.
+SCROLLBAR_PROXIMITY_RADIUS: float = 20.0
+# Steps the proximity factor is quantized to, so cursor travel within a step
+# costs no redraw.
+SCROLLBAR_PROXIMITY_STEPS: int = 8
 # Tree-unit slack when deciding a scrollbar's extent already fits the camera.
 SCROLLBAR_FIT_EPSILON: float = 1e-6
 TYPE_LIST_ANIM_AWAIT_TIMEOUT: float = 1.0

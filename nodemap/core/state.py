@@ -57,14 +57,16 @@ class ResizeHandle(StrEnum):
 
 @dataclass
 class ScrollbarState:
-    """Store hover, drag, and geometry for one scrollbar.
+    """Store hover, drag, proximity, and geometry for one scrollbar.
 
     The draw pass records the track and thumb rects each frame; the modal
-    reads them for hit-tests and dragging.
+    reads them for hit-tests and dragging. ``proximity`` is the quantized
+    0..1 cursor distance factor the bar grows with.
     """
 
     hovered: bool = False
     dragging: bool = False
+    proximity: float = 0.0
     thumb: Rect | None = None
     track: Rect | None = None
 

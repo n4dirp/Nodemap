@@ -43,6 +43,7 @@ from ..core.list_filter import TRAIT_GROUP
 from ..core.state import (
     MinimapState,
     ResizeHandle,
+    ScrollbarState,
     _minimap_window_operators,
     _state,
     _toggle_list_chip,
@@ -82,9 +83,18 @@ from .scrollbars import (
     _map_scroll_page,
     _map_scrollbar_hit,
     _pan_map_by,
+    _scrollbar_proximity,
 )
 
 logger = logging.getLogger(base_package)
+
+# Direction from a scrollbar into the working area, for proximity growth: the
+# bars only swell while the cursor approaches from inside, never from the panel
+# border they hug. The vertical bars sit against the right edge with the content
+# to their left; the horizontal bars sit against the top edge with the content
+# below them.
+_BAR_INNER_LEFT: tuple[int, int] = (-1, 0)
+_BAR_INNER_DOWN: tuple[int, int] = (0, 1)
 
 # Longest type-list search query, in characters.
 _SEARCH_MAX_LENGTH: int = 64
@@ -262,7 +272,9 @@ def _clear_search_stale_hover(state: MinimapState) -> None:
     state.buttons.hovered_button_id = None
     state.list.hovered_chip = None
     state.list.scrollbar.hovered = False
+    state.list.scrollbar.proximity = 0.0
     state.list.h_scrollbar.hovered = False
+    state.list.h_scrollbar.proximity = 0.0
     state.interaction.hovered_handle = None
     state.buttons.pressed_button_id = None
 
@@ -1785,12 +1797,9 @@ class NODEMAP_OT_navigate(Operator):
                     and _list_scrollbar_hit(self._mouse_x, self._mouse_y, state)
                     and state.interaction.hovered_handle != ResizeHandle.LIST
                 )
-                if state.list.scrollbar.hovered != over_bar:
-                    state.list.scrollbar.hovered = over_bar
-                    self._redraw_ui()
                 over_h_bar = in_list and _list_h_scrollbar_hit(self._mouse_x, self._mouse_y, state)
-                if state.list.h_scrollbar.hovered != over_h_bar:
-                    state.list.h_scrollbar.hovered = over_h_bar
+                # The list bars grow with cursor proximity, like the minimap ones.
+                if self._update_list_scrollbar_feedback(state, in_list, over_bar, over_h_bar):
                     self._redraw_ui()
                 over_chip = _list_chip_at(self._mouse_x, self._mouse_y, state) if in_list else None
                 if state.list.hovered_chip != over_chip:
@@ -1835,25 +1844,11 @@ class NODEMAP_OT_navigate(Operator):
                 if old_btn != new_btn:
                     state.buttons.hovered_button_id = new_btn
                     self._redraw_ui()
-                # Minimap scrollbar hover (chrome inset): the bars brighten
-                # and expand while the cursor is in their gutters; a hovered
-                # frame button or the list zone takes precedence.
-                if in_minimap and not in_list and new_btn is None:
-                    over_v_bar = _map_scrollbar_hit(self._mouse_x, self._mouse_y, state)
-                    if state.view.scrollbar.hovered != over_v_bar:
-                        state.view.scrollbar.hovered = over_v_bar
-                        self._redraw_ui()
-                    over_h_bar = _map_h_scrollbar_hit(self._mouse_x, self._mouse_y, state)
-                    if state.view.h_scrollbar.hovered != over_h_bar:
-                        state.view.h_scrollbar.hovered = over_h_bar
-                        self._redraw_ui()
-                elif not in_minimap:
-                    if state.view.scrollbar.hovered:
-                        state.view.scrollbar.hovered = False
-                        self._redraw_ui()
-                    if state.view.h_scrollbar.hovered:
-                        state.view.h_scrollbar.hovered = False
-                        self._redraw_ui()
+                # Minimap scrollbar feedback (chrome inset): the bars brighten and
+                # expand as the cursor nears them; a hovered frame button or the
+                # list zone takes precedence.
+                if self._update_map_scrollbar_feedback(state, in_minimap and not in_list and new_btn is None):
+                    self._redraw_ui()
         if self._list_mmb_dragging and self._list_mmb_drag_start:
             dx = self._mouse_x - self._list_mmb_drag_start[0]
             dy = self._mouse_y - self._list_mmb_drag_start[1]
@@ -2253,6 +2248,70 @@ class NODEMAP_OT_navigate(Operator):
             except RuntimeError:
                 pass
 
+    def _update_scrollbar_feedback(
+        self,
+        bars: tuple[tuple[ScrollbarState, bool, float], ...],
+    ) -> bool:
+        """Apply hover and proximity to scrollbars, reporting redraw need.
+
+        Each entry pairs a bar with its gutter hover flag and its proximity
+        factor. Proximity lets a bar grow while the cursor is still short of the
+        gutter; a factor of zero leaves it at rest.
+        """
+        redraw = False
+        for bar, hovered, near in bars:
+            if bar.hovered != hovered:
+                bar.hovered = hovered
+                redraw = True
+            if bar.proximity != near:
+                bar.proximity = near
+                redraw = True
+        return redraw
+
+    def _update_map_scrollbar_feedback(self, state: MinimapState, interactive: bool) -> bool:
+        """Refresh the minimap scrollbars' hover and proximity.
+
+        Both bars grow only from the map side, so a cursor over the panel border
+        leaves them at rest.
+        """
+        over_v = interactive and _map_scrollbar_hit(self._mouse_x, self._mouse_y, state)
+        over_h = interactive and _map_h_scrollbar_hit(self._mouse_x, self._mouse_y, state)
+        near_v = 0.0
+        near_h = 0.0
+        if interactive:
+            near_v = _scrollbar_proximity(self._mouse_x, self._mouse_y, state.view.scrollbar, _BAR_INNER_LEFT)
+            near_h = _scrollbar_proximity(self._mouse_x, self._mouse_y, state.view.h_scrollbar, _BAR_INNER_DOWN)
+        return self._update_scrollbar_feedback(
+            (
+                (state.view.scrollbar, over_v, near_v),
+                (state.view.h_scrollbar, over_h, near_h),
+            )
+        )
+
+    def _update_list_scrollbar_feedback(
+        self,
+        state: MinimapState,
+        in_list: bool,
+        over_bar: bool,
+        over_h_bar: bool,
+    ) -> bool:
+        """Refresh the type-list scrollbars' proximity for an already hit-tested cursor.
+
+        Both bars grow only from the rows side, so neither swells while the cursor
+        sits over the panel border.
+        """
+        near_v = 0.0
+        near_h = 0.0
+        if in_list:
+            near_v = _scrollbar_proximity(self._mouse_x, self._mouse_y, state.list.scrollbar, _BAR_INNER_LEFT)
+            near_h = _scrollbar_proximity(self._mouse_x, self._mouse_y, state.list.h_scrollbar, _BAR_INNER_DOWN)
+        return self._update_scrollbar_feedback(
+            (
+                (state.list.scrollbar, over_bar, near_v),
+                (state.list.h_scrollbar, over_h_bar, near_h),
+            )
+        )
+
     def _redirect_to_view2d(self, context: Context, dx: float, dy: float) -> None:
         """Forward a map-space delta to the editor viewport, carrying the sub-pixel remainder."""
         state = self._state
@@ -2458,12 +2517,16 @@ class NODEMAP_OT_navigate(Operator):
             state.list.hovered_type_label = None
             state.interaction.hovered_node_id = None
             state.view.scrollbar.hovered = False
+            state.view.scrollbar.proximity = 0.0
             state.view.scrollbar.dragging = False
             state.view.h_scrollbar.hovered = False
+            state.view.h_scrollbar.proximity = 0.0
             state.view.h_scrollbar.dragging = False
             state.list.scrollbar.hovered = False
+            state.list.scrollbar.proximity = 0.0
             state.list.scrollbar.dragging = False
             state.list.h_scrollbar.hovered = False
+            state.list.h_scrollbar.proximity = 0.0
             state.list.h_scrollbar.dragging = False
             state.list.hovered_chip = None
             state.list.search_hovered = False

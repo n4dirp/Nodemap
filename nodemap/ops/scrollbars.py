@@ -1,6 +1,6 @@
 """Provide scrollbar hit-tests and drag appliers for the minimap and type list."""
 
-from ..core.constants import HANDLE_THICKNESS, SCROLLBAR_HIT_PAD
+from ..core.constants import HANDLE_THICKNESS, SCROLLBAR_HIT_PAD, SCROLLBAR_PROXIMITY_RADIUS, SCROLLBAR_PROXIMITY_STEPS
 from ..core.helpers import _get_ui_scale
 from ..core.state import MinimapState, ScrollbarState
 from ..geo.transforms import _clamp_pan_to_viewport, _get_minimap_transform, _minimap_world_rect
@@ -105,6 +105,40 @@ def _apply_list_scroll_drag(
         track_span = max(track_len - thumb_length, 1.0)
         scroll_offset = min(max(mouse_y + grab - thumb_length - track_y, 0.0), track_span)
         state.list.scroll = (1.0 - scroll_offset / track_span) * scroll_max
+
+
+def _scrollbar_proximity(mouse_x: int, mouse_y: int, bar: ScrollbarState, inner: tuple[int, int]) -> float:
+    """Return the quantized 0..1 factor for how close the cursor is to *bar*.
+
+    The factor is 1.0 inside the track and falls off linearly with the distance to
+    the track rect over ``SCROLLBAR_PROXIMITY_RADIUS``, so the bar grows before the
+    cursor reaches its gutter. *inner* is the unit direction from the bar into the
+    working area: a cursor past the bar's outer face is over the panel border, so
+    it leaves the bar at rest instead of growing it from the wrong side.
+    Quantizing to ``SCROLLBAR_PROXIMITY_STEPS`` keeps cursor travel within a step
+    from costing a redraw.
+    """
+    track = bar.track
+    if not track:
+        return 0.0
+    track_x, track_y, track_w, track_h = track
+    radius = SCROLLBAR_PROXIMITY_RADIUS * _get_ui_scale()
+    if radius <= 0.0:
+        return 0.0
+    inner_x, inner_y = inner
+    if inner_x < 0 and mouse_x > track_x + track_w:
+        return 0.0
+    if inner_x > 0 and mouse_x < track_x:
+        return 0.0
+    if inner_y < 0 and mouse_y > track_y + track_h:
+        return 0.0
+    if inner_y > 0 and mouse_y < track_y:
+        return 0.0
+    offset_x = max(track_x - mouse_x, 0.0, mouse_x - (track_x + track_w))
+    offset_y = max(track_y - mouse_y, 0.0, mouse_y - (track_y + track_h))
+    distance = (offset_x * offset_x + offset_y * offset_y) ** 0.5
+    proximity = min(max(1.0 - distance / radius, 0.0), 1.0)
+    return round(proximity * SCROLLBAR_PROXIMITY_STEPS) / SCROLLBAR_PROXIMITY_STEPS
 
 
 def _map_scrollbar_hit(region_x: int, region_y: int, state: MinimapState) -> bool:

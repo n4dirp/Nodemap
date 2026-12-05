@@ -67,7 +67,7 @@ from .gpu_draw import (
 )
 from .icon_textures import _get_chevron_texture, _get_clear_texture, _get_search_texture
 from .minimap_buttons import ButtonLayout, _paint_buttons, _resolve_button_theme
-from .scrollbar import _draw_scrollbar, _scrollbar_thickness
+from .scrollbar import _draw_scrollbar, _scrollbar_grow, _scrollbar_thickness
 
 _DEFAULT_ENTRY = ("", 0.0, 1)
 
@@ -1925,10 +1925,13 @@ def _draw_list_scrollbar(
     h_reserve = (int(SCROLLBAR_THICKNESS_HOVER) + 2 * bar_offset) if geo.get("h_scroll_max", 0.0) > 0 else 0
 
     active = state.list.scrollbar.hovered or state.list.scrollbar.dragging
-    thick = _scrollbar_thickness(ui_scale, active)
+    # Position and draw from the same grow factor, and leave track_x unrounded, so
+    # the bar keeps its right edge pinned while it thickens instead of creeping
+    # toward the panel border.
+    thick = _scrollbar_thickness(ui_scale, _scrollbar_grow(active, state.list.scrollbar.proximity))
 
     base_y = geo["zone_y"]
-    track_x = round(geo["zone_x"] + geo["zone_w"] - thick - bar_offset)
+    track_x = geo["zone_x"] + geo["zone_w"] - thick - bar_offset
     track_y = base_y + h_reserve
     track_h = max(geo["view_top"] - base_y - h_reserve, 0.0)
 
@@ -1946,6 +1949,7 @@ def _draw_list_scrollbar(
         ui_scale,
         active,
         mvp=mvp,
+        proximity=state.list.scrollbar.proximity,
     )
 
 
@@ -1995,6 +1999,7 @@ def _draw_list_h_scrollbar(
         active,
         horizontal=True,
         mvp=mvp,
+        proximity=state.list.h_scrollbar.proximity,
     )
 
 
