@@ -253,10 +253,18 @@ def _snap_sides_for(position: str) -> frozenset[str]:
 def _setup_scissor(
     map_x: float, map_y: float, map_w: float, map_h: float
 ) -> tuple[bool, bool, tuple[int, int, int, int]]:
-    """Enable scissor test to clip content to minimap interior.
+    """Enable scissor test to clip content to the node content area.
 
-    Return ``(success, was_active, old_rect)`` for restoring later.
+    ``map_*`` is the content rect (the same one ``_draw_content_outline``
+    strokes), not the whole panel, so nodes, wires, and the viewport marker
+    never bleed into the chrome zones. Return ``(success, was_active,
+    old_rect)`` for restoring later.
     """
+    if map_w <= 2.0 or map_h <= 2.0:
+        # Degenerate content rect: leave the test alone rather than clipping
+        # everything away.
+        return False, False, (0, 0, 0, 0)
+
     scissor_saved = (False, (0, 0, 0, 0))
     try:
         scissor_was_active = gpu.state.scissor_test_get()
@@ -314,62 +322,38 @@ def _clamped_map_content_rect(
     return inner_x, inner_y, inner_w, inner_h
 
 
-def _draw_background(
-    state: MinimapState,
-    map_x: float,
-    map_y: float,
-    map_w: float,
-    map_h: float,
+def _draw_minimap_background(
+    content_rect: tuple[float, float, float, float],
     colors: dict,
     master_alpha: float,
-    ui_scale: float,
+    panel_roundness: float,
     settings: Any,
     mvp: Any = None,
-) -> float:
-    """Draw the minimap backdrop rounded rect and border."""
+) -> None:
+    """Fill the node content area with the configured backdrop."""
 
     bg_color = _alpha_mul(colors["background"], master_alpha)
     bg_low_color = _alpha_mul(colors["background_low"], master_alpha)
-    # The theme value is scale-free, like node_roundness, and this function hands
-    # the radius to every panel draw below, so scale it once here: the corners
-    # then grow with the borders and the node radii instead of staying fixed.
-    panel_roundness = colors["panel_roundness"] * ui_scale
-    shadow_offset = 1
-    # border_color = _alpha_mul(colors["background_border"], master_alpha)
-    border_width = 0.5 * ui_scale
 
-    if settings.background_type in ("LINEAR", "VIGNETTE"):
-        # Keep a flat backdrop outside the node area; gradients only belong
-        # behind the nodes, not behind the list or buttons.
-        _draw_filled_rounded_rect(map_x, map_y, map_w, map_h, panel_roundness * PANEL_RADIUS_SCALE, bg_color, mvp=mvp)
-        inner_x, inner_y, inner_w, inner_h = _clamped_map_content_rect(state, map_x, map_y, map_w, map_h)
-        if inner_w > 0 and inner_h > 0:
-            if settings.background_type == "LINEAR":
-                _draw_filled_rounded_rect_linear(
-                    inner_x, inner_y, inner_w, inner_h, panel_roundness, bg_color, bg_low_color, mvp=mvp
-                )
-            else:
-                _draw_filled_rounded_rect_vignette(
-                    inner_x, inner_y, inner_w, inner_h, panel_roundness, bg_color, bg_low_color, mvp=mvp
-                )
+    inner_x, inner_y, inner_w, inner_h = content_rect
+    if inner_w <= 0 or inner_h <= 0:
+        return
+    if settings.background_type == "LINEAR":
+        _draw_filled_rounded_rect_linear(
+            inner_x, inner_y, inner_w, inner_h, panel_roundness, bg_color, bg_low_color, mvp=mvp
+        )
+    elif settings.background_type == "VIGNETTE":
+        _draw_filled_rounded_rect_vignette(
+            inner_x, inner_y, inner_w, inner_h, panel_roundness, bg_color, bg_low_color, mvp=mvp
+        )
     else:
-        _draw_filled_rounded_rect(map_x, map_y, map_w, map_h, panel_roundness * PANEL_RADIUS_SCALE, bg_color, mvp=mvp)
-    _draw_rounded_rect_border(
-        map_x - shadow_offset,
-        map_y - shadow_offset,
-        map_w + shadow_offset * 2,
-        map_h + shadow_offset * 2,
-        panel_roundness,
-        (0, 0, 0, 0.15 * master_alpha),
-        border_width,
-        mvp=mvp,
-    )
-
-    return panel_roundness
+        _draw_filled_rounded_rect(
+            inner_x, inner_y, inner_w, inner_h, panel_roundness * PANEL_RADIUS_SCALE, bg_color, mvp=mvp
+        )
 
 
 def _draw_chrome_background(
-    state: MinimapState,
+    content_rect: tuple[float, float, float, float],
     map_x: float,
     map_y: float,
     map_w: float,
@@ -380,8 +364,8 @@ def _draw_chrome_background(
     mvp: Any = None,
 ) -> None:
     """Fill the chrome zones, leaving the node content area uncovered."""
-    inner_x, inner_y, inner_w, inner_h = _clamped_map_content_rect(state, map_x, map_y, map_w, map_h)
-    fill_color = _alpha_mul(colors["chrome_background"], 0.9 * master_alpha)
+    inner_x, inner_y, inner_w, inner_h = content_rect
+    fill_color = _alpha_mul(colors["chrome_background"], master_alpha)
     # The outer radius matches the backdrop's, so the chrome covers the panel
     # silhouette instead of cutting tighter corners inside it.
     outer_radius = panel_roundness * PANEL_RADIUS_SCALE
@@ -405,11 +389,7 @@ def _draw_chrome_background(
 
 
 def _draw_content_outline(
-    state: MinimapState,
-    map_x: float,
-    map_y: float,
-    map_w: float,
-    map_h: float,
+    content_rect: tuple[float, float, float, float],
     colors: dict,
     master_alpha: float,
     ui_scale: float,
@@ -417,7 +397,7 @@ def _draw_content_outline(
     mvp: Any = None,
 ) -> None:
     """Outline the node content area against the surrounding chrome."""
-    inner_x, inner_y, inner_w, inner_h = _clamped_map_content_rect(state, map_x, map_y, map_w, map_h)
+    inner_x, inner_y, inner_w, inner_h = content_rect
     if inner_w <= 0 or inner_h <= 0:
         return
     radius = min(panel_roundness, inner_w / 2.0, inner_h / 2.0)
@@ -1131,12 +1111,31 @@ def draw_minimap() -> None:
     # across these draws (every push restores), so thread it down instead
     # of recomposing it per rect.
     base_mvp = gpu.matrix.get_projection_matrix() @ gpu.matrix.get_model_view_matrix()
+    panel_roundness = colors["panel_roundness"] * ui_scale
 
-    panel_roundness = _draw_background(
-        state, map_x, map_y, map_w, map_h, colors, master_alpha, ui_scale, settings, mvp=base_mvp
+    # Panel Shadow
+    _draw_rounded_rect_border(
+        map_x - 1,
+        map_y - 1,
+        map_w + 2,
+        map_h + 2,
+        panel_roundness,
+        (0, 0, 0, 0.15 * master_alpha),
+        0.5 * ui_scale,
+        mvp=base_mvp,
     )
 
-    scissor_state = _setup_scissor(map_x, map_y, map_w, map_h)
+    # The node content rect drives the backdrop, the chrome cut-out, the content
+    # outline, and the scissor below, so resolve it once per frame.
+    content_rect = _clamped_map_content_rect(state, map_x, map_y, map_w, map_h)
+
+    _draw_minimap_background(content_rect, colors, master_alpha, panel_roundness, settings, mvp=base_mvp)
+
+    # Clip to the node content area only: everything the minimap draws as
+    # content lives inside it, and the surrounding chrome zones keep the panel
+    # background instead.
+    inner_x, inner_y, inner_w, inner_h = content_rect
+    scissor_state = _setup_scissor(inner_x, inner_y, inner_w, inner_h)
     scissor_was_active = scissor_state[0]
 
     if visible:
@@ -1199,18 +1198,18 @@ def draw_minimap() -> None:
         mvp=base_mvp,
     )
 
-    # The scissor clips node content to the panel interior. Everything after it
-    # is panel-fixed chrome and UI laid out inside the rect, so it paints
+    # The scissor clips node content to the content area. Everything after it is
+    # panel-fixed chrome and UI laid out inside the panel, so it paints
     # unclipped: the chrome fill reaches the panel edge instead of stopping one
     # pixel short of it.
     _teardown_scissor(scissor_state)
 
     # Cover any nodes that strayed under the list, search header, or buttons
     # while keeping the framed node area clear.
-    _draw_chrome_background(state, map_x, map_y, map_w, map_h, colors, master_alpha, panel_roundness, mvp=base_mvp)
-    _draw_content_outline(
-        state, map_x, map_y, map_w, map_h, colors, master_alpha, ui_scale, panel_roundness, mvp=base_mvp
+    _draw_chrome_background(
+        content_rect, map_x, map_y, map_w, map_h, colors, master_alpha, panel_roundness, mvp=base_mvp
     )
+    _draw_content_outline(content_rect, colors, master_alpha, ui_scale, panel_roundness, mvp=base_mvp)
 
     button_ids = [] if state.buttons.auto_hidden else _visible_button_ids(settings)
     button_layout = _layout_buttons(state, button_ids, map_x, map_y, map_w, map_h, padding, ui_scale, settings)

@@ -14,7 +14,7 @@ from .minimap_buttons import _resolve_button_theme
 _INACTIVE_TEXT_ALPHA: float = 0.7
 # Alpha of the edge-fade veil at the cut side of the band, before the
 # master opacity is applied.
-_FADE_EDGE_ALPHA: float = 0.4
+_FADE_EDGE_ALPHA: float = 1.0
 # The veil ramps the panel chrome color in over the cut chips, so it dissolves
 # into the list zone instead of darkening the content under it.
 _VEIL_COLOR_KEY = "chrome_background"

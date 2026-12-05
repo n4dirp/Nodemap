@@ -123,8 +123,8 @@ def _get_map_content_rect_for_width(
     """Return the content rect for an explicit list width without mutating state.
 
     The rect is the area node framing fits into: the type-list zone and the
-    button row reserve are subtracted. Drawing is not clipped to it, so content
-    can still extend under the buttons when the view is panned or zoomed.
+    button row reserve are subtracted. The overlay clips its content draws to
+    it, so nodes, wires, and the viewport marker never extend under the buttons.
     """
     map_x, map_y, map_w, map_h = minimap_state.view.rect
     padding = minimap_state.view.inner_padding
