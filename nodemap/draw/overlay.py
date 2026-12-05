@@ -1251,29 +1251,30 @@ def draw_minimap() -> None:
         ui_scale,
     )
 
-    if not state.view.moving:
-        _draw_minimap_scrollbars(
-            state,
-            map_x,
-            map_y,
-            map_w,
-            map_h,
-            padding,
-            map_anchor_x,
-            map_anchor_y,
-            scale,
-            tree_center_x,
-            tree_center_y,
-            # Margin-expanded bounds (same rect the frame operators use) so
-            # the thumb limits leave breathing room at the content border
-            # instead of parking the nodes on it.
-            state.view.tree_bounds,
-            colors,
-            ui_scale,
-            master_alpha,
-            content_rect=_get_map_content_rect(state),
-            mvp=base_mvp,
-        )
+    # The bars stay up while the move-grip drags the panel: hiding them blinked
+    # the chrome out mid-drag and dropped the grab targets for no reason.
+    _draw_minimap_scrollbars(
+        state,
+        map_x,
+        map_y,
+        map_w,
+        map_h,
+        padding,
+        map_anchor_x,
+        map_anchor_y,
+        scale,
+        tree_center_x,
+        tree_center_y,
+        # Margin-expanded bounds (same rect the frame operators use) so
+        # the thumb limits leave breathing room at the content border
+        # instead of parking the nodes on it.
+        state.view.tree_bounds,
+        colors,
+        ui_scale,
+        master_alpha,
+        content_rect=_get_map_content_rect(state),
+        mvp=base_mvp,
+    )
 
     # Persist current view for this tree so it can be restored when revisiting.
     try:

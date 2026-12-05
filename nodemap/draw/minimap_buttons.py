@@ -357,11 +357,18 @@ def _paint_buttons(
             # Draw a seam line at each internal boundary between buttons.
             for button_index in range(1, len(row_ids)):
                 seam_x = rects[row_ids[button_index]][0]
+                # Snap to whole pixels: the border width can fall below one pixel,
+                # and a sub-pixel seam lands between fragment centers where the
+                # shader's anti-aliasing feather fades it away entirely.
+                seam_x0 = round(seam_x - bw / 2.0)
+                seam_y0 = round(row_y + bw)
+                seam_w = max(1.0, round(seam_x + bw / 2.0) - seam_x0)
+                seam_h = max(1.0, round(row_y + row_h - bw) - seam_y0)
                 _draw_filled_rounded_rect(
-                    seam_x - bw / 2.0,
-                    row_y + bw,
-                    bw,
-                    row_h - 2 * bw,
+                    seam_x0,
+                    seam_y0,
+                    seam_w,
+                    seam_h,
                     0,
                     theme.tool_border,
                     mvp=mvp,
