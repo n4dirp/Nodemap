@@ -458,7 +458,8 @@ def _get_minimap_transform(
     inner_l, inner_b, inner_w, inner_h, _bw, _bh, base_scale, _tree_center_x, _tree_center_y = base_geom
 
     # Dynamic Auto-Zoom if use_follow_view is active
-    if get_addon_preferences().settings.use_follow_view:
+    addon = get_addon_preferences()
+    if addon is not None and addon.settings.use_follow_view:
         if space is None:
             space = bpy.context.space_data
         if region is None:
@@ -581,7 +582,8 @@ def _clamp_pan_to_viewport(
 
     No-op when the ``use_follow_view`` preference is off.
     """
-    if not get_addon_preferences().settings.use_follow_view:
+    addon = get_addon_preferences()
+    if addon is None or not addon.settings.use_follow_view:
         return
 
     if visible is None:

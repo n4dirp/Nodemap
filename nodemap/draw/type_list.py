@@ -468,9 +468,7 @@ def _bake_list_glyph_batch(
     # chevron slot while the text starts at the header column.
     flat = not bool(getattr(settings, "use_group_by_type", True))
 
-    expanded = getattr(state.cache, "list_effective_expanded", None)
-    if expanded is None:
-        expanded = state.list.expanded
+    expanded = state.cache.list_effective_expanded or state.list.expanded
 
     pad_x = LIST_PAD_X * ui_scale
     swatch = LIST_SWATCH * ui_scale
@@ -1669,7 +1667,7 @@ def _draw_list_text(
     with_shadow = settings.show_text_shadow
     if with_shadow:
         blf.enable(font_id, blf.SHADOW)
-        blf.shadow(font_id, 3, 0, 0, 0, 255)
+        blf.shadow(font_id, 3, 0, 0, 0, 1.0)
         blf.shadow_offset(font_id, 0, -1)
 
     label_x = geo["label_x"] - h_scroll
@@ -2075,9 +2073,7 @@ def _draw_type_list(
 
     entries = state.cache.list_entries or []
 
-    expanded = getattr(state.cache, "list_effective_expanded", None)
-    if expanded is None:
-        expanded = state.list.expanded
+    expanded = state.cache.list_effective_expanded or state.list.expanded
 
     meta_by_name = tree_data.get("type_node_meta") or {}
     layout = state.cache.list_layout or {}

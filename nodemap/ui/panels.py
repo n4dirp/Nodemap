@@ -53,6 +53,8 @@ class NODEMAP_PT_settings(NodemapSidebarPanel):
         layout.use_property_decorate = False
         minimap_state = _state()
         prefs = get_addon_preferences(context)
+        if prefs is None:
+            return
 
         layout.operator(
             "nodemap.toggle",

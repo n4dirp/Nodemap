@@ -321,21 +321,26 @@ class NODEMAP_OT_restore_keymap(Operator):
     def poll(cls, context: Context) -> bool:
         """Return True when the toggle shortcut is missing and can be restored."""
         window_manager = context.window_manager
-        user_keyconfig = window_manager.keyconfigs.user
-        if not user_keyconfig:
+        addon_keyconfig = window_manager.keyconfigs.addon
+        if not addon_keyconfig:
             return False
-        node_editor_keymap = user_keyconfig.keymaps.get("Node Editor")
+        node_editor_keymap = addon_keyconfig.keymaps.get("Node Editor")
         if node_editor_keymap:
             return node_editor_keymap.keymap_items.get("nodemap.toggle") is None
         return True
 
     def execute(self, context: Context) -> set[str]:
+        from .. import addon_keymap_bindings
+
         window_manager = context.window_manager
-        user_keyconfig = window_manager.keyconfigs.user
-        node_editor_keymap = user_keyconfig.keymaps.get("Node Editor")
+        addon_keyconfig = window_manager.keyconfigs.addon
+        if not addon_keyconfig:
+            return {"CANCELLED"}
+        node_editor_keymap = addon_keyconfig.keymaps.get("Node Editor")
         if not node_editor_keymap:
-            node_editor_keymap = user_keyconfig.keymaps.new(name="Node Editor", space_type="NODE_EDITOR")
-        node_editor_keymap.keymap_items.new("nodemap.toggle", type="M", value="PRESS", ctrl=True)
+            node_editor_keymap = addon_keyconfig.keymaps.new(name="Node Editor", space_type="NODE_EDITOR")
+        toggle_keymap_item = node_editor_keymap.keymap_items.new("nodemap.toggle", type="M", value="PRESS", ctrl=True)
+        addon_keymap_bindings.append((node_editor_keymap, toggle_keymap_item))
         return {"FINISHED"}
 
 
@@ -1470,7 +1475,7 @@ class NODEMAP_OT_navigate(Operator):
             if context_menu_button is not None:
                 self._context_menu_button = None
                 if state is not None and _frame_button_at(self._mouse_x, self._mouse_y, state) == context_menu_button:
-                    self._open_button_context_menu(context, context_menu_button)
+                    self._open_button_context_menu(context)
                 return {"RUNNING_MODAL"}
             if self._context_menu_search:
                 self._context_menu_search = False
@@ -1478,7 +1483,7 @@ class NODEMAP_OT_navigate(Operator):
                     _over_search_zone(self._mouse_x, self._mouse_y, state)
                     or _frame_button_at(self._mouse_x, self._mouse_y, state) == "LIST"
                 ):
-                    self._open_button_context_menu(context, "LIST")
+                    self._open_button_context_menu(context)
                 return {"RUNNING_MODAL"}
             if self._list_width_dragging:
                 self._list_width_dragging = False
@@ -1977,11 +1982,11 @@ class NODEMAP_OT_navigate(Operator):
             return {"RUNNING_MODAL"}
         return {"PASS_THROUGH"}
 
-    def _open_button_context_menu(self, context: Context, button_id: str) -> None:
-        """Open the toggle context menu tied to the right-clicked minimap button."""
+    def _open_button_context_menu(self, context: Context) -> None:
+        """Open the toggle context menu for the minimap buttons."""
         try:
             with self._override_ctx(context):
-                open_minimap_button_menu(context, button_id)
+                open_minimap_button_menu(context)
         except RuntimeError:
             pass
 

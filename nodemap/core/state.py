@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import time
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import MISSING, dataclass, field
 from enum import StrEnum
 from typing import Any
 
@@ -384,13 +384,14 @@ class RenderCache:
         "list_swatches_batch",
         "list_swatches_border_batch",
         "list_chevrons",
+        "list_effective_expanded",
     )
     _BATCH_FIELDS = _RECT_FIELDS + _STYLE_FIELDS + _WIRE_FIELDS + _LIST_FIELDS
 
     def _reset_fields(self, field_names: tuple[str, ...]) -> None:
         """Reset the given fields to their default values."""
         defaults = {
-            f.name: f.default if f.default is not f.default_factory else f.default_factory()
+            f.name: f.default_factory() if f.default_factory is not MISSING else f.default
             for f in self.__dataclass_fields__.values()
         }
         for name in field_names:
@@ -463,6 +464,11 @@ _minimap_window_operators: dict[int, Operator] = {}
 _snapshot_refresh_timer: Any = None
 _shared_tree_caches: dict[int, SharedTreeCache] = {}
 _registration_state: dict[str, bool] = {"done": False}
+# Seconds between periodic stale-area/tree prunes on the refresh timer. Long
+# enough to keep the walk off the redraw path, short enough to bound the window
+# in which a recycled area pointer could inherit an old state.
+_AREA_CLEANUP_INTERVAL: float = 5.0
+_last_area_cleanup: float = 0.0
 
 
 def _shared_tree_cache(tree_ptr: int) -> SharedTreeCache:
@@ -524,7 +530,11 @@ def _minimap_refresh_tick() -> float | None:
     unrelated event tags a redraw. Redrawing the aged areas bounds that lag to
     the fallback window instead of leaving it open-ended.
     """
+    global _last_area_cleanup
     now = time.perf_counter()
+    if now - _last_area_cleanup >= _AREA_CLEANUP_INTERVAL:
+        _last_area_cleanup = now
+        _cleanup_area_states()
     for area_ptr, state in _minimap_state.items():
         shared = state.shared
         if not state.enabled or shared is None or shared.snapshot is None:
@@ -597,6 +607,24 @@ def _cleanup_button_hide_timers() -> None:
         _cancel_button_hide_timer(state)
 
 
+def _cancel_list_anim_timer(state: MinimapState) -> None:
+    """Unregister the pending list-animation redraw timer for *state*, if any."""
+    timer = state.list.anim_timer
+    if timer is None:
+        return
+    try:
+        bpy.app.timers.unregister(timer)
+    except (ValueError, RuntimeError):
+        pass
+    state.list.anim_timer = None
+
+
+def _cleanup_list_anim_timers() -> None:
+    """Unregister every pending list-animation timer (called on unload)."""
+    for state in _minimap_state.values():
+        _cancel_list_anim_timer(state)
+
+
 def _state(area_ptr: int | None = None) -> MinimapState:
     """Return the minimap state for the given area, initializing defaults if needed."""
     if area_ptr is None:
@@ -629,15 +657,17 @@ def _toggle_list_chip(state: MinimapState, chip_id: str) -> None:
 
 def _cleanup_area_states() -> None:
     """Remove stale entries from `_minimap_state` and `_shared_tree_caches`."""
-    window_manager = bpy.context.window_manager
-    if not window_manager:
+    screens = getattr(bpy.data, "screens", None)
+    if screens is None:
+        # bpy.data is a restricted proxy while add-ons register, so no data-block
+        # may be read yet. The refresh timer retries once registration completes.
         return
     active_area_pointers: set[int] = set()
     live_tree_pointers: set[int] = set()
-    for window in window_manager.windows:
-        if not window or not window.screen:
-            continue
-        for area in window.screen.areas:
+    # Walk every screen, not just each window's active one, so areas and trees in
+    # inactive workspaces keep their state and are not mistaken for dead pointers.
+    for screen in screens:
+        for area in screen.areas:
             if area.type != "NODE_EDITOR":
                 continue
             active_area_pointers.add(area.as_pointer())
@@ -650,7 +680,9 @@ def _cleanup_area_states() -> None:
                     pass
     stale_pointers = [area_ptr for area_ptr in _minimap_state if area_ptr not in active_area_pointers]
     for area_ptr in stale_pointers:
-        _cancel_button_hide_timer(_minimap_state[area_ptr])
+        state = _minimap_state[area_ptr]
+        _cancel_button_hide_timer(state)
+        _cancel_list_anim_timer(state)
         del _minimap_state[area_ptr]
     if stale_pointers:
         logger.debug("_cleanup_area_states: removed %d stale entries", len(stale_pointers))
@@ -699,6 +731,7 @@ def _reset_area_state_for_new_file(state: MinimapState) -> None:
     area's own identity survive: the area itself is still there.
     """
     _cancel_button_hide_timer(state)
+    _cancel_list_anim_timer(state)
     state.shared = None
     state.cache.invalidate_batches_only()
     # Fields _BATCH_FIELDS does not cover: the bake generations and anchors the

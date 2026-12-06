@@ -18,6 +18,7 @@ from bpy.types import SpaceNodeEditor
 from .core.icons import _load_icons, _unload_icons
 from .core.state import (
     _cleanup_button_hide_timers,
+    _cleanup_list_anim_timers,
     _cleanup_shared_tree_caches,
     _ensure_area_states,
     _minimap_window_operators,
@@ -37,7 +38,7 @@ from .ops.navigate import classes as operator_classes
 from .ui.menus import classes as menu_classes
 from .ui.panels import classes as panel_classes
 from .ui.panels import draw_minimap_header_button
-from .ui.preferences import _update_logger_from_prefs
+from .ui.preferences import _LOG_HANDLER_ATTR, _update_logger_from_prefs
 from .ui.preferences import classes as prefs_classes
 from .ui.presets import classes as preset_classes
 
@@ -45,7 +46,14 @@ ADDON_DIR = os.path.dirname(__file__)
 
 logger = logging.getLogger(__package__)
 logger.propagate = False
-logger.addHandler(logging.NullHandler())
+# Install a placeholder so an early log call cannot fall through to
+# logging.lastResort. Tagged, and only when none is present, so reloading the
+# module never stacks a second handler: _update_logger_from_prefs owns and
+# replaces the tagged one.
+if not any(getattr(item, _LOG_HANDLER_ATTR, False) for item in logger.handlers):
+    _null_handler = logging.NullHandler()
+    setattr(_null_handler, _LOG_HANDLER_ATTR, True)
+    logger.addHandler(_null_handler)
 
 classes = (
     *prefs_classes,
@@ -56,6 +64,7 @@ classes = (
 )
 
 _draw_handler = None
+_preset_path_registered = False
 addon_keymap_bindings: list[tuple[bpy.types.KeyMap, bpy.types.KeyMapItem]] = []
 
 
@@ -65,6 +74,9 @@ def _register_keymaps() -> None:
     addon_keyconfig = window_manager.keyconfigs.addon
     if not addon_keyconfig:
         return
+    # keymaps.new ensures the keymap: it returns the existing match when the
+    # name, space type, and region type line up, so repeated registration never
+    # duplicates it.
     node_editor_keymap = addon_keyconfig.keymaps.new(name="Node Editor", space_type="NODE_EDITOR")
     toggle_keymap_item = node_editor_keymap.keymap_items.new("nodemap.toggle", type="M", value="PRESS", ctrl=True)
     addon_keymap_bindings.append((node_editor_keymap, toggle_keymap_item))
@@ -73,44 +85,62 @@ def _register_keymaps() -> None:
 def _unregister_keymaps() -> None:
     """Remove all keymap items registered by this add-on."""
     for node_editor_keymap, toggle_keymap_item in addon_keymap_bindings:
-        node_editor_keymap.keymap_items.remove(toggle_keymap_item)
+        try:
+            node_editor_keymap.keymap_items.remove(toggle_keymap_item)
+        except (ReferenceError, RuntimeError):
+            pass
     addon_keymap_bindings.clear()
 
 
 def register():
     """Register classes, draw handler, header button, and keymaps."""
-    for cls in classes:
-        bpy.utils.register_class(cls)
+    global _draw_handler, _preset_path_registered
 
-    _load_icons()
-    _update_logger_from_prefs()
+    try:
+        for cls in classes:
+            bpy.utils.register_class(cls)
 
-    global _draw_handler
-    _draw_handler = SpaceNodeEditor.draw_handler_add(
-        draw_minimap,
-        (),
-        "WINDOW",
-        "POST_PIXEL",
-    )
+        _load_icons()
+        _update_logger_from_prefs()
 
-    bpy.types.NODE_HT_header.append(draw_minimap_header_button)
+        _draw_handler = SpaceNodeEditor.draw_handler_add(
+            draw_minimap,
+            (),
+            "WINDOW",
+            "POST_PIXEL",
+        )
 
-    _ensure_area_states()
-    _register_snapshot_dirty_handler()
-    _register_file_loaded_handler()
-    _register_snapshot_refresh_timer()
+        bpy.types.NODE_HT_header.append(draw_minimap_header_button)
 
-    _registration_state["done"] = True
+        _ensure_area_states()
+        _register_snapshot_dirty_handler()
+        _register_file_loaded_handler()
+        _register_snapshot_refresh_timer()
 
-    _register_keymaps()
+        _registration_state["done"] = True
 
-    bpy.utils.register_preset_path(ADDON_DIR)
+        _register_keymaps()
+
+        bpy.utils.register_preset_path(ADDON_DIR)
+        _preset_path_registered = True
+    except Exception:
+        # A first-run failure must not leave classes registered without their
+        # draw handler, keymaps, and timers. Unload whatever did get set up,
+        # then re-raise so the failure is still reported.
+        try:
+            unregister()
+        except Exception:
+            logger.exception("register: rollback failed")
+        raise
 
 
 def unregister():
     """Unregister preset paths, keymaps, draw handler, and classes."""
+    global _preset_path_registered
 
-    bpy.utils.unregister_preset_path(ADDON_DIR)
+    if _preset_path_registered:
+        bpy.utils.unregister_preset_path(ADDON_DIR)
+        _preset_path_registered = False
 
     _unregister_keymaps()
 
@@ -139,6 +169,7 @@ def unregister():
     _unregister_snapshot_refresh_timer()
     _cleanup_shared_tree_caches()
     _cleanup_button_hide_timers()
+    _cleanup_list_anim_timers()
     _clear_icon_textures()
     _clear_quad_indices()
     _srgb_to_linear.cache_clear()

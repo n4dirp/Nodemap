@@ -14,8 +14,6 @@ _BUTTONS_MENU_ID = "NODEMAP_MT_minimap_buttons"
 _TYPE_LIST_PANEL_ID = "NODEMAP_PT_list_popover"
 _TOGGLE_CHIP_ID = "nodemap.toggle_filter_chip"
 
-_context_button_id: str | None = None
-
 
 def _active_chips(context) -> set[str]:
     """Return the active quick-filter chips for the current Node Editor area."""
@@ -161,14 +159,12 @@ def open_type_list_panel() -> None:
         pass
 
 
-def open_minimap_button_menu(context, button_id: str) -> None:
-    """Open the toggle menu for the minimap button with *button_id*."""
-    global _context_button_id
-    _context_button_id = button_id
+def open_minimap_button_menu(context) -> None:
+    """Open the toggle menu for the right-clicked minimap button."""
     try:
         bpy.ops.wm.call_menu(name=_BUTTON_MENU_ID)
     except RuntimeError:
-        _context_button_id = None
+        pass
 
 
 classes = (

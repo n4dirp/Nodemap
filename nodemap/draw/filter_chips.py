@@ -103,7 +103,7 @@ def _draw_filter_chips(
         scissor_was_active = bool(gpu.state.scissor_test_get())
         if scissor_was_active:
             scissor_old = tuple(gpu.state.scissor_get())
-    except AttributeError:
+    except Exception:
         pass
     if scissor_was_active and scissor_old is not None:
         # Intersect with the minimap-internal scissor the overlay runs under.
@@ -128,7 +128,7 @@ def _draw_filter_chips(
             gpu.state.scissor_set(clip_x, clip_y, clip_w, clip_h)
             gpu.state.scissor_test_set(True)
             clipped = True
-        except AttributeError:
+        except Exception:
             pass
 
     try:
@@ -142,7 +142,7 @@ def _draw_filter_chips(
                     gpu.state.scissor_test_set(True)
                 else:
                     gpu.state.scissor_test_set(False)
-            except AttributeError:
+            except Exception:
                 pass
 
 
@@ -220,7 +220,7 @@ def _paint_chips(
     with_shadow = settings.show_text_shadow
     if with_shadow:
         blf.enable(font_id, blf.SHADOW)
-        blf.shadow(font_id, 3, 0, 0, 0, 255)
+        blf.shadow(font_id, 3, 0, 0, 0, 1.0)
         blf.shadow_offset(font_id, 0, -1)
 
     for chip, (chip_x, chip_y, chip_w, chip_h) in visible_rects:

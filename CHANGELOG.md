@@ -32,6 +32,11 @@
 - The list toggle, search bar, and type-list options now sit in a toolbar above the node list
 
 ### Fixed
+- Clicking a row in the node list right after changing a display setting no longer raises an error
+- Changing the Sort option in the node list options now re-sorts the list right away
+- The Shortcuts section in the preferences now shows the actual Ctrl+M binding instead of an empty list, and offers Restore only when the binding is missing
+- A newly opened Node Editor no longer picks up the zoom, pan, search, and filters of the editor it replaced
+- Reloading or updating the add-on no longer leaves stale timers, log handlers, or icon textures behind
 - Frame All no longer shows scrollbars over a few pixels after toggling the node list, which forced a second Frame All to hide them
 - Frame All and Frame Selected no longer jiggle the map when the view is already framed, and repeated Frame Selected no longer creeps the zoom out step by step
 - Hovering the minimap's resize border no longer also lights up the scrollbar underneath it, which could show a resize cursor and a scrollbar hover at the same time along the panel's right and bottom edges

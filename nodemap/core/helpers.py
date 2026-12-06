@@ -385,19 +385,19 @@ def start_list_width_animation(minimap_state, settings) -> None:
     minimap_state.list.anim_start = time.perf_counter()
 
 
-def _list_anim_tick(minimap_state) -> None:
-    minimap_state.list.anim_timer = None
-    if minimap_state.list.anim_active:
-        redraw_ui("NODE_EDITOR")
-
-
 def _schedule_list_anim_redraw(minimap_state) -> None:
     """Schedule a one-shot timer tick that forces a redraw while the list animates."""
     if minimap_state.list.anim_timer is not None:
         return
+
+    def _tick() -> None:
+        minimap_state.list.anim_timer = None
+        if minimap_state.list.anim_active:
+            redraw_ui("NODE_EDITOR")
+
     try:
-        bpy.app.timers.register(lambda: _list_anim_tick(minimap_state), first_interval=PAN_ANIM_INTERVAL)
-        minimap_state.list.anim_timer = True
+        bpy.app.timers.register(_tick, first_interval=PAN_ANIM_INTERVAL)
+        minimap_state.list.anim_timer = _tick
     except (RuntimeError, ValueError):
         pass
 

@@ -455,7 +455,6 @@ def _bake_sockets(ctx: "_BakeContext") -> None:
     """Bake socket-ph, reroute label entries, and the socket pill batch."""
     pill_h = max(1, ctx.tree_data["socket_ph_base"] * ctx.bake_scale * ctx.ui_scale)
     pill_w = pill_h
-    ctx.state.cache.socket_ph = pill_h
     # Extend node labels with reroute labels before socket batch cull check,
     # keeping a single BLF measurement pass for all text.
     reroute_labels_raw = ctx.tree_data.get("reroute_labels_raw") if ctx.tree_data.get("reroute_on") else None

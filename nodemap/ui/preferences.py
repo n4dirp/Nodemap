@@ -33,10 +33,15 @@ def _trace_logger(self, msg, *args, **kwargs) -> None:
 logging.Logger.trace = _trace_logger
 
 
+_LOG_HANDLER_ATTR = "_nodemap_owned_handler"
+
+
 def _update_logger_from_prefs() -> None:
     """Configure the logger based on user preferences (Opt-in logging)."""
     logger = logging.getLogger(base_package)
-    for handler in logger.handlers[:]:
+    # Remove only the handlers installed here. A host or debug session may have
+    # attached its own, including the MCP log-capture recipe in AGENTS.md.
+    for handler in [item for item in logger.handlers if getattr(item, _LOG_HANDLER_ATTR, False)]:
         logger.removeHandler(handler)
 
     enabled = False
@@ -48,15 +53,21 @@ def _update_logger_from_prefs() -> None:
     except (KeyError, AttributeError, ReferenceError):
         pass
 
+    # The package logger stays isolated: propagation off in both branches, so a
+    # root-logging setup cannot emit every record twice.
+    logger.propagate = False
+
     if not enabled:
-        logger.addHandler(logging.NullHandler())
-        logger.propagate = False
+        handler: logging.Handler = logging.NullHandler()
+        setattr(handler, _LOG_HANDLER_ATTR, True)
+        logger.addHandler(handler)
+        logger.setLevel(logging.WARNING)
         return
 
     level_map = {"INFO": logging.INFO, "DEBUG": logging.DEBUG, "TRACE": TRACE_LEVEL}
     handler = logging.StreamHandler()
     handler.setFormatter(AddonLogFormatter(with_level=False))
-
+    setattr(handler, _LOG_HANDLER_ATTR, True)
     logger.addHandler(handler)
     logger.setLevel(level_map[level])
 
@@ -136,6 +147,19 @@ def _update_invalidate_wires(self, context) -> None:
         redraw_ui("NODE_EDITOR")
     except (ImportError, AttributeError):
         pass
+
+
+def _find_shortcut_item(keyconfig, keymap_name: str, operator_id: str):
+    """Return ``(keymap, item)`` for *operator_id* in *keyconfig*, or ``None``."""
+    if keyconfig is None:
+        return None
+    keymap = keyconfig.keymaps.get(keymap_name)
+    if keymap is None:
+        return None
+    keymap_item = keymap.keymap_items.get(operator_id)
+    if keymap_item is None:
+        return None
+    return keymap, keymap_item
 
 
 class AddonLogFormatter(logging.Formatter):
@@ -676,6 +700,7 @@ class NODEMAP_PG_settings(PropertyGroup):
             ("COUNT", "Group Count", "Order by node count, highest first"),
         ],
         default="NAME",
+        update=_update_invalidate_batches,
     )
 
     # Deprecated. Kept so saved preferences still load; the type list font
@@ -978,29 +1003,36 @@ class NODEMAP_AddonPreferences(AddonPreferences):
         _draw_navigation_settings(group, self.settings, advanced=True)
 
     def _draw_shortcuts(self, layout, context) -> None:
-        """Draw the Shortcuts section reflecting the user keymap."""
+        """Draw the Shortcuts section reflecting the active keymap binding."""
         split = layout.split(factor=0.4)
         sub = split.column(align=True)
         sub.alignment = "RIGHT"
         sub.label(text="Shortcuts")
         col = split.column(align=True)
         window_manager = context.window_manager
+        addon_keyconfig = window_manager.keyconfigs.addon
         user_keyconfig = window_manager.keyconfigs.user
         from .. import addon_keymap_bindings
 
         row = col.row(align=True)
         row.use_property_split = False
         for km_addon, kmi_addon in addon_keymap_bindings:
-            user_keymap = user_keyconfig.keymaps.get(km_addon.name)
-            if not user_keymap:
+            # The user keyconfig holds the binding that is actually matched, so
+            # read it first; fall back to the add-on keyconfig for the default
+            # that the add-on registered.
+            found = _find_shortcut_item(user_keyconfig, km_addon.name, kmi_addon.idname)
+            keyconfig = user_keyconfig
+            if found is None:
+                found = _find_shortcut_item(addon_keyconfig, km_addon.name, kmi_addon.idname)
+                keyconfig = addon_keyconfig
+            if found is None:
+                if addon_keyconfig is not None:
+                    col.operator("nodemap.restore_keymap", text="Restore")
                 continue
-            user_keymap_item = user_keymap.keymap_items.get(kmi_addon.idname)
-            if user_keymap_item:
-                from rna_keymap_ui import draw_kmi
+            keymap, keymap_item = found
+            from rna_keymap_ui import draw_kmi
 
-                draw_kmi([], user_keyconfig, user_keymap, user_keymap_item, row, 0)
-            else:
-                col.operator("nodemap.restore_keymap", text="Restore")
+            draw_kmi([], keyconfig, keymap, keymap_item, row, 0)
 
     def _draw_performance(self, layout) -> None:
         """Draw the Performance section."""

@@ -106,13 +106,28 @@ def _get_chevron_texture(expanded: bool):
 
 def _clear_icon_textures() -> None:
     """Drop cached icon textures and remove images loaded by this module."""
+    for texture in _textures.values():
+        try:
+            texture.free()
+        except (AttributeError, RuntimeError):
+            pass
     _textures.clear()
-    while _owned_images:
-        name = _owned_images.pop()
-        image = bpy.data.images.get(name)
-        if image is None or image.users > 0 or image.use_fake_user:
+    images = getattr(bpy.data, "images", None)
+    if images is None:
+        # bpy.data is restricted during registration rollback; keep the names
+        # tracked so a later unload can remove the images.
+        return
+    for name in list(_owned_images):
+        image = images.get(name)
+        if image is None:
+            _owned_images.discard(name)
+            continue
+        # Keep tracking an image that still has users: it cannot be removed now,
+        # but a later unload can try again once those users are gone.
+        if image.users > 0 or image.use_fake_user:
             continue
         try:
             bpy.data.images.remove(image)
         except (RuntimeError, ReferenceError):
-            pass
+            continue
+        _owned_images.discard(name)

@@ -165,10 +165,11 @@ def _node_header_color(color: tuple[float, ...], backdrop: tuple[float, ...]) ->
 
 def _get_node_editor_theme_colors() -> dict[str, Any]:
     """Fetch theme color palette for the minimap drawing."""
-    settings = get_addon_preferences().settings
+    prefs = get_addon_preferences()
+    settings = prefs.settings if prefs is not None else None
 
     theme_background = _theme_rgba("node_editor.space.back", (0.1, 0.1, 0.1, 1.0))
-    if settings.use_custom_background:
+    if settings is not None and settings.use_custom_background:
         background = tuple(settings.high_gradient)
         background_low = tuple(settings.low_gradient)
     else:
@@ -177,10 +178,14 @@ def _get_node_editor_theme_colors() -> dict[str, Any]:
 
     # The chrome zones (button row, list area, panel edges) cover stray nodes and
     # follow the node background unless a dedicated color is set.
-    chrome_background = tuple(settings.chrome_background_color) if settings.use_custom_chrome_background else background
+    chrome_background = (
+        tuple(settings.chrome_background_color)
+        if settings is not None and settings.use_custom_chrome_background
+        else background
+    )
 
     selected = _theme_rgba("user_interface.wcol_regular.text_sel", (0.28, 0.45, 0.7, 1.0))
-    if settings.use_custom_viewport_fill:
+    if settings is not None and settings.use_custom_viewport_fill:
         active_view_color = tuple(settings.viewport_fill_color)
     else:
         active_view_color = selected
