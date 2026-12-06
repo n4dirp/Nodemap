@@ -1033,23 +1033,6 @@ def draw_minimap() -> None:
         and shared.fingerprint != current_fingerprint
         and _is_bounds_stable_diff(shared.fingerprint, current_fingerprint)
     )
-    # Freeze framing while a bounds-stable diff is pending settle: hold the
-    # tree bounds so the map scale/pivot does not creep live during a drag
-    # (a grab also flips the active/selection slots), keeping auto-bounds,
-    # nodes, and wires uniform on the settle frame instead.
-    # When auto-zoom is disabled, keep the frozen framing so moving, adding,
-    # or removing nodes never changes the map scale; explicit frame actions
-    # still reframe. Initialize once so the first draw has valid bounds.
-    use_auto_zoom = getattr(settings, "use_auto_zoom", True)
-    current_bounds = state.view.tree_bounds
-    bounds_uninitialized = (current_bounds[2] - current_bounds[0] <= 0) or (current_bounds[3] - current_bounds[1] <= 0)
-    if not bounds_frozen and (use_auto_zoom or bounds_uninitialized):
-        # Use the content rect height so the margin matches the drawable area.
-        # The button inset makes the content rect shorter than the panel.
-        _cl, _cb, _cw, content_h = _get_map_content_rect(state)
-        bounds = _expand_bounds_margin(raw_bounds, ui_scale, content_h + 2 * padding, padding)
-        state.view.tree_bounds = bounds
-
     # Resolve button auto-hide before the content rect so the reserve and the
     # painted chrome agree on the same frame: hiding the buttons collapses the
     # reserved strip, and restoring them brings it back.
@@ -1065,6 +1048,27 @@ def draw_minimap() -> None:
     state.view.button_inset = _button_row_inset(
         settings, ui_scale, state.buttons.auto_hidden, state.list.list_placement, state.list.list_width
     )
+
+    # Freeze framing while a bounds-stable diff is pending settle: hold the
+    # tree bounds so the map scale/pivot does not creep live during a drag
+    # (a grab also flips the active/selection slots), keeping auto-bounds,
+    # nodes, and wires uniform on the settle frame instead.
+    # When auto-zoom is disabled, keep the frozen framing so moving, adding,
+    # or removing nodes never changes the map scale; explicit frame actions
+    # still reframe. Initialize once so the first draw has valid bounds.
+    # Expand only after the geometry above is committed: the margin scales with
+    # the content height, so reading the previous frame's content rect would
+    # pair these bounds with a stale content size, and the re-fit below would
+    # bake that mismatch into the view for as long as the framing lasts.
+    use_auto_zoom = getattr(settings, "use_auto_zoom", True)
+    current_bounds = state.view.tree_bounds
+    bounds_uninitialized = (current_bounds[2] - current_bounds[0] <= 0) or (current_bounds[3] - current_bounds[1] <= 0)
+    if not bounds_frozen and (use_auto_zoom or bounds_uninitialized):
+        # Use the content rect height so the margin matches the drawable area.
+        # The button inset makes the content rect shorter than the panel.
+        _cl, _cb, _cw, content_h = _get_map_content_rect(state)
+        bounds = _expand_bounds_margin(raw_bounds, ui_scale, content_h + 2 * padding, padding)
+        state.view.tree_bounds = bounds
 
     # Per-tree view persistence: the framed world rect is saved per tree, so a
     # revisit shows the same region whatever the panel and list sizes are.

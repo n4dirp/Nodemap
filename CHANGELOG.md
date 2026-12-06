@@ -34,6 +34,7 @@
 - The list toggle, search bar, and type-list options now sit in a toolbar above the node list
 
 ### Fixed
+- Toggling the node list and toggling it back now returns the map to exactly the framing it had before, instead of leaving it slightly zoomed in each time
 - Clicking a row in the node list right after changing a display setting no longer raises an error
 - Changing the Sort option in the node list options now re-sorts the list right away
 - The Shortcuts section in the preferences now shows the actual Ctrl+M binding instead of an empty list, and offers Restore only when the binding is missing
