@@ -2181,11 +2181,12 @@ class NODEMAP_OT_navigate(Operator):
                     if visible:
                         node_tree = self._space.edit_tree
                         if node_tree:
-                            _, _, map_w, map_h = state.view.rect
+                            # Use the content rect height so the margin matches the drawable area.
+                            _cl, _cb, _cw, content_h = _get_map_content_rect(state)
                             state.view.tree_bounds = _expand_bounds_margin(
                                 _get_node_tree_bounds(node_tree.nodes),
                                 _get_ui_scale(),
-                                map_h,
+                                content_h + 2 * state.view.inner_padding,
                                 state.view.inner_padding,
                             )
                         # The inset fit keeps the viewport rect inside the

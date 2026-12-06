@@ -12,6 +12,7 @@ from ..core.helpers import (
 from ..core.state import _state
 from .transforms import (
     _follow_view_enabled,
+    _get_map_content_rect,
     _get_visible_rect,
     _mark_view_authored,
     _set_framed_rect,
@@ -45,8 +46,15 @@ def _compute_frame_all_rect(
     if bounds is None:
         bounds = _get_node_tree_bounds(node_tree.nodes)
 
-    _, _, _, map_h = minimap_state.view.rect
-    bounds = _expand_bounds_margin(bounds, _get_ui_scale(), map_h, minimap_state.view.inner_padding)
+    # Use the content rect height (not the full panel height) for the margin
+    # computation, so the horizontal expansion matches the actual drawable area.
+    # The button inset reserves space at the top, making the content rect shorter
+    # than the panel; using map_h overestimates inner_h and under-scales the margin.
+    _left, _bottom, _content_w, content_h = _get_map_content_rect(minimap_state)
+    padding = minimap_state.view.inner_padding
+    bounds = _expand_bounds_margin(
+        bounds, _get_ui_scale(), content_h + 2 * padding, padding
+    )
     minimap_state.view.tree_bounds = bounds
 
     if not _follow_view_enabled():
@@ -150,14 +158,18 @@ def _compute_frame_selected_targets(
         return None
     min_x, min_y, max_x, max_y = bounds
 
-    rect = minimap_state.view.rect
-    _, _, map_w, map_h = rect
     raw_bounds = minimap_state.view.raw_tree_bounds
     if raw_bounds is None:
         raw_bounds = _get_node_tree_bounds(node_tree.nodes)
+    # Use the content rect height for the margin computation (see _compute_frame_all_rect).
+    _left, _bottom, _content_w, content_h = _get_map_content_rect(minimap_state)
+    padding = minimap_state.view.inner_padding
     minimap_state.view.tree_bounds = _expand_bounds_margin(
-        raw_bounds, _get_ui_scale(), map_h, minimap_state.view.inner_padding
+        raw_bounds, _get_ui_scale(), content_h + 2 * padding, padding
     )
+
+    rect = minimap_state.view.rect
+    _, _, map_w, map_h = rect
 
     if len(selected) > 1 or selected[0].type == "FRAME":
         margin_px = (CONTENT_PADDING * 2) * _get_ui_scale()
@@ -272,13 +284,14 @@ def frame_view(
     if not visible:
         return
 
-    rect = minimap_state.view.rect
-    _, _, map_w, map_h = rect
     raw_bounds = minimap_state.view.raw_tree_bounds
     if raw_bounds is None:
         raw_bounds = _get_node_tree_bounds(node_tree.nodes)
+    # Use the content rect height for the margin computation (see _compute_frame_all_rect).
+    _left, _bottom, _content_w, content_h = _get_map_content_rect(minimap_state)
+    padding = minimap_state.view.inner_padding
     minimap_state.view.tree_bounds = _expand_bounds_margin(
-        raw_bounds, _get_ui_scale(), map_h, minimap_state.view.inner_padding
+        raw_bounds, _get_ui_scale(), content_h + 2 * padding, padding
     )
     # The inset fit keeps the editor viewport rect inside the content outline
     # instead of on its border.

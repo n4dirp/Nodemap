@@ -149,11 +149,19 @@ def _get_node_tree_bounds(nodes: bpy.types.Nodes) -> tuple[float, float, float, 
 def _expand_bounds_margin(
     bounds: tuple[float, float, float, float], ui_scale: float, map_h: float, padding: float
 ) -> tuple[float, float, float, float]:
-    """Expand tree bounds by a small margin so frame labels stay inside the minimap."""
+    """Expand tree bounds by a small margin so frame labels stay inside the minimap.
+
+    The horizontal expansion is symmetric so the expanded bounds stay centered
+    on the raw bounds center. An asymmetric expansion would shift the center and
+    produce uneven padding when the view fits the expanded bounds.
+    """
     bbox_h = max(bounds[3] - bounds[1], 1.0)
     inner_h = max(map_h - 2 * padding, 1.0)
     margin = LABEL_MARGIN_PX * ui_scale * bbox_h / inner_h
-    return (bounds[0] - margin - 50, bounds[1] - margin, bounds[2] + margin + 100, bounds[3] + margin)
+    # Keep the total horizontal headroom (label space) but split it evenly so
+    # the expanded bounds center matches the raw bounds center.
+    half_expand = margin + 75.0
+    return (bounds[0] - half_expand, bounds[1] - margin, bounds[2] + half_expand, bounds[3] + margin)
 
 
 def _find_node_at(nodes: bpy.types.Nodes, tree_x: float, tree_y: float) -> bpy.types.Node | None:

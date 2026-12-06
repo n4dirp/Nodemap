@@ -992,7 +992,10 @@ def draw_minimap() -> None:
     current_bounds = state.view.tree_bounds
     bounds_uninitialized = (current_bounds[2] - current_bounds[0] <= 0) or (current_bounds[3] - current_bounds[1] <= 0)
     if not bounds_frozen and (use_auto_zoom or bounds_uninitialized):
-        bounds = _expand_bounds_margin(raw_bounds, ui_scale, map_h, padding)
+        # Use the content rect height so the margin matches the drawable area.
+        # The button inset makes the content rect shorter than the panel.
+        _cl, _cb, _cw, content_h = _get_map_content_rect(state)
+        bounds = _expand_bounds_margin(raw_bounds, ui_scale, content_h + 2 * padding, padding)
         state.view.tree_bounds = bounds
 
     # Resolve button auto-hide before the content rect so the reserve and the
