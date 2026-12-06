@@ -1844,7 +1844,7 @@ def _draw_list_text(
 
             blf.position(font_id, label_x, no_match_y, 0)
             blf.color(font_id, *count_color)
-            blf.draw(font_id, "No results found")
+            blf.draw(font_id, "No results found" if search_query.strip() else "No matching nodes")
 
     for (
         kind,
