@@ -231,6 +231,10 @@ FONT_SIZE: int = 11
 BUTTON_SIZE: int = 20
 # Drawn glyph extent for the 32px button icon PNGs, in ui_scale units.
 BUTTON_ICON_SIZE: int = 16
+# Extra breathing room between the buttons and the panel border while they float
+# over the node area, that is with the button row reserve turned off. Without it
+# the buttons hug the frame at the bare CONTENT_PADDING.
+BUTTON_OVERLAY_GAP: int = 4
 
 # Minimap area kept free of the type list: left placement reserves horizontal
 # space, top placement reserves vertical space.

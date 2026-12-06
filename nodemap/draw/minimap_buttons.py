@@ -13,6 +13,7 @@ from ..core.buttons import (
 )
 from ..core.constants import (
     BUTTON_ICON_SIZE,
+    BUTTON_OVERLAY_GAP,
     BUTTON_SIZE,
     CHROME_SHADOW_COLOR,
     CONTENT_PADDING,
@@ -76,6 +77,19 @@ def _paint_button_icon(
     _draw_tinted_image(x + offset, y + offset, draw_size, texture, color, mvp=mvp)
 
 
+def _overlay_gap(settings, ui_scale: float) -> float:
+    """Return the extra gap keeping the buttons off the panel border.
+
+    The buttons only float over the node area while the button row reserve is
+    off, so the extra breathing room applies in that case alone. With the reserve
+    on, the row lives in its own strip above the content and keeps the bare
+    content padding.
+    """
+    if settings is None or getattr(settings, "reserve_button_space", True):
+        return 0.0
+    return BUTTON_OVERLAY_GAP * ui_scale
+
+
 def _row_geometry(
     map_x: float,
     map_y: float,
@@ -85,11 +99,13 @@ def _row_geometry(
     ui_scale: float,
     list_placement: str,
     list_width: float,
+    overlay_gap: float = 0.0,
 ) -> tuple[int, int, int]:
     """Return ``(top_y, size, drag_x)`` for the button row.
 
     The row sits on the top edge, except in the top-list placement where it
-    sits just below the list strip.
+    sits just below the list strip. *overlay_gap* adds breathing room from the
+    top and right borders while the buttons float over the node area.
     """
     size = round(BUTTON_SIZE * ui_scale)
     if list_placement == "TOP" and list_width > 0:
@@ -98,10 +114,10 @@ def _row_geometry(
         # placement.
         strip_h = min(list_width, map_h - 2 * CONTENT_PADDING * ui_scale)
         zone_bottom = map_y + map_h - CONTENT_PADDING * ui_scale - strip_h
-        top_y = round(zone_bottom - LIST_MAP_GAP * ui_scale - size)
+        top_y = round(zone_bottom - LIST_MAP_GAP * ui_scale - overlay_gap - size)
     else:
-        top_y = round(map_y + map_h - padding - size)
-    drag_x = round(map_x + map_w - padding - size)
+        top_y = round(map_y + map_h - padding - overlay_gap - size)
+    drag_x = round(map_x + map_w - padding - overlay_gap - size)
     return top_y, size, drag_x
 
 
@@ -124,8 +140,17 @@ def _layout_buttons(
     then the frame row from left to right; the left chrome and the drag handle
     always stay.
     """
+    overlay_gap = _overlay_gap(settings, ui_scale)
     top_y, size, drag_x = _row_geometry(
-        map_x, map_y, map_w, map_h, padding, ui_scale, state.list.list_placement, state.list.list_width
+        map_x,
+        map_y,
+        map_w,
+        map_h,
+        padding,
+        ui_scale,
+        state.list.list_placement,
+        state.list.list_width,
+        overlay_gap,
     )
     gap = padding
     # While the type list occupies the top strip, the move grip reuses the
@@ -149,7 +174,7 @@ def _layout_buttons(
     # priority, so track it separately for culling.
     keep_follow = "FOLLOW" in left_ids
     left_ids = [button_id for button_id in left_ids if button_id != "FOLLOW"]
-    content_left_x = round(_get_map_content_rect(state)[0])
+    content_left_x = round(_get_map_content_rect(state)[0]) + round(overlay_gap)
 
     frame_ids = _group_button_ids(visible_ids, "frame")
     zoom_ids = _group_button_ids(visible_ids, "zoom")
