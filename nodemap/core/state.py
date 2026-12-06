@@ -136,7 +136,16 @@ class ButtonState:
 class InteractionState:
     """Store transient hover and press state for minimap interaction."""
 
+    # True while the cursor sits anywhere inside the panel rect.
     hovered_minimap: bool = False
+    # True while the cursor sits over the node map area (the content rect
+    # inside the panel), so the map outline can light up on its own instead of
+    # following the whole panel.
+    hovered_map_content: bool = False
+    # True while a map pan is running (middle-drag, left-drag pan, or the
+    # inertia glide that follows either), so the map outline stays lit even once
+    # the cursor drags off the map or stops moving.
+    map_gesture_active: bool = False
     hovered_node_id: str | None = None
     hovered_handle: ResizeHandle | None = None
     resize_active: ResizeHandle | None = None
@@ -191,6 +200,14 @@ class ListState:
     followed_active: str | None = None
     follow_pending: str | None = None
     row_height: float = 16.0
+    # True while the cursor sits over the type-list zone, so the zone outline
+    # can light up on its own instead of following the whole panel.
+    hovered_list_zone: bool = False
+    # True while a list gesture is running that the cursor can drag out of the
+    # zone mid-way (the middle-drag row scroll), so the outline stays lit until
+    # the gesture ends. The scrollbar and width drags carry their own flags
+    # above and are not repeated here.
+    list_gesture_active: bool = False
     hovered_type_label: str | None = None
     hovered_list_row: tuple[str, str] | None = None
     scrollbar: ScrollbarState = field(default_factory=ScrollbarState)

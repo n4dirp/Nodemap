@@ -178,6 +178,11 @@ SEARCH_BAR_MAX_WIDTH: float = 116.0
 # chips), in interface-scale units.
 OUTLINE_WIDTH: float = 0.75
 
+# Alpha factor the chrome outline drops to while the minimap has no focus. The
+# outline reads at full strength under the cursor and recedes when the cursor is
+# elsewhere, so the frame stops competing with the node content.
+CHROME_OUTLINE_DIM: float = 0.2
+
 # Drop shadow under the chrome elements (minimap panel, content outline, button
 # row, filter chips, search pill, type list panel). The depth is in
 # interface-scale units and the paint clip for that chrome has to carry it, or

@@ -607,8 +607,18 @@ class NODEMAP_OT_navigate(Operator):
         if not is_interactive:
             under_mouse_area, under_mouse_region = _get_area_and_region_under_mouse(context, event)
             if not under_mouse_area or under_mouse_area.type != "NODE_EDITOR" or not under_mouse_region:
-                if self._state and self._state.interaction.hovered_minimap:
+                if self._state and (
+                    self._state.interaction.hovered_minimap
+                    or self._state.interaction.hovered_map_content
+                    or self._state.interaction.map_gesture_active
+                    or self._state.list.hovered_list_zone
+                    or self._state.list.list_gesture_active
+                ):
                     self._state.interaction.hovered_minimap = False
+                    self._state.interaction.hovered_map_content = False
+                    self._state.interaction.map_gesture_active = False
+                    self._state.list.hovered_list_zone = False
+                    self._state.list.list_gesture_active = False
                     self._redraw_ui()
                 # The cursor left the Node Editor (e.g. over a popup, menu, or
                 # header): drop any pending click/drag arming so a later
@@ -665,6 +675,28 @@ class NODEMAP_OT_navigate(Operator):
         in_minimap = _is_in_minimap(self._mouse_x, self._mouse_y, state)
         if state.interaction.hovered_minimap != in_minimap:
             state.interaction.hovered_minimap = in_minimap
+            self._redraw_ui()
+
+        # The map and the type list each light their own outline while the
+        # cursor works over them, so track both zones separately from the panel.
+        # A running pan holds the map outline lit on its own: dragging the cursor
+        # off the map, or letting go into an inertia glide, must not drop it.
+        in_map_content = _is_in_navigation_area(self._mouse_x, self._mouse_y, state)
+        in_list_zone = _in_list_zone(self._mouse_x, self._mouse_y, state)
+        panning = bool(self._mmb_dragging or self._dragging or self._anim.inertia_active or self._anim.drag_active)
+        # The list's middle-drag row scroll is the gesture the cursor can pull out
+        # of the zone; its scrollbar and width drags already carry state flags.
+        list_gesture = bool(self._list_mmb_dragging)
+        if (
+            state.interaction.hovered_map_content != in_map_content
+            or state.list.hovered_list_zone != in_list_zone
+            or state.interaction.map_gesture_active != panning
+            or state.list.list_gesture_active != list_gesture
+        ):
+            state.interaction.hovered_map_content = in_map_content
+            state.list.hovered_list_zone = in_list_zone
+            state.interaction.map_gesture_active = panning
+            state.list.list_gesture_active = list_gesture
             self._redraw_ui()
 
         # Type-list search: while focused, swallow keyboard events so keystrokes

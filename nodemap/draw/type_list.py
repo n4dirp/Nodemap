@@ -13,6 +13,7 @@ from ..core.constants import (
     BUTTON_ICON_SIZE,
     BUTTON_SIZE,
     CHIP_HEIGHT,
+    CHROME_OUTLINE_DIM,
     CHROME_SHADOW_COLOR,
     CHROME_SHADOW_DROP,
     CONTENT_PADDING,
@@ -1005,6 +1006,24 @@ def _paint_toolbar_buttons(
     _paint_buttons(layout, theme, state, settings, ui_scale, master_alpha, mvp=mvp)
 
 
+def _list_zone_has_focus(state: MinimapState) -> bool:
+    """Return True while the cursor works over the type-list zone.
+
+    Covers a hover inside the zone plus the list gestures that run in it (width
+    drag, row scrollbar drags, middle-drag row scroll, focused search), so the
+    zone outline stays lit while one of them is in flight.
+    """
+    list_state = state.list
+    return (
+        list_state.hovered_list_zone
+        or list_state.list_gesture_active
+        or list_state.dragging_width is not None
+        or list_state.search_focused
+        or list_state.scrollbar.dragging
+        or list_state.h_scrollbar.dragging
+    )
+
+
 def _compute_zone_geometry(
     state: MinimapState,
     settings,
@@ -1208,13 +1227,16 @@ def _compute_zone_geometry(
             mvp=mvp,
         )
 
+        border_color = _alpha_mul(colors["background_border"], master_alpha)
+        if not _list_zone_has_focus(state):
+            border_color = _alpha_mul(border_color, CHROME_OUTLINE_DIM)
         _draw_rounded_rect_border(
             zone_x,
             zone_y,
             zone_w,
             panel_h,
             zone_radius,
-            _alpha_mul(colors["background_border"], master_alpha),
+            border_color,
             OUTLINE_WIDTH * ui_scale,
             mvp=mvp,
         )

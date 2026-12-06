@@ -12,6 +12,7 @@ from .. import __package__ as base_package
 from ..core.buttons import _visible_button_ids
 from ..core.constants import (
     BORDER_POSITIONS,
+    CHROME_OUTLINE_DIM,
     CHROME_SHADOW_COLOR,
     CHROME_SHADOW_DROP,
     CONTENT_PADDING,
@@ -397,9 +398,14 @@ def _draw_content_outline(
     master_alpha: float,
     ui_scale: float,
     panel_roundness: float,
+    focused: bool,
     mvp: Any = None,
 ) -> None:
-    """Outline the node content area against the surrounding chrome."""
+    """Outline the node content area against the surrounding chrome.
+
+    The stroke draws at full strength while the cursor works over the map area
+    and drops to the shared dim factor otherwise.
+    """
     inner_x, inner_y, inner_w, inner_h = content_rect
     if inner_w <= 0 or inner_h <= 0:
         return
@@ -418,6 +424,8 @@ def _draw_content_outline(
             mvp=mvp,
         )
     border_color = _alpha_mul(colors["background_border"], master_alpha)
+    if not focused:
+        border_color = _alpha_mul(border_color, CHROME_OUTLINE_DIM)
     _draw_rounded_rect_border(
         inner_x, inner_y, inner_w, inner_h, radius, border_color, OUTLINE_WIDTH * ui_scale, mvp=mvp
     )
@@ -502,7 +510,7 @@ def _draw_moving_border(
         _draw_moving_panel(map_x, map_y, map_w, map_h, panel_roundness, colors, master_alpha, ui_scale, mvp=mvp)
     else:
         if not hovered_minimap:
-            border_color = _alpha_mul(border_color, 0.2 * master_alpha)
+            border_color = _alpha_mul(border_color, CHROME_OUTLINE_DIM * master_alpha)
         _draw_rounded_rect_border(
             map_x, map_y, map_w, map_h, panel_roundness, border_color, OUTLINE_WIDTH * ui_scale, mvp=mvp
         )
@@ -790,6 +798,26 @@ def _minimap_has_focus(state: MinimapState) -> bool:
         or list_state.dragging_width is not None
         or list_state.scrollbar.dragging
         or list_state.h_scrollbar.dragging
+    )
+
+
+def _map_content_has_focus(state: MinimapState) -> bool:
+    """Return True while the cursor works over the node map area.
+
+    Covers a hover inside the content rect plus the map gestures that run there
+    (pan, marquee, resize, scrollbar drags), so the content outline stays lit
+    while one of them is in flight. Panel-level interactions such as the move
+    grip do not count: they never touch the map.
+    """
+    interaction = state.interaction
+    view = state.view
+    return (
+        interaction.hovered_map_content
+        or interaction.map_gesture_active
+        or interaction.marquee_active
+        or interaction.resize_active is not None
+        or view.scrollbar.dragging
+        or view.h_scrollbar.dragging
     )
 
 
@@ -1233,7 +1261,15 @@ def draw_minimap() -> None:
     _draw_chrome_background(
         content_rect, map_x, map_y, map_w, map_h, colors, master_alpha, panel_roundness, mvp=base_mvp
     )
-    _draw_content_outline(content_rect, colors, master_alpha, ui_scale, panel_roundness, mvp=base_mvp)
+    _draw_content_outline(
+        content_rect,
+        colors,
+        master_alpha,
+        ui_scale,
+        panel_roundness,
+        _map_content_has_focus(state),
+        mvp=base_mvp,
+    )
 
     button_ids = [] if state.buttons.auto_hidden else _visible_button_ids(settings)
     button_layout = _layout_buttons(state, button_ids, map_x, map_y, map_w, map_h, padding, ui_scale, settings)

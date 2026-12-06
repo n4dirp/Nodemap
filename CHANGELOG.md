@@ -17,6 +17,7 @@
 - Panel Background option in the Theme settings to color the area around the node map separately from the node background
 
 ### Changed
+- The node map and the node list outlines now light up only while the cursor works over their own area, or while one of them is being panned, scrolled, or resized, and dim otherwise
 - Minimap and node list scrollbars now grow as the cursor nears them from the content side, instead of only once it is already over the bar
 - Compact node labels now follow the same style as Blender's compact sidebar tabs: multi-word labels show the first letter of their first two words, single-word labels their first two letters, so `Reroute` shows as `Re` and `Name` as `Na`
 - Improved minimap responsiveness on large node trees: the tree is now re-read only when it changes instead of on every frame
