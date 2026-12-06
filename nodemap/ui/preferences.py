@@ -921,7 +921,7 @@ class NODEMAP_AddonPreferences(AddonPreferences):
         row.prop(
             self,
             prop,
-            icon="DISCLOSURE_TRI_DOWN" if getattr(self, prop) else "DISCLOSURE_TRI_RIGHT",
+            icon="DOWNARROW_HLT" if getattr(self, prop) else "RIGHTARROW",
             text="",
             emboss=False,
         )
