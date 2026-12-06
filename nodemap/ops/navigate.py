@@ -100,6 +100,9 @@ _SEARCH_MAX_LENGTH: int = 64
 # Largest cursor drift, in pixels, still counted as a double click.
 _DOUBLE_CLICK_DISTANCE: int = 5
 
+# Horizontal travel of the filter-chip row per wheel notch, in chip heights.
+_CHIP_WHEEL_STEP: float = 1.0
+
 # Actions that zoom the minimap by one button step, mapped to their zoom factor.
 _ZOOM_ACTIONS: dict[str, float] = {"ZOOM_IN": BUTTON_ZOOM_IN, "ZOOM_OUT": BUTTON_ZOOM_OUT}
 
@@ -1966,7 +1969,7 @@ class NODEMAP_OT_navigate(Operator):
                 # Same convention as the vertical row scroll: wheel up moves
                 # the view back toward the start (left edge).
                 direction = -1 if event.type == "WHEELUPMOUSE" else 1
-                step = round(CHIP_HEIGHT * _get_ui_scale()) * 3
+                step = round(CHIP_HEIGHT * _get_ui_scale() * _CHIP_WHEEL_STEP)
                 state.list.chip_scroll_x = min(
                     max(state.list.chip_scroll_x + direction * step, 0.0), state.list.chip_scroll_max
                 )
