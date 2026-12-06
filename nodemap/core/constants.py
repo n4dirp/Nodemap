@@ -257,6 +257,11 @@ SNAPSHOT_FALLBACK_SECS: float = 0.5
 # bounded instead of open-ended.
 SNAPSHOT_REFRESH_INTERVAL: float = 0.1
 
+# A held update checks this often whether the edit gesture has ended. The poll
+# only runs while a gesture is active, so the debounce resumes promptly without
+# walking the node tree during the interaction.
+INTERACTION_POLL_SECS: float = 0.05
+
 # ---------------------------------------------------------------------------
 # Batch building
 # ---------------------------------------------------------------------------

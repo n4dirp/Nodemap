@@ -37,13 +37,14 @@ from ..core.helpers import (
 from ..core.state import (
     MinimapState,
     ResizeHandle,
+    _blocking_modal_active,
     _cancel_button_hide_timer,
     _minimap_window_operators,
     _registration_state,
     _schedule_button_hide,
+    _schedule_settle,
     _shared_tree_cache,
     _state,
-    _unregister_pending_timer,
 )
 from ..core.theme import (
     _alpha_mul,
@@ -863,6 +864,49 @@ def _read_tree_snapshot(shared, node_tree, include_selection: bool, include_labe
     return cached
 
 
+def _make_settle_flush(
+    shared,
+    node_tree,
+    colors,
+    settings,
+    master_alpha,
+    ui_scale,
+    include_selection,
+    include_labels,
+    include_color,
+):
+    """Return a flush that re-reads the tree and compiles it on the settle timer.
+
+    Reading at fire time keeps the compile on the gesture's final state instead
+    of the snapshot captured when the timer was armed; the draw's snapshot cache
+    makes the read free when nothing changed since the last redraw.
+    """
+
+    def _flush() -> None:
+        try:
+            node_tree.nodes
+        except (AttributeError, ReferenceError):
+            return
+        fingerprint = _read_tree_snapshot(
+            shared,
+            node_tree,
+            include_selection,
+            include_labels,
+            include_color,
+        )[0]
+        _debounced_compile(
+            shared,
+            node_tree,
+            colors,
+            settings,
+            master_alpha,
+            ui_scale,
+            fingerprint,
+        )
+
+    return _flush
+
+
 def draw_minimap() -> None:
     """Orchestrate minimap drawing in the Node Editor."""
     context = bpy.context
@@ -936,9 +980,17 @@ def draw_minimap() -> None:
         or bool(settings.show_type_list and settings.use_interactive)
     )
     include_color = settings.show_node_colors
-    current_fingerprint, raw_bounds, node_count, selected_bounds, selected_count = _read_tree_snapshot(
-        shared, node_tree, include_selection, include_labels, include_color
-    )
+    # A node gesture (move, add, link, resize, select) keeps a modal operator
+    # alive for its whole duration. Reuse the last snapshot while one runs so
+    # the O(nodes + links) walk and the compile it would schedule stay off the
+    # drag path; the settle flush reads the final state once the gesture ends.
+    interaction_active = _blocking_modal_active()
+    if interaction_active and shared.snapshot is not None:
+        current_fingerprint, raw_bounds, node_count, selected_bounds, selected_count = shared.snapshot
+    else:
+        current_fingerprint, raw_bounds, node_count, selected_bounds, selected_count = _read_tree_snapshot(
+            shared, node_tree, include_selection, include_labels, include_color
+        )
     if raw_bounds[2] - raw_bounds[0] <= 0 or raw_bounds[3] - raw_bounds[1] <= 0:
         return
 
@@ -1059,13 +1111,36 @@ def draw_minimap() -> None:
 
     _clamp_pan_to_viewport(space, region, state, visible)
 
-    # Refresh tree data: pure position changes (node drags) are deferred to
-    # the debounced settle flush so bounds, nodes, and wires update together;
-    # anything else schedules a debounced full compile.
+    # Refresh tree data through one settle scheduler. Position-only changes
+    # (node drags) are deferred so bounds, nodes, and wires update together;
+    # anything else debounces a full compile. While a node gesture runs the
+    # timer holds and polls instead of firing, so no compile lands mid-drag.
     old_fingerprint = shared.fingerprint
-    if old_fingerprint != current_fingerprint:
-        move_only = _is_move_only_diff(old_fingerprint, current_fingerprint)
-        if move_only:
+    delay = settings.debounce_delay
+    if interaction_active:
+        # Hold the refresh for the whole gesture. The poll re-reads the tree
+        # once the modal ends, so the drag never pays for a compile.
+        if shared.pending_timer is None:
+            _schedule_settle(
+                shared,
+                _make_settle_flush(
+                    shared,
+                    node_tree,
+                    colors,
+                    settings,
+                    master_alpha,
+                    ui_scale,
+                    include_selection,
+                    include_labels,
+                    include_color,
+                ),
+                delay,
+            )
+            shared.pending_fingerprint = current_fingerprint
+            shared.pending_immediate = False
+        shared.force_immediate = False
+    elif old_fingerprint != current_fingerprint:
+        if _is_move_only_diff(old_fingerprint, current_fingerprint):
             # Freeze everything until settle: defer node position patches
             # and the wire unfreeze to the debounced settle flush so that
             # auto-bounds, nodes, and wires all update together instead of
@@ -1081,33 +1156,33 @@ def draw_minimap() -> None:
         # since arming; identical-fingerprint redraw streams (list animation,
         # hover) must leave the live timer alone so the settle event cannot be
         # starved by continuous redraws.
-        delay = settings.debounce_delay
         now = time.perf_counter()
-        if shared.pending_timer is not None:
+        rearm = shared.pending_timer is None
+        if not rearm:
             if shared.pending_fingerprint != current_fingerprint and now < shared.pending_timer_deadline:
-                _unregister_pending_timer(shared)
+                rearm = True
             elif want_immediate and not shared.pending_immediate:
                 # A deferred timer cannot serve an immediate request; re-arm
                 # so the compile fires on the next event loop iteration.
-                _unregister_pending_timer(shared)
-        if shared.pending_timer is None:
-
-            def _settle_fire():
-                return _debounced_compile(
+                rearm = True
+        if rearm:
+            _schedule_settle(
+                shared,
+                _make_settle_flush(
                     shared,
                     node_tree,
                     colors,
                     settings,
                     master_alpha,
                     ui_scale,
-                    current_fingerprint,
-                )
-
-            interval = 0.0 if want_immediate else delay
-            bpy.app.timers.register(_settle_fire, first_interval=interval)
-            shared.pending_timer = _settle_fire
+                    include_selection,
+                    include_labels,
+                    include_color,
+                ),
+                delay,
+                want_immediate,
+            )
             shared.pending_immediate = want_immediate
-            shared.pending_timer_deadline = now + delay
             shared.pending_fingerprint = current_fingerprint
             shared.force_immediate = False
 

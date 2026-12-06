@@ -21,6 +21,7 @@
 - Minimap and node list scrollbars now grow as the cursor nears them from the content side, instead of only once it is already over the bar
 - Compact node labels now follow the same style as Blender's compact sidebar tabs: multi-word labels show the first letter of their first two words, single-word labels their first two letters, so `Reroute` shows as `Re` and `Name` as `Na`
 - Improved minimap responsiveness on large node trees: the tree is now re-read only when it changes instead of on every frame
+- The node map now refreshes once a node drag, link, or selection gesture ends instead of recompiling mid-gesture, so editing large trees stays smooth
 - Wheel scrolling and middle-drag panning now apply only over the node list rows, not over its toolbar or filter chips
 - The Unlinked filter and `[U]` marker now find nodes with no outgoing links, including dead ends with connected inputs, instead of only fully isolated nodes
 - Quick filter chips are now separate rounded buttons with a gap between them instead of one joined bar

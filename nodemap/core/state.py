@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import time
+from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import MISSING, dataclass, field
 from enum import StrEnum
@@ -14,7 +15,7 @@ from bpy.app.handlers import persistent
 from bpy.types import Operator
 
 from .. import __package__ as base_package
-from .constants import CONTENT_PADDING, SNAPSHOT_FALLBACK_SECS, SNAPSHOT_REFRESH_INTERVAL
+from .constants import CONTENT_PADDING, INTERACTION_POLL_SECS, SNAPSHOT_FALLBACK_SECS, SNAPSHOT_REFRESH_INTERVAL
 from .helpers import get_addon_preferences, redraw_ui
 
 logger = logging.getLogger(base_package)
@@ -258,6 +259,7 @@ class SharedTreeCache:
     pending_timer: Any = None
     pending_timer_deadline: float = 0.0
     pending_fingerprint: Any = None
+    pending_flush: Callable[[], None] | None = None
     pending_immediate: bool = False
     pending_settle_flush: bool = False
     force_immediate: bool = False
@@ -497,6 +499,38 @@ def _shared_tree_cache(tree_ptr: int) -> SharedTreeCache:
     return shared
 
 
+# Node gestures that stay modal for the whole interaction: moving, adding,
+# linking, resizing, and box-selecting nodes. Only Blender's own node and
+# transform operators count; Nodemap's persistent navigate operator and
+# third-party modals must not hold the minimap's update open.
+_BLOCKING_MODAL_PREFIXES: tuple[str, ...] = ("NODE_OT_", "TRANSFORM_OT_")
+
+
+def _blocking_modal_active() -> bool:
+    """Return True while a node edit gesture runs in a modal operator."""
+    window = bpy.context.window
+    if window is None:
+        return False
+    try:
+        operators = window.modal_operators
+    except AttributeError:
+        # Older Blender builds do not expose the running modals; fall back to
+        # the plain debounce behaviour.
+        return False
+    for operator in operators:
+        if operator is None:
+            # A modal whose operator type was unregistered (add-on reload)
+            # resolves to None; it cannot be a node gesture.
+            continue
+        try:
+            idname = operator.bl_idname
+        except (AttributeError, ReferenceError):
+            continue
+        if idname and idname.startswith(_BLOCKING_MODAL_PREFIXES):
+            return True
+    return False
+
+
 def _unregister_pending_timer(shared: SharedTreeCache) -> None:
     """Unregister the shared cache's pending settle timer, if any."""
     if shared.pending_timer is None:
@@ -506,6 +540,38 @@ def _unregister_pending_timer(shared: SharedTreeCache) -> None:
     except (ValueError, RuntimeError):
         pass
     shared.pending_timer = None
+    shared.pending_flush = None
+    shared.pending_timer_deadline = 0.0
+
+
+def _schedule_settle(
+    shared: SharedTreeCache,
+    flush: Callable[[], None],
+    delay: float,
+    immediate: bool = False,
+) -> None:
+    """Arm the shared settle timer, replacing any pending schedule.
+
+    *flush* performs the actual compile. While a blocking modal operator runs,
+    the timer holds and re-checks on ``INTERACTION_POLL_SECS`` instead of
+    firing, so no compile lands on the drag path. Once the gesture ends the
+    flush reads the final tree state exactly once.
+    """
+    _unregister_pending_timer(shared)
+    shared.pending_flush = flush
+    interval = 0.0 if immediate else delay
+
+    def _settle_tick():
+        if _blocking_modal_active():
+            return INTERACTION_POLL_SECS
+        shared.pending_timer = None
+        shared.pending_flush = None
+        flush()
+        return None
+
+    bpy.app.timers.register(_settle_tick, first_interval=interval)
+    shared.pending_timer = _settle_tick
+    shared.pending_timer_deadline = time.perf_counter() + delay
 
 
 def _cleanup_shared_tree_caches() -> None:

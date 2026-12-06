@@ -134,6 +134,7 @@ def _debounced_compile(
         shared.pending_timer = None
         shared.pending_timer_deadline = 0.0
         shared.pending_fingerprint = None
+        shared.pending_flush = None
         shared.pending_immediate = False
         return None
     current_fingerprint = scheduled_fingerprint
@@ -146,6 +147,7 @@ def _debounced_compile(
         shared.pending_timer = None
         shared.pending_timer_deadline = 0.0
         shared.pending_fingerprint = None
+        shared.pending_flush = None
         shared.pending_immediate = False
         if trace:
             logger.trace("SETTLE skip: fingerprint unchanged, nothing pending")
@@ -192,6 +194,7 @@ def _debounced_compile(
     shared.pending_timer = None
     shared.pending_timer_deadline = 0.0
     shared.pending_fingerprint = None
+    shared.pending_flush = None
     shared.pending_immediate = False
     shared.pending_settle_flush = False
     if trace:
