@@ -217,18 +217,28 @@ def _in_list_view(region_x: int, region_y: int, state: MinimapState) -> bool:
     return x <= region_x <= x + w and y <= region_y <= y + h
 
 
-def _list_row_at(region_x: int, region_y: int, state: MinimapState) -> str | None:
-    """Return the type label of the type-list row under the cursor, if any."""
+def _list_row_at(region_x: int, region_y: int, state: MinimapState, scroll_delta: float = 0.0) -> str | None:
+    """Return the type label of the type-list row under the cursor, if any.
+
+    *scroll_delta* shifts the laid-out rects for a scroll that has not been
+    redrawn yet, so the hit test lands on the row the cursor now covers rather
+    than the one that was there before the scroll.
+    """
     for x, y, w, h, label in state.list.row_rects:
-        if x <= region_x <= x + w and y <= region_y <= y + h:
+        if x <= region_x <= x + w and y + scroll_delta <= region_y <= y + scroll_delta + h:
             return label
     return None
 
 
-def _list_child_at(region_x: int, region_y: int, state: MinimapState) -> tuple[str, str] | None:
-    """Return ``(label, node_name)`` of the expanded child row under the cursor."""
+def _list_child_at(
+    region_x: int, region_y: int, state: MinimapState, scroll_delta: float = 0.0
+) -> tuple[str, str] | None:
+    """Return ``(label, node_name)`` of the expanded child row under the cursor.
+
+    *scroll_delta* shifts the rects as documented in :func:`_list_row_at`.
+    """
     for x, y, w, h, label, node_name in state.list.node_rects:
-        if x <= region_x <= x + w and y <= region_y <= y + h:
+        if x <= region_x <= x + w and y + scroll_delta <= region_y <= y + scroll_delta + h:
             return label, node_name
     return None
 
@@ -1954,11 +1964,23 @@ class NODEMAP_OT_navigate(Operator):
             if state.list.search_focused:
                 return {"RUNNING_MODAL"}
             direction = -1 if event.type == "WHEELUPMOUSE" else 1
+            previous_scroll = state.list.scroll
             state.list.scroll = min(
                 max(state.list.scroll + direction * state.list.row_height * 3, 0.0), state.list.scroll_max
             )
-            over_bar = _list_scrollbar_hit(self._mouse_x, self._mouse_y, state)
-            state.list.hovered_type_label = None if over_bar else _list_row_at(self._mouse_x, self._mouse_y, state)
+            if _list_scrollbar_hit(self._mouse_x, self._mouse_y, state):
+                row_label = None
+                child_hover = None
+            else:
+                # The rects still hold the pre-scroll layout: shift them by the
+                # scroll just applied so the row the cursor lands on is the one
+                # that gets highlighted.
+                row_label = _list_row_at(self._mouse_x, self._mouse_y, state, state.list.scroll - previous_scroll)
+                child_hover = _list_child_at(self._mouse_x, self._mouse_y, state, state.list.scroll - previous_scroll)
+            state.list.hovered_type_label = row_label
+            state.list.hovered_list_row = child_hover
+            # A scrolled-away child must not keep its minimap border highlight.
+            state.interaction.hovered_node_id = child_hover[1] if child_hover is not None else None
             self._redraw_ui()
             return {"RUNNING_MODAL"}
         if in_minimap and _in_list_zone(self._mouse_x, self._mouse_y, state):
