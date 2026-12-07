@@ -21,6 +21,7 @@
 
 ### Fixed
 - Opening, creating, or reverting a file now frames the new node tree instead of keeping the previous view, search, and filters
+- Switching to a different node tree no longer flashes the previous tree's map, and the new tree's map appears right away instead of after a short blank pause
 - Zooming out now works on node trees that extend beyond the minimum node scale
 - Linear and vignette backgrounds now blend correctly and stay within the node map area instead of covering the whole panel
 

@@ -1082,9 +1082,20 @@ def draw_minimap() -> None:
             state.list.h_scroll = 0.0
             state.list.search_query = ""
             state.list.search_cursor = 0
-            # Drop the cached list layout so the new tree rebuilds it from its
-            # own compiled data instead of reusing the previous tree's rows.
-            state.cache.list_key = None
+            # Every batch belongs to the tree being left — nodes, wires,
+            # markers, and the list rows alike — and the bake cannot refill them
+            # while the new tree's compile is pending, so nothing may be left
+            # behind to paint under this tree's framing.
+            state.cache.invalidate_batches_only()
+            # Hover, marquee, type highlight, and the match count are per tree
+            # too: carried over they would read as part of this one until the
+            # compile lands and republishes them.
+            state.interaction.hovered_node_id = None
+            state.interaction.marquee_active = False
+            state.interaction.marquee_start = None
+            state.interaction.marquee_end = None
+            state.list.hovered_type_label = None
+            state.list.matched_count = None
             # Save the framed rect for the tree being left.
             if state.view.framed_rect is not None:
                 state.tree_views[state.last_tree_ptr] = state.view.framed_rect
@@ -1107,6 +1118,12 @@ def draw_minimap() -> None:
         state.view.framed_whole_tree = not restored
         state.view.framed_key = None
         state.last_tree_ptr = tree_ptr
+        if shared.tree_data is None:
+            # Nothing compiled for this tree yet, so the panel has no content to
+            # draw until the compile lands. Compile on the next event-loop
+            # iteration instead of waiting out the debounce delay, which would
+            # leave the panel blank for that whole window before the map pops in.
+            state.request_immediate_compile()
 
     # Re-fit the framed world rect when the content rect changed (type-list
     # extent, panel size, or placement): both type-list modes then show the
