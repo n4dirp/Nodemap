@@ -32,8 +32,9 @@ class NodemapSidebarPanel(Panel):
 
     @classmethod
     def poll(cls, context):
-        """Return True only inside the Node Editor."""
-        return context.space_data.type == "NODE_EDITOR"
+        """Return True only inside a Node Editor that holds a node tree."""
+        space_node_editor = context.space_data
+        return space_node_editor.type == "NODE_EDITOR" and space_node_editor.node_tree is not None
 
 
 class NODEMAP_PT_settings(NodemapSidebarPanel):
@@ -44,7 +45,9 @@ class NODEMAP_PT_settings(NodemapSidebarPanel):
 
     def draw_header_preset(self, context):
         layout = self.layout
-        NODEMAP_PT_presets.draw_panel_header(layout)
+        row = layout.row(align=True)
+        row.operator("nodemap.open_preferences", text="", icon="PREFERENCES", emboss=False)
+        NODEMAP_PT_presets.draw_panel_header(row)
 
     def draw(self, context):
         """Draw the minimap toggle with preset and preferences shortcuts."""
@@ -56,15 +59,18 @@ class NODEMAP_PT_settings(NodemapSidebarPanel):
         if prefs is None:
             return
 
+        space_node_editor = context.space_data
+        layout.active = space_node_editor.node_tree is not None and space_node_editor.overlay.show_overlays
+
         layout.operator(
             "nodemap.toggle",
             text="Minimap",
             depress=minimap_state.enabled,
             icon_value=_nodemap_icon_id(),
         )
-        layout.operator("nodemap.open_preferences", text="Preferences", icon="PREFERENCES")
-        layout.separator()
-        layout.prop(prefs.settings, "show_by_default", text="Show by Default")
+        col = layout.column(align=True)
+        col.prop(prefs.settings, "show_by_default", text="Show by Default")
+        col.prop(prefs.settings, "show_header_button", text="Header Button")
 
 
 class NODEMAP_PT_navigation(NodemapSidebarPanel):
@@ -92,6 +98,7 @@ class NODEMAP_PT_overlays(NodemapSidebarPanel):
 
     def draw(self, context):
         """Leave the content to the child panels."""
+        pass
 
 
 class NODEMAP_PT_objects(NodemapSidebarPanel):
@@ -275,6 +282,9 @@ class NODEMAP_PT_layout(NodemapSidebarPanel):
 def draw_minimap_header_button(self, context) -> None:
     """Append only the minimap toggle to the Node Editor header."""
     if context.area.type != "NODE_EDITOR":
+        return
+    prefs = get_addon_preferences(context)
+    if prefs is None or not prefs.settings.show_header_button:
         return
     layout = self.layout
     space_node_editor = context.space_data

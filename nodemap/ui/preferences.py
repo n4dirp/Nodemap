@@ -211,6 +211,12 @@ class NODEMAP_PG_settings(PropertyGroup):
         default=False,
     )
 
+    show_header_button: BoolProperty(
+        name="Header Button",
+        description="Show the Nodemap toggle button in the Node Editor header",
+        default=True,
+    )
+
     dock_mode: EnumProperty(
         name="Dock Mode",
         description="How to dock the minimap in the editor",
@@ -937,6 +943,7 @@ class NODEMAP_AddonPreferences(AddonPreferences):
         NODEMAP_PT_presets.draw_panel_header(row)
 
         layout.prop(settings, "show_by_default")
+        layout.prop(settings, "show_header_button")
         layout.separator()
         self._draw_shortcuts(layout.box(), context)
         layout.separator()
@@ -1003,11 +1010,11 @@ class NODEMAP_AddonPreferences(AddonPreferences):
 
     def _draw_shortcuts(self, layout, context) -> None:
         """Draw the Shortcuts section reflecting the active keymap binding."""
-        split = layout.split(factor=0.4)
-        sub = split.column(align=True)
-        sub.alignment = "RIGHT"
-        sub.label(text="Shortcuts")
-        col = split.column(align=True)
+        # split = layout.split(factor=0.4)
+        # sub = split.column(align=True)
+        # sub.alignment = "RIGHT"
+        layout.label(text="Keymap")
+        col = layout.column(align=True)
         window_manager = context.window_manager
         addon_keyconfig = window_manager.keyconfigs.addon
         user_keyconfig = window_manager.keyconfigs.user

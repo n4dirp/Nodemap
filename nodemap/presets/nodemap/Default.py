@@ -81,4 +81,5 @@ settings.use_follow_view = False
 settings.show_wires_selected = True
 settings.use_animations = True
 settings.show_by_default = False
+settings.show_header_button = True
 settings.debounce_delay = 0.1

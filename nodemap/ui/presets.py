@@ -105,6 +105,7 @@ class NODEMAP_OT_preset(AddPresetBase, Operator):
         "settings.show_wires_selected",
         "settings.use_animations",
         "settings.show_by_default",
+        "settings.show_header_button",
         "settings.debounce_delay",
     ]
     preset_subdir = PRESET_SUBDIR
