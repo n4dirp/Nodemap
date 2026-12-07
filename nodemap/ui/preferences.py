@@ -745,11 +745,12 @@ class NODEMAP_PG_settings(PropertyGroup):
         update=_update_invalidate_batches,
     )
 
+    # Deprecated. Kept so saved preferences still load; the search field is
+    # always shown at the top of the node-type list.
     show_search_bar: BoolProperty(
-        name="Search Bar",
-        description="Show the search field at the top of the node-type list",
+        name="Search Bar (Deprecated)",
+        description="Deprecated, the node-type list search field is always shown",
         default=True,
-        update=_update_invalidate_all,
     )
 
     show_filter_chips: BoolProperty(
@@ -982,9 +983,7 @@ class NODEMAP_AddonPreferences(AddonPreferences):
         _draw_type_list_settings(group, settings, advanced=True)
 
         group.separator()
-        group.prop(settings, "show_search_bar", text="Search Bar")
-        if settings.show_search_bar:
-            _draw_search_settings(group, settings)
+        _draw_search_settings(group, settings, True)
 
     def _draw_theme(self, layout) -> None:
         """Draw the Theme section for opacity and colors."""

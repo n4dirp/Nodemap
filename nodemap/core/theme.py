@@ -135,6 +135,12 @@ def _theme_rgba(path: str, default: tuple[float, ...]) -> tuple[float, ...]:
     return result
 
 
+def _theme_opaque(path: str, default: tuple[float, ...]) -> tuple[float, float, float, float]:
+    """Resolve a dotted theme attribute path to an RGBA tuple with the alpha forced to 1.0."""
+    color = _theme_rgba(path, default)
+    return (float(color[0]), float(color[1]), float(color[2]), 1.0)
+
+
 # Blender tints non-frame node headers with the node backdrop up to 4.5; 5.0
 # draws the category color directly and ships a desaturated default palette.
 _header_blends_backdrop: bool | None = None
@@ -174,14 +180,14 @@ def _get_node_editor_theme_colors() -> dict[str, Any]:
         background_low = tuple(settings.low_gradient)
     else:
         background = theme_background
-        background_low = _color_contrast(theme_background, 0.6)
+        background_low = _color_contrast(theme_background, 0.4)
 
     # The chrome zones (button row, list area, panel edges) cover stray nodes and
     # follow the node background unless a dedicated color is set.
     chrome_background = (
         tuple(settings.chrome_background_color)
         if settings is not None and settings.use_custom_chrome_background
-        else background
+        else _theme_opaque("node_editor.space.header", (0.1, 0.1, 0.1, 1.0))
     )
 
     selected = _theme_rgba("user_interface.wcol_regular.text_sel", (0.28, 0.45, 0.7, 1.0))

@@ -739,16 +739,14 @@ class NODEMAP_OT_navigate(Operator):
             return {"RUNNING_MODAL"}
 
         # Ctrl+F over the minimap: reveal the type list (if hidden) and focus
-        # its search field. Ignored when the search bar is hidden or does
-        # not fit the toolbar (no hit rect) so the key passes through to
-        # the editor.
+        # its search field. Ignored when the search field does not fit the
+        # toolbar (no hit rect) so the key passes through to the editor.
         if (
             event.type == "F"
             and event.value == "PRESS"
             and in_minimap
             and event.ctrl
             and not (event.shift or event.alt)
-            and (settings is None or settings.show_search_bar)
             and state.list.search_rect is not None
         ):
             if not settings.show_type_list:

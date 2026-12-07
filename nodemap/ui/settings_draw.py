@@ -128,7 +128,7 @@ def _draw_wires_settings(layout, settings, advanced: bool = False) -> None:
     if advanced:
         col.prop(settings, "show_wires_selected", text="Highlight Selections")
 
-    sub = col.column(heading="Custom Curving")
+    sub = col.column(heading="Curving")
     row = sub.row(align=True, heading="")
     row.prop(settings, "use_custom_noodle_curving", text="")
     sub = row.row(align=True)
@@ -146,11 +146,12 @@ def _draw_button_settings(layout, settings) -> None:
     col.separator()
     col.prop(settings, "show_follow_view_button", text="Follow View")
     col.separator()
+    col.prop(settings, "show_zoom_buttons", text="Zoom Control")
+    col.separator()
     col.prop(settings, "show_frame_all_button", text="Frame All")
     col.prop(settings, "show_frame_view_button", text="Frame View")
     col.prop(settings, "show_frame_selected_button", text="Frame Selected")
     col.separator()
-    col.prop(settings, "show_zoom_buttons", text="Zoom Buttons")
     col.prop(settings, "show_move_button", text="Move Handle")
 
     layout.separator()
@@ -178,9 +179,10 @@ def _draw_type_list_settings(layout, settings, advanced: bool = False) -> None:
         col.row().prop(settings, "type_list_sort", text="Sort", expand=advanced)
 
 
-def _draw_search_settings(layout, settings) -> None:
+def _draw_search_settings(layout, settings, advanced: bool = False) -> None:
     """Draw the search-match options below the Search toggle."""
-    col = layout.column(align=True)
+    heading = "Search" if advanced else ""
+    col = layout.column(align=True, heading=heading)
     col.prop(settings, "search_exact_match", text="Exact Match")
     col.prop(settings, "search_case_sensitive", text="Case Sensitive")
     col.prop(settings, "search_labels_only", text="Labels Only")
@@ -191,7 +193,13 @@ def _draw_theme_settings(layout, settings, advanced: bool = False) -> None:
     col = layout.column()
     col.prop(settings, "opacity", text="Opacity")
 
-    row = col.row(heading="View Highlight")
+    row = col.row(heading="Panel")
+    row.prop(settings, "use_custom_chrome_background", text="")
+    sub = row.row(align=True)
+    sub.active = settings.use_custom_chrome_background
+    sub.prop(settings, "chrome_background_color", text="")
+
+    row = col.row(heading="View")
     row.prop(settings, "use_custom_viewport_fill", text="")
     sub = row.row(align=True)
     sub.active = settings.use_custom_viewport_fill
@@ -211,11 +219,5 @@ def _draw_theme_settings(layout, settings, advanced: bool = False) -> None:
             col.prop(settings, "low_gradient", text="Gradient Low")
         else:
             col.prop(settings, "high_gradient", text="Color")
-
-    row = col.row(heading="Panel")
-    row.prop(settings, "use_custom_chrome_background", text="")
-    sub = row.row(align=True)
-    sub.active = settings.use_custom_chrome_background
-    sub.prop(settings, "chrome_background_color", text="")
 
     col.prop(settings, "show_text_shadow", text="Text Outline")

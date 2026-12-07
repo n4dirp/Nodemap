@@ -113,7 +113,7 @@ class NODEMAP_PT_objects(NodemapSidebarPanel):
 
         _draw_node_settings(layout, settings)
 
-        header, body = layout.panel("NODEMAP_PT_wires", default_closed=True)
+        header, body = layout.panel("NODEMAP_PT_wires")
         header.use_property_split = False
         header.prop(settings, "show_wires", text="Wires")
         if body:
@@ -167,13 +167,6 @@ class NODEMAP_PT_search(NodemapSidebarPanel):
     bl_label = "Search"
     bl_parent_id = "NODEMAP_PT_type_list"
 
-    def draw_header(self, context):
-        """Draw the search bar toggle in the panel header."""
-        prefs = get_addon_preferences(context)
-        if prefs is None:
-            return
-        self.layout.prop(prefs.settings, "show_search_bar", text="")
-
     def draw(self, context):
         """Draw search options."""
         layout = self.layout
@@ -181,7 +174,7 @@ class NODEMAP_PT_search(NodemapSidebarPanel):
         if prefs is None:
             return
         settings = prefs.settings
-        layout.active = _state().enabled and settings.show_type_list and settings.show_search_bar
+        layout.active = _state().enabled and settings.show_type_list
 
         col = layout.column()
         col.use_property_split = True

@@ -378,7 +378,6 @@ def _scroll_list_to_row(
     row_count: int,
     row_index: int,
     row_h: float,
-    settings,
 ) -> bool:
     """Scroll the type list to reveal *row_index*; return True when it changed.
 
@@ -390,8 +389,8 @@ def _scroll_list_to_row(
     if zone_rect is None:
         return False
     ui_scale = _get_ui_scale()
-    search_h = BUTTON_SIZE * ui_scale if settings.show_search_bar else 0.0
-    search_gap = ELEMENT_GAP * ui_scale if settings.show_search_bar else 0.0
+    search_h = BUTTON_SIZE * ui_scale
+    search_gap = ELEMENT_GAP * ui_scale
     row_pad_v = ui_scale
     chip_h = state.list.chip_row_h
     view_h = max(zone_rect[3] - search_h - search_gap - chip_h - 2 * row_pad_v - ui_scale, row_h)
@@ -614,7 +613,7 @@ def handle_list_arrow(
         state.list.hovered_list_row = (label, node_name)
         state.interaction.hovered_node_id = node_name
         select_single_node(op, context, node_name)
-    _scroll_list_to_row(state, len(rows), target, state.list.row_height, settings)
+    _scroll_list_to_row(state, len(rows), target, state.list.row_height)
     state.list.arrow_key = target_key
     op._list_last_row_index = state.list.visible_row_index_map.get(target_key, op._list_last_row_index)
     op._redraw_ui()
@@ -798,8 +797,8 @@ def handle_list_toggle_all(
             zone_rect = state.list.list_zone_rect
             if zone_rect is not None:
                 ui_scale = _get_ui_scale()
-                search_h = BUTTON_SIZE * ui_scale if settings.show_search_bar else 0.0
-                search_gap = ELEMENT_GAP * ui_scale if settings.show_search_bar else 0.0
+                search_h = BUTTON_SIZE * ui_scale
+                search_gap = ELEMENT_GAP * ui_scale
                 view_h = max(zone_rect[3] - search_h - search_gap - state.list.chip_row_h - 3 * ui_scale, row_h)
                 scroll_max = max(0.0, len(new_rows) * row_h - view_h)
                 new_scroll = min(max(new_scroll, 0.0), scroll_max)
@@ -852,7 +851,7 @@ def focus_list_on_active_node(op: NODEMAP_OT_navigate, context: Context) -> None
         )
         if row_index is None:
             return
-        if _scroll_list_to_row(state, len(rows), row_index, row_h, settings):
+        if _scroll_list_to_row(state, len(rows), row_index, row_h):
             op._redraw_ui()
         return
 
@@ -906,7 +905,7 @@ def focus_list_on_active_node(op: NODEMAP_OT_navigate, context: Context) -> None
     if row_index is None:
         return
 
-    if _scroll_list_to_row(state, len(rows), row_index, row_h, settings):
+    if _scroll_list_to_row(state, len(rows), row_index, row_h):
         changed = True
 
     if changed:

@@ -47,7 +47,6 @@ class NODEMAP_OT_preset(AddPresetBase, Operator):
         "settings.type_list_width",
         "settings.type_list_height",
         "settings.type_list_position",
-        "settings.show_search_bar",
         "settings.search_exact_match",
         "settings.search_case_sensitive",
         "settings.search_labels_only",

@@ -1220,7 +1220,7 @@ def draw_minimap() -> None:
     )
     state.view.map_scale = scale
     highlight_border = (
-        _alpha_mul(colors["outliner_match"], 0.9 * master_alpha)
+        _alpha_mul(colors["node_active"], 0.4 * master_alpha)
         if (state.list.hovered_type_label or state.interaction.hovered_node_id)
         else None
     )

@@ -137,9 +137,8 @@ class NODEMAP_PT_list_popover(Panel):
             sub.prop(settings, "show_type_colors", text="Type Colors")
 
         header, body = layout.panel("NODEMAP_PT_list_search")
-        header.prop(settings, "show_search_bar", text="Search")
+        header.label(text="Search")
         if body:
-            body.active = settings.show_search_bar
             col = body.column()
             col.prop(settings, "search_exact_match", text="Exact Match")
             col.prop(settings, "search_case_sensitive", text="Case Sensitive")

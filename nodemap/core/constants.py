@@ -181,7 +181,7 @@ OUTLINE_WIDTH: float = 0.75
 # Alpha factor the chrome outline drops to while the minimap has no focus. The
 # outline reads at full strength under the cursor and recedes when the cursor is
 # elsewhere, so the frame stops competing with the node content.
-CHROME_OUTLINE_DIM: float = 0.2
+CHROME_OUTLINE_DIM: float = 0.4
 
 # Drop shadow under the chrome elements (minimap panel, content outline, button
 # row, filter chips, search pill, type list panel). The depth is in

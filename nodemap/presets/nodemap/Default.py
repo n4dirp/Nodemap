@@ -26,7 +26,6 @@ settings.type_list_sort = "NAME"
 settings.type_list_width = 256
 settings.type_list_height = 160
 settings.type_list_position = "AUTO"
-settings.show_search_bar = True
 settings.search_exact_match = False
 settings.search_case_sensitive = False
 settings.search_labels_only = False

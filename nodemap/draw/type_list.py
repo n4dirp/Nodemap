@@ -1090,13 +1090,7 @@ def _compute_zone_geometry(
     show_toggle = interactive and bool(getattr(settings, "show_list_toggle_button", True))
     show_options = interactive and bool(getattr(settings, "show_type_list_menu_button", True))
     show_grip = interactive and state.list.list_placement == "TOP" and bool(getattr(settings, "show_move_button", True))
-    if settings.show_search_bar:
-        search_h = toolbar_h
-    else:
-        search_h = 0.0
-        state.list.search_focused = False
-        state.list.search_clear_rect = None
-        state.list.search_clear_hovered = False
+    search_h = toolbar_h
 
     if state.list.list_placement == "TOP":
         # Full-width strip pinned to the top edge; the height is the animated
@@ -1183,32 +1177,28 @@ def _compute_zone_geometry(
         # button; without the grip the options button sits in the corner.
         right_cursor -= toolbar_h + (toolbar_gap if show_grip else 0.0)
         toolbar_rects["LIST_MENU"] = (right_cursor, toolbar_bottom, toolbar_h, toolbar_h)
-    if settings.show_search_bar:
-        search_left = zone_x + toolbar_h + toolbar_gap if show_toggle else zone_x
-        search_right = (right_cursor - toolbar_gap) if (show_grip or show_options) else right_cursor
-        span = search_right - search_left
-        if span < SEARCH_BAR_MIN_WIDTH * ui_scale:
-            # Too narrow to keep: hiding the pill (search_w of 0 clears its
-            # hit rect below) also drops any stale focus and hover state.
-            search_x = 0.0
-            search_w = 0.0
-            search_draw_h = 0.0
-            state.list.search_focused = False
-            state.list.search_hovered = False
-            state.list.search_clear_hovered = False
-        else:
-            search_w = min(span, SEARCH_BAR_MAX_WIDTH * ui_scale)
-            if state.list.list_placement == "TOP":
-                # Center on the panel rather than the gap between the toolbar
-                # buttons, clamping into the free span when space is tight.
-                panel_center = map_x + map_w / 2.0
-                centered_x = panel_center - search_w / 2.0
-                search_x = round(min(max(centered_x, search_left), search_right - search_w))
-            else:
-                search_x = round(search_left + (span - search_w) / 2.0)
-    else:
+    search_left = zone_x + toolbar_h + toolbar_gap if show_toggle else zone_x
+    search_right = (right_cursor - toolbar_gap) if (show_grip or show_options) else right_cursor
+    span = search_right - search_left
+    if span < SEARCH_BAR_MIN_WIDTH * ui_scale:
+        # Too narrow to keep: hiding the pill (search_w of 0 clears its
+        # hit rect below) also drops any stale focus and hover state.
         search_x = 0.0
         search_w = 0.0
+        search_draw_h = 0.0
+        state.list.search_focused = False
+        state.list.search_hovered = False
+        state.list.search_clear_hovered = False
+    else:
+        search_w = min(span, SEARCH_BAR_MAX_WIDTH * ui_scale)
+        if state.list.list_placement == "TOP":
+            # Center on the panel rather than the gap between the toolbar
+            # buttons, clamping into the free span when space is tight.
+            panel_center = map_x + map_w / 2.0
+            centered_x = panel_center - search_w / 2.0
+            search_x = round(min(max(centered_x, search_left), search_right - search_w))
+        else:
+            search_x = round(search_left + (span - search_w) / 2.0)
 
     zone_radius = colors["node_roundness"] * ui_scale
     panel_h = max(content_top - zone_y, 0.0)
@@ -1336,14 +1326,14 @@ def _compute_zone_geometry(
     pill_x = zone_x + 2 * ui_scale
     pill_w = zone_w - 4 * ui_scale
 
-    if settings.show_search_bar and search_w > 0:
+    if search_w > 0:
         state.list.search_rect = (search_x, search_bottom, search_w, search_h)
     else:
         state.list.search_rect = None
 
     search_text_x = search_x + pad_x
 
-    if settings.show_search_bar and state.list.search_query and search_w > 0:
+    if state.list.search_query and search_w > 0:
         # The clear glyph uses the shared icon size and its own hit rect, so
         # centering it in the pill once keeps it aligned at any interface scale.
         clear_size = round(BUTTON_ICON_SIZE * ui_scale)
@@ -1497,7 +1487,7 @@ def _draw_list_fills(
     hovered = state.list.hovered_type_label
     hovered_child = state.list.hovered_list_row
 
-    if settings.show_search_bar and search_draw_h > 0:
+    if search_draw_h > 0:
         gpu.state.scissor_set(*zone_scissor)
 
         shadow_offset = round(CHROME_SHADOW_DROP * ui_scale)
@@ -1760,7 +1750,7 @@ def _draw_list_text(
     case_sensitive = settings.search_case_sensitive
     norm_query = normalize_query(search_query, case_sensitive)
 
-    if settings.show_search_bar and search_w > 0:
+    if search_w > 0:
         search_cursor = min(max(state.list.search_cursor, 0), len(search_query))
         search_text_y = search_pill_y + search_pad_v
 
