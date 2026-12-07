@@ -167,7 +167,7 @@ def _draw_type_list_settings(layout, settings, advanced: bool = False) -> None:
     col = layout.column()
     col.active = settings.show_type_list
     col.row().prop(settings, "type_list_position", text="Position", expand=advanced)
-    col.prop(settings, "show_filter_chips", text="Filter Bar")
+    col.prop(settings, "show_filter_chips", text="Filters")
     col.prop(settings, "use_follow_active", text="Scroll to Active")
 
     sub = col.row()

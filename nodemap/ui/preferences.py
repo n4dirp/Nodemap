@@ -406,7 +406,7 @@ class NODEMAP_PG_settings(PropertyGroup):
     use_custom_chrome_background: BoolProperty(
         name="Panel Background",
         description="Use a custom color for the area around the node map instead of the background color",
-        default=False,
+        default=True,
         update=_update_invalidate_batches,
     )
 

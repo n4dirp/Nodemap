@@ -130,11 +130,12 @@ class NODEMAP_PT_list_popover(Panel):
             col = body.column()
             col.prop(settings, "use_follow_active")
             col.prop(settings, "use_group_by_type", text="Group by Type")
-            col.prop(settings, "show_filter_chips", text="Filter Bar")
 
             sub = col.row()
             sub.active = settings.show_node_colors
             sub.prop(settings, "show_type_colors", text="Type Colors")
+
+            col.prop(settings, "show_filter_chips", text="Filters")
 
         header, body = layout.panel("NODEMAP_PT_list_search")
         header.label(text="Search")
