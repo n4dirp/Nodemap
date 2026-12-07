@@ -72,6 +72,19 @@ def match_span(query: str, text: str, case_sensitive: bool = False) -> int:
     return text.find(query) if case_sensitive else text.lower().find(query)
 
 
+def bounds_in_view(bounds, view_rect) -> bool:
+    """Return True when a node's tree-space bounds overlap the viewport rect.
+
+    Missing bounds or viewport rect count as in view, so the first frames never
+    report an empty result.
+    """
+    if bounds is None or view_rect is None:
+        return True
+    x, y, width, height = bounds
+    left, bottom, right, top = view_rect
+    return x < right and x + width > left and y < top and y + height > bottom
+
+
 def _chip_matches(chip: str, traits: int, bounds, view_rect) -> bool:
     """Return True when a node with the given traits passes *chip*."""
     if chip == CHIP_SELECTED:
@@ -81,11 +94,7 @@ def _chip_matches(chip: str, traits: int, bounds, view_rect) -> bool:
     if chip == CHIP_UNLINKED:
         return not (traits & TRAIT_FRAME) and bool(traits & TRAIT_UNLINKED)
     if chip == CHIP_IN_VIEW:
-        if bounds is None or view_rect is None:
-            return True
-        x, y, width, height = bounds
-        left, bottom, right, top = view_rect
-        return x < right and x + width > left and y < top and y + height > bottom
+        return bounds_in_view(bounds, view_rect)
     return True
 
 

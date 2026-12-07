@@ -23,7 +23,7 @@ from ..core.constants import (
     ZOOM_SETTLE_MS,
 )
 from ..core.helpers import _get_node_label_lines
-from ..core.list_filter import CHIP_IN_VIEW, filter_chip_nodes, filter_matching_nodes, narrow_by_chips
+from ..core.list_filter import CHIP_IN_VIEW, bounds_in_view, filter_chip_nodes, filter_matching_nodes, narrow_by_chips
 from ..core.state import MinimapState
 from ..core.theme import _alpha_mul, _srgb_to_linear
 from .gpu_draw import (
@@ -694,7 +694,8 @@ def build_hover_highlight_batch(
     covers a single node, a type hover every node of that type — in bake
     space with the same geometry the baked highlight used to use. Rebuilt
     per frame by the highlight layer so hover changes never invalidate the
-    baked content batches.
+    baked content batches. Outlines follow the type list's own narrowing, so a
+    group hover lights up only the nodes the list shows.
     """
     if highlight_border is None:
         return None
@@ -712,6 +713,10 @@ def build_hover_highlight_batch(
     if hovered_type is None and hovered_node_name is None:
         return None
     filter_names = state.cache.filter_names
+    # In View narrows the list only — it never hides or dims minimap content —
+    # so it is absent from the recorded filter_names and has to be applied here,
+    # against the live viewport rect, to keep the highlight on the listed nodes.
+    in_view_rect = state.list.view_rect if CHIP_IN_VIEW in state.list.chips else None
 
     origin_x, origin_y = origin
     highlight_outline = _srgb_to_linear(_alpha_mul(highlight_border, 0.8 * master_alpha))
@@ -741,6 +746,10 @@ def build_hover_highlight_batch(
         else:
             continue
         if filter_names is not None and name not in filter_names:
+            continue
+        if in_view_rect is not None and not bounds_in_view(
+            (info["tree_x"], info["tree_y"], info["tree_w"], info["tree_h"]), in_view_rect
+        ):
             continue
         is_frame = info["is_frame"]
         node_w = max(info["tree_w"] * bake_scale, 1.0)
