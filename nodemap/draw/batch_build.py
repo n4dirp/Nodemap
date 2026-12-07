@@ -779,6 +779,20 @@ def build_hover_highlight_batch(
     )
 
 
+# A panel drag, a list animation step, and float recombination all shift the
+# window bounds by fractions of a pixel, so the staleness test compares them with
+# a tolerance rather than exact equality.
+_CULL_TOLERANCE_PX = 0.25
+
+
+def _cull_matches(
+    first: tuple[float, float, float, float],
+    second: tuple[float, float, float, float],
+) -> bool:
+    """Return True when two cull signatures describe the same window extent."""
+    return all(abs(left - right) <= _CULL_TOLERANCE_PX for left, right in zip(first, second, strict=True))
+
+
 def _ensure_minimap_batches(
     minimap_state: MinimapState,
     map_x,
@@ -833,23 +847,35 @@ def _ensure_minimap_batches(
     )
     bake_scale = minimap_state.cache.batch_scale
     anchor_x, anchor_y = minimap_state.cache.batch_anchor
-    # The cull window and the baked typography assume the panel rect the bake
-    # was culled against. A different rect (type-list toggle, panel or list
-    # resize) is therefore a rebuild reason in its own right, not just an
-    # indirect scale/anchor change — and it never counts as a zoom defer.
-    rect = (map_x, map_y, map_w, map_h)
-    previous_rect = minimap_state.cache.batch_rect
-    rect_changed = rect != previous_rect
+    # The cull window and the baked typography assume the panel the bake was
+    # culled against, so a different one is a rebuild reason in its own right —
+    # but only in its extent, never in its screen position. Batches live in
+    # origin-local space and the content matrix places them at the anchor, so a
+    # panel drag translates the window with the panel and leaves every baked
+    # vertex correct: the panel offset cancels out of the window bounds, since
+    # the anchor is derived from the panel rect. Adding the pan back cancels the
+    # view offset too, which the drift trigger below already budgets for. What is
+    # left — the panel size and the insets the content rect reserves (type list,
+    # button row) — is the only part a rebuild can depend on, and it never counts
+    # as a zoom defer.
+    cull = (
+        map_x - map_anchor_x + minimap_state.view.pan[0],
+        map_y - map_anchor_y + minimap_state.view.pan[1],
+        map_w,
+        map_h,
+    )
+    previous_cull = minimap_state.cache.batch_cull
+    cull_changed = not _cull_matches(cull, previous_cull)
     # True while the new window sits inside the margin the last bake was culled
     # with: every node, wire, and label the new window can show is already in
     # the baked geometry, so a resize can keep that bake for one more frame.
-    # An uninitialised previous rect (zero width) is never deferred.
-    rect_defer_safe = (
-        previous_rect[2] > 0.0
-        and rect[0] >= previous_rect[0] - CULL_MARGIN_PX
-        and rect[1] >= previous_rect[1] - CULL_MARGIN_PX
-        and rect[0] + rect[2] <= previous_rect[0] + previous_rect[2] + CULL_MARGIN_PX
-        and rect[1] + rect[3] <= previous_rect[1] + previous_rect[3] + CULL_MARGIN_PX
+    # An uninitialised previous window (zero width) is never deferred.
+    cull_defer_safe = (
+        previous_cull[2] > 0.0
+        and cull[0] >= previous_cull[0] - CULL_MARGIN_PX
+        and cull[1] >= previous_cull[1] - CULL_MARGIN_PX
+        and cull[0] + cull[2] <= previous_cull[0] + previous_cull[2] + CULL_MARGIN_PX
+        and cull[1] + cull[3] <= previous_cull[1] + previous_cull[3] + CULL_MARGIN_PX
     )
     # A settle bump changes only the compile generations, so wire freshness
     # must gate the early return too — otherwise wires stay frozen at their
@@ -914,7 +940,7 @@ def _ensure_minimap_batches(
         key == minimap_state.cache.batch_key
         and wire_fresh
         and style_fresh
-        and not rect_changed
+        and not cull_changed
         and not wire_drift_stale
         and bake_scale > 0.0
         and abs(scale - bake_scale) <= SCALE_REBUILD_REL * max(bake_scale, 1e-6)
@@ -931,7 +957,7 @@ def _ensure_minimap_batches(
         key == minimap_state.cache.batch_key
         and wire_fresh
         and style_fresh
-        and not rect_changed
+        and not cull_changed
         and not wire_drift_stale
         and bake_scale > 0.0
         and abs(map_anchor_x - anchor_x) <= BATCH_DRIFT_PX
@@ -944,7 +970,7 @@ def _ensure_minimap_batches(
     # A panel or list resize moves the cull window, which on its own forces a
     # rebuild. While the new window stays inside the last bake's cull margin the
     # geometry still covers it, so the gesture reuses the bake and only the
-    # frames that leave the margin — or the release, which clears batch_rect —
+    # frames that leave the margin — or the release, which clears batch_cull —
     # pay for a rebuild. The scale must stay inside the sticky window: a resize
     # that reframes also changes label sizes and culling density.
     if (
@@ -953,8 +979,8 @@ def _ensure_minimap_batches(
         and style_fresh
         and not wire_drift_stale
         and bake_scale > 0.0
-        and rect_changed
-        and rect_defer_safe
+        and cull_changed
+        and cull_defer_safe
         and abs(scale - bake_scale) <= SCALE_REBUILD_REL * max(bake_scale, 1e-6)
         and abs(map_anchor_x - anchor_x) <= BATCH_DRIFT_PX
         and abs(map_anchor_y - anchor_y) <= BATCH_DRIFT_PX
@@ -972,9 +998,9 @@ def _ensure_minimap_batches(
         reasons.append("wires stale")
     if not style_fresh:
         reasons.append("markers/highlights stale")
-    if rect_changed:
-        reason_tags.append("rect")
-        reasons.append("panel rect changed")
+    if cull_changed:
+        reason_tags.append("cull")
+        reasons.append("cull window changed")
     if bake_scale <= 0.0 or abs(scale - bake_scale) > SCALE_REBUILD_REL * max(bake_scale, 1e-6):
         reason_tags.append("scale")
         reasons.append(f"scale {bake_scale:.4f} -> {scale:.4f}")
@@ -1172,10 +1198,10 @@ def _ensure_minimap_batches(
     # above may have moved bake_scale after wire_fresh/style_fresh were
     # computed, and a batch baked at the old scale must re-tessellate in this
     # same frame instead of lagging one frame behind the content matrix. A
-    # panel rect change moves the cull window arbitrarily, and view drift past
+    # changed cull window moves that window arbitrarily, and view drift past
     # the budget can expose wires the last culled bake dropped, so both force
     # a re-tessellation too.
-    if not wire_fresh or minimap_state.cache.wire_scale != bake_scale or rect_changed or wire_drift_stale:
+    if not wire_fresh or minimap_state.cache.wire_scale != bake_scale or cull_changed or wire_drift_stale:
         # When the whole tree fits inside the cull window no wire can be
         # dropped; bake everything and record the bake as unculled so view
         # drift cannot expose a missing wire until the next re-tessellation.
@@ -1245,7 +1271,7 @@ def _ensure_minimap_batches(
     minimap_state.cache.batch_key = key
     minimap_state.cache.batch_scale = bake_scale
     minimap_state.cache.batch_anchor = (map_anchor_x, map_anchor_y)
-    minimap_state.cache.batch_rect = rect
+    minimap_state.cache.batch_cull = cull
     elapsed = time.perf_counter() - rebuild_start
     stats.record_time("content", elapsed)
     logger.debug("BATCH rebuilt in %.2f ms (%s)", elapsed * 1000.0, stats.summary())

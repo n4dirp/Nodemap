@@ -34,13 +34,18 @@ _suppress_update = False
 
 @contextmanager
 def suppress_update_callbacks():
-    """Suppress property update callbacks while the context is active."""
+    """Suppress property update callbacks while the context is active.
+
+    Restores the previous value instead of clearing the flag, so a gesture that
+    nests another suppression keeps the outer one in effect on the way out.
+    """
     global _suppress_update
+    previous = _suppress_update
     _suppress_update = True
     try:
         yield
     finally:
-        _suppress_update = False
+        _suppress_update = previous
 
 
 class ResizeHandle(StrEnum):
@@ -352,10 +357,14 @@ class RenderCache:
     batch_key: Any = None
     batch_scale: float = 1.0
     batch_anchor: Vec2 = (0.0, 0.0)
-    # Panel rect (map_x, map_y, map_w, map_h) the current bake was culled
-    # against. The baked vertices assume it is unchanged; a different rect
-    # (type-list toggle, panel resize) invalidates them like a key change.
-    batch_rect: Rect = (0.0, 0.0, 0.0, 0.0)
+    # Cull window signature the current bake was cut against:
+    # (map_x - anchor_x + pan_x, map_y - anchor_y + pan_y, map_w, map_h).
+    # It carries the window's extent and the insets it reserves, and nothing
+    # else — the panel's screen position cancels out, because the content matrix
+    # places the bake at the anchor. A different signature (type-list toggle,
+    # panel resize) invalidates the bake like a key change; a panel drag does
+    # not.
+    batch_cull: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0)
     wire_key: Any = None
     wire_scale: float = 1.0
     # View state at the last wire tessellation. Wire batches are culled
@@ -392,7 +401,7 @@ class RenderCache:
         "socket_batch",
         "reroute_batch",
         "batch_key",
-        "batch_rect",
+        "batch_cull",
     )
     _STYLE_FIELDS = ("wire_highlight_batch", "marker_batch", "style_key")
     _WIRE_FIELDS = ("wire_batches", "wire_key")
@@ -419,12 +428,12 @@ class RenderCache:
             setattr(self, name, defaults[name])
 
     def invalidate_content_batches(self) -> None:
-        """Clear the rect, style, and list batches but keep the wire batches.
+        """Clear the content, style, and list batches but keep the wire batches.
 
         Use for settings and gestures that repaint content without changing wire
-        geometry. Nothing is left stale behind: a panel rect change still
-        re-tessellates the wires on the next bake, because the cull window the
-        bake was cut against moved with it.
+        geometry. Nothing is left stale behind: a changed cull window still
+        re-tessellates the wires on the next bake, because the bake was cut
+        against a different window.
         """
         self.rebuild_stats.record("invalidate")
         self._reset_fields(self._RECT_FIELDS + self._STYLE_FIELDS + self._LIST_FIELDS)
@@ -824,7 +833,7 @@ def _reset_area_state_for_new_file(state: MinimapState) -> None:
     state.cache.filter_names = None
     state.cache.batch_scale = 0.0
     state.cache.batch_anchor = (0.0, 0.0)
-    state.cache.batch_rect = (0.0, 0.0, 0.0, 0.0)
+    state.cache.batch_cull = (0.0, 0.0, 0.0, 0.0)
     state.cache.wire_scale = 1.0
     state.cache.wire_anchor = (0.0, 0.0)
     state.cache.wire_unculled = False

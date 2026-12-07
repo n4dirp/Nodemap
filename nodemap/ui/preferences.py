@@ -7,9 +7,9 @@ from bpy.props import BoolProperty, EnumProperty, FloatProperty, FloatVectorProp
 from bpy.types import AddonPreferences, PropertyGroup
 
 from .. import __package__ as base_package
+from ..core import state as core_state
 from ..core.constants import MIN_MAP_HEIGHT, MIN_MAP_WIDTH, TRACE_LEVEL, TYPE_LIST_MIN_WIDTH
 from ..core.helpers import get_addon_preferences
-from ..core.state import _suppress_update
 from .panels import NODEMAP_PT_presets
 from .settings_draw import (
     _draw_button_settings,
@@ -79,7 +79,7 @@ def _update_invalidate_all(self, context) -> None:
     the fingerprint so the draw schedules a recompile, and sets force_immediate
     so the recompile fires on the next event loop iteration.
     """
-    if _suppress_update:
+    if core_state._suppress_update:
         return
     try:
         from ..core.helpers import redraw_ui
@@ -115,9 +115,9 @@ def _update_invalidate_batches(self, context) -> None:
     Used when a setting affects how content is rendered but not what tree data
     is needed. Preserves tree_data to avoid a flash from a full recompile, and
     keeps the wire batches baked: no display setting moves wire geometry, and a
-    rect change re-tessellates the wires on the next bake anyway.
+    cull window change re-tessellates the wires on the next bake anyway.
     """
-    if _suppress_update:
+    if core_state._suppress_update:
         return
     try:
         from ..core.helpers import redraw_ui
@@ -136,7 +136,7 @@ def _update_invalidate_wires(self, context) -> None:
     Curvature and thickness change the tessellation and nothing else, so the
     node, marker, and list batches stay as they are.
     """
-    if _suppress_update:
+    if core_state._suppress_update:
         return
     try:
         from ..core.helpers import redraw_ui
