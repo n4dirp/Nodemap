@@ -24,6 +24,7 @@
 - Switching to a different node tree no longer flashes the previous tree's map, and the new tree's map appears right away instead of after a short blank pause
 - Zooming out now works on node trees that extend beyond the minimum node scale
 - Linear and vignette backgrounds now blend correctly and stay within the node map area instead of covering the whole panel
+- Minimap button icons no longer show up as images in Image Texture nodes and other Image selectors
 
 ## [2.3.0] - 2026-11-09
 

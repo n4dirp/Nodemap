@@ -35,12 +35,24 @@ EXPAND_FILE = "blender_icon_rightarrow.png"
 COLLAPSE_FILE = "blender_icon_downarrow_hlt.png"
 
 _textures: dict[str, gpu.types.GPUTexture] = {}
-_owned_images: set[str] = set()
 
 
 def _icon_path(filename: str) -> str:
     """Return the absolute path of an icon asset."""
     return os.path.join(os.path.dirname(os.path.dirname(__file__)), "icons", filename)
+
+
+def _remove_icon_image(image) -> None:
+    """Remove a transient icon image so it never appears in Image selectors.
+
+    The image only exists to upload its pixels to the GPU. The resulting
+    texture holds its own reference to the GPU data, so it stays valid after
+    the datablock is gone.
+    """
+    try:
+        bpy.data.images.remove(image)
+    except (RuntimeError, ReferenceError):
+        pass
 
 
 def _load_texture(filename: str):
@@ -49,9 +61,8 @@ def _load_texture(filename: str):
     if not os.path.isfile(path):
         logger.debug("icon_textures: missing icon file %s", filename)
         return None
-    known_pointers = {image.as_pointer() for image in bpy.data.images}
     try:
-        image = bpy.data.images.load(path, check_existing=True)
+        image = bpy.data.images.load(path, check_existing=False)
     except (RuntimeError, OSError) as error:
         logger.debug("icon_textures: cannot load %s: %s", filename, error)
         return None
@@ -59,14 +70,8 @@ def _load_texture(filename: str):
         texture = gpu.texture.from_image(image)
     except Exception as error:
         logger.debug("icon_textures: cannot create texture for %s: %s", filename, error)
-        if image.as_pointer() not in known_pointers:
-            try:
-                bpy.data.images.remove(image)
-            except (RuntimeError, ReferenceError):
-                pass
-        return None
-    if image.as_pointer() not in known_pointers:
-        _owned_images.add(image.name)
+        texture = None
+    _remove_icon_image(image)
     return texture
 
 
@@ -105,29 +110,10 @@ def _get_chevron_texture(expanded: bool):
 
 
 def _clear_icon_textures() -> None:
-    """Drop cached icon textures and remove images loaded by this module."""
+    """Drop cached icon textures."""
     for texture in _textures.values():
         try:
             texture.free()
         except (AttributeError, RuntimeError):
             pass
     _textures.clear()
-    images = getattr(bpy.data, "images", None)
-    if images is None:
-        # bpy.data is restricted during registration rollback; keep the names
-        # tracked so a later unload can remove the images.
-        return
-    for name in list(_owned_images):
-        image = images.get(name)
-        if image is None:
-            _owned_images.discard(name)
-            continue
-        # Keep tracking an image that still has users: it cannot be removed now,
-        # but a later unload can try again once those users are gone.
-        if image.users > 0 or image.use_fake_user:
-            continue
-        try:
-            bpy.data.images.remove(image)
-        except (RuntimeError, ReferenceError):
-            continue
-        _owned_images.discard(name)
