@@ -27,6 +27,7 @@ from ..core.constants import (
     SCROLLBAR_THICKNESS_HOVER,
     SEARCH_BAR_MAX_WIDTH,
     SEARCH_BAR_MIN_WIDTH,
+    TEXT_SHADOW_NONE,
     TYPE_LIST_ANIM_AWAIT_TIMEOUT,
     TYPE_LIST_FONT_ID,
     TYPE_LIST_FONT_SIZE,
@@ -70,6 +71,7 @@ from .gpu_draw import (
     _draw_tinted_image,
     _get_batch_rect_border_shader,
     _get_batch_rect_shader,
+    apply_text_shadow,
 )
 from .icon_textures import _get_chevron_texture, _get_clear_texture, _get_search_texture
 from .minimap_buttons import ButtonLayout, _paint_buttons, _resolve_button_theme
@@ -1685,11 +1687,9 @@ def _draw_list_text(
     font_id = TYPE_LIST_FONT_ID
     blf.size(font_id, geo["font_size"])
 
-    with_shadow = settings.show_text_shadow
+    with_shadow = settings.show_text_shadow and colors["text_shadow_type"] != TEXT_SHADOW_NONE
     if with_shadow:
-        blf.enable(font_id, blf.SHADOW)
-        blf.shadow(font_id, 3, 0, 0, 0, 1.0)
-        blf.shadow_offset(font_id, 0, -1)
+        apply_text_shadow(font_id, colors, master_alpha, ui_scale)
 
     label_x = geo["label_x"] - h_scroll
     label_max_width = geo["label_max_width"]

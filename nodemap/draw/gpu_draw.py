@@ -9,7 +9,7 @@ from gpu_extras.batch import batch_for_shader
 from mathutils import Matrix
 
 from ..core.constants import BLF_SHADOW_OUTLINE
-from ..core.theme import _compute_outline_color, _srgb_to_linear
+from ..core.theme import _alpha_mul, _compute_outline_color, _srgb_to_linear
 
 GPUStageInterfaceInfo = gpu.types.GPUStageInterfaceInfo
 GPUShaderCreateInfo = gpu.types.GPUShaderCreateInfo
@@ -1020,6 +1020,20 @@ def _translated_mvp(tx: float, ty: float, mvp: Any = None) -> Any:
     """
     base = mvp if mvp is not None else _mvp()
     return base @ Matrix.Translation((tx, ty, 0.0))
+
+
+def apply_text_shadow(font_id: int, colors: dict, master_alpha: float, ui_scale: float) -> None:
+    """Enable the theme UI text shadow on a font.
+
+    The shadow type, color, and offset come from the theme so minimap text
+    matches the editors it mirrors; the offset ships in UI units and is scaled
+    here the way Blender scales its own UI font style. The caller disables
+    ``blf.SHADOW`` once it is done drawing.
+    """
+    offset = colors["text_shadow_offset"]
+    blf.enable(font_id, blf.SHADOW)
+    blf.shadow(font_id, colors["text_shadow_type"], *_alpha_mul(colors["text_shadow_color"], master_alpha))
+    blf.shadow_offset(font_id, int(offset[0] * ui_scale), int(offset[1] * ui_scale))
 
 
 def _draw_text_with_outline(

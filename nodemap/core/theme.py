@@ -11,6 +11,9 @@ from .constants import (
     TEXT_LUMINANCE_R,
     TEXT_OUTLINE_ALPHA,
     TEXT_OUTLINE_LUMINANCE_THRESHOLD,
+    TEXT_SHADOW_COLOR_FALLBACK,
+    TEXT_SHADOW_OFFSET_FALLBACK,
+    TEXT_SHADOW_TYPE_FALLBACK,
     ZONE_THEME_DEFAULTS,
 )
 from .helpers import get_addon_preferences
@@ -258,6 +261,10 @@ def _get_node_editor_theme_colors() -> dict[str, Any]:
         # scroll
         "scroll_item": _theme_rgba("user_interface.wcol_scroll.item", (0.329, 0.329, 0.329, 1.0)),
         "scroll_inner": _theme_rgba("user_interface.wcol_scroll.inner", (0.133, 0.133, 0.133, 0.0)),
+        # UI text shadow (offset in UI units; the draw side scales it)
+        "text_shadow_type": _theme_int("user_interface.text_shadow_type", TEXT_SHADOW_TYPE_FALLBACK),
+        "text_shadow_offset": _theme("user_interface.text_shadow_offset", TEXT_SHADOW_OFFSET_FALLBACK),
+        "text_shadow_color": _theme_rgba("user_interface.text_shadow_color", TEXT_SHADOW_COLOR_FALLBACK),
         # Roundness
         "panel_roundness": _theme_float("user_interface.panel_roundness", 0.4) * 12,
         "regular_roundness": _theme_float("user_interface.wcol_regular.roundness", 0.4) * 12,

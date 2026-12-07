@@ -9,17 +9,16 @@ from ..core.constants import (
     CHIP_PAD_X,
     CHROME_SHADOW_COLOR,
     CHROME_SHADOW_DROP,
+    TEXT_SHADOW_NONE,
     TYPE_LIST_FONT_ID,
 )
 from ..core.helpers import _text_cap_height
 from ..core.list_filter import CHIP_LABELS, FILTER_CHIPS
 from ..core.state import MinimapState
 from ..core.theme import _alpha_mul, _color_contrast
-from .gpu_draw import _draw_filled_rounded_rect, _draw_rounded_rect_border
+from .gpu_draw import _draw_filled_rounded_rect, _draw_rounded_rect_border, apply_text_shadow
 from .minimap_buttons import _resolve_button_theme
 
-# Text alpha of an inactive chip label.
-_INACTIVE_TEXT_ALPHA: float = 0.7
 # Alpha of the edge-fade veil at the cut side of the band, before the
 # master opacity is applied.
 _FADE_EDGE_ALPHA: float = 1.0
@@ -157,14 +156,15 @@ def _paint_chips(
     mvp=None,
 ) -> None:
     """Paint the chip chrome, hover overlays, and labels for the visible chips."""
-    # The chips share the regular button chrome: border on the full rect,
-    # then fill inset by border_width with the same radius.
+    # The chips share the regular button chrome: border on the full rect, then
+    # fill inset by border_width with the same radius. Labels follow the same
+    # colors as the other regular buttons, with no extra dim when off.
     theme = _resolve_button_theme(colors, master_alpha, ui_scale)
 
     active_fill = theme.regular_selected
     inactive_fill = theme.regular_bg
     text_color = theme.regular_text_selected
-    inactive_text = _alpha_mul(colors["regular_text"], _INACTIVE_TEXT_ALPHA * master_alpha)
+    inactive_text = theme.regular_text
 
     # Paint all chrome before any label: text drawing resets GPU blending to
     # NONE, which would render later fills and text shadows as solid blocks.
@@ -217,11 +217,9 @@ def _paint_chips(
     blf.size(font_id, font_size)
     cap_h = _text_cap_height(font_id, font_size)
 
-    with_shadow = settings.show_text_shadow
+    with_shadow = settings.show_text_shadow and colors["text_shadow_type"] != TEXT_SHADOW_NONE
     if with_shadow:
-        blf.enable(font_id, blf.SHADOW)
-        blf.shadow(font_id, 3, 0, 0, 0, 1.0)
-        blf.shadow_offset(font_id, 0, -1)
+        apply_text_shadow(font_id, colors, master_alpha, ui_scale)
 
     for chip, (chip_x, chip_y, chip_w, chip_h) in visible_rects:
         active = chip in state.list.chips

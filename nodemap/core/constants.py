@@ -132,6 +132,19 @@ TEXT_LUMINANCE_G: float = 0.7152
 TEXT_LUMINANCE_B: float = 0.0722
 
 # ---------------------------------------------------------------------------
+# UI text shadow
+# ---------------------------------------------------------------------------
+# Blender 5.4 exposes the UI text shadow through the theme; older versions
+# hardcode it in the built-in font styles, so those values are the fallback.
+# The widget style uses an internal 1px dilation that blf.shadow rejects (it
+# only accepts 0, 3, 5, 6), so the small blur stands in for it; the alpha and
+# offset match the outliner's item text.
+TEXT_SHADOW_NONE: int = 0
+TEXT_SHADOW_TYPE_FALLBACK: int = 3
+TEXT_SHADOW_OFFSET_FALLBACK: tuple[int, int] = (0, -1)
+TEXT_SHADOW_COLOR_FALLBACK: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.5)
+
+# ---------------------------------------------------------------------------
 # Type-list zone
 # ---------------------------------------------------------------------------
 TYPE_LIST_FONT_ID: int = 0
