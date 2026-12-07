@@ -87,7 +87,7 @@ from .tree_compile import (
     _is_bounds_stable_diff,
     _is_move_only_diff,
 )
-from .type_list import _draw_type_list, _step_list_width
+from .type_list import _draw_type_list, _ensure_type_list_cache, _step_list_width
 
 logger = logging.getLogger(base_package)
 
@@ -1360,6 +1360,10 @@ def draw_minimap() -> None:
     button_theme = _resolve_button_theme(colors, master_alpha, ui_scale)
     _paint_buttons(button_layout, button_theme, state, settings, ui_scale, master_alpha, mvp=base_mvp)
 
+    # Rebuild the type-list cache before the count text reads the match count
+    # it publishes, so a filter toggle updates the corner text in this frame
+    # instead of the next one.
+    _ensure_type_list_cache(state, settings, colors, master_alpha, ui_scale)
     _draw_node_count(
         settings,
         node_count,

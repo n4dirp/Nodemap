@@ -2054,6 +2054,33 @@ def _draw_list_h_scrollbar(
 # ---------------------------------------------------------------------------
 
 
+def _ensure_type_list_cache(
+    state: MinimapState,
+    settings,
+    colors: dict,
+    master_alpha: float,
+    ui_scale: float,
+) -> None:
+    """Rebuild the type-list cache when its key changed.
+
+    The overlay calls this before the corner node-count text so the match
+    count published by the cache build lands in the same frame that changed
+    it; a filter toggle then never leaves the text stale until the next
+    redraw. Hidden lists and missing trees are no-ops, and later calls in the
+    same frame are key-matched no-ops.
+    """
+    if state.list.list_width <= 0:
+        return
+    tree_data = state.tree_data()
+    if not tree_data or not tree_data.get("type_stats"):
+        return
+    # Follow Active runs before the cache key so a newly expanded type rebuilds its rows this frame.
+    _prepare_follow_expansion(state, settings, tree_data)
+    key = _type_list_cache_key(state, settings, colors, master_alpha, ui_scale)
+    if key != state.cache.list_key or not state.cache.list_layout:
+        _build_type_list_cache(state, settings, key, colors, master_alpha, ui_scale)
+
+
 def _draw_type_list(
     settings,
     state: MinimapState,
@@ -2087,20 +2114,7 @@ def _draw_type_list(
         _clear_list_interaction(state)
         return
 
-    # Follow Active runs before the cache key so a newly expanded type rebuilds its rows this frame.
-    _prepare_follow_expansion(state, settings, tree_data)
-
-    key = _type_list_cache_key(state, settings, colors, master_alpha, ui_scale)
-
-    if key != state.cache.list_key or not state.cache.list_layout:
-        _build_type_list_cache(
-            state,
-            settings,
-            key,
-            colors,
-            master_alpha,
-            ui_scale,
-        )
+    _ensure_type_list_cache(state, settings, colors, master_alpha, ui_scale)
 
     entries = state.cache.list_entries or []
 
