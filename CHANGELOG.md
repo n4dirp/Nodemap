@@ -1,67 +1,28 @@
 # Changelog
 
-## [Unreleased]
+## [2.4.0] - [Unreleased]
 
 ### Added
-- Interactive scrollbars on the minimap while zoomed in: drag the thumb or click the trough to pan the map, with hover feedback
-- Double-clicking a group node row in the type list selects the node and opens it for editing
-- Node rows in the type list now show dimmed `[M]` and `[U]` markers next to their names for muted and unlinked nodes, and group headers show those markers when every node in the group shares them
-- Reroutes now appear in the type list as their own group, with counts, and can be expanded, filtered, searched, and selected like other node types
-- Quick filter chips above the node list to narrow it to selected, in-view, muted, and unlinked nodes, composing with the search query
-- Filter Chips toggle in the list popover, with a checkable entry for each filter
-- Exact Match and Case Sensitive search options in the list popover
-- Labels Only search option in the list popover to match node labels instead of node names
-- A translucent background behind the node list, search bar, and buttons that hides nodes underneath them
-- The Minimap toggle now switches to a dark icon on light themed buttons
-- A Layout panel in the Node Editor sidebar with the dock mode and position options
-- Panel Background option in the Theme settings to color the area around the node map separately from the node background
+- Interactive scrollbars on the minimap, so the map can be panned directly while zoomed in
+- Reroutes are listed as their own group in the type list and can be expanded, filtered, searched, and selected like node types
+- Quick filter chips above the node list for selected, in-view, muted, and unlinked nodes, combining with the search query
+- Search options for exact match, case sensitivity, and matching on node labels only
+- A Panel Background color in the Theme settings, separate from the minimap background
+- Muted and unlinked indicators on type list rows
+- A node list options button
 
 ### Changed
-- The node map and the node list outlines now light up only while the cursor works over their own area, or while one of them is being panned, scrolled, or resized, and dim otherwise
-- Minimap and node list scrollbars now grow as the cursor nears them from the content side, instead of only once it is already over the bar
-- Compact node labels now follow the same style as Blender's compact sidebar tabs: multi-word labels show the first letter of their first two words, single-word labels their first two letters, so `Reroute` shows as `Re` and `Name` as `Na`
-- Improved minimap responsiveness on large node trees: the tree is now re-read only when it changes instead of on every frame
-- The node map now refreshes once a node drag, link, or selection gesture ends instead of recompiling mid-gesture, so editing large trees stays smooth
-- Wheel scrolling and middle-drag panning now apply only over the node list rows, not over its toolbar or filter chips
-- The Unlinked filter and `[U]` marker now find nodes with no outgoing links, including dead ends with connected inputs, instead of only fully isolated nodes
-- Quick filter chips are now separate rounded buttons with a gap between them instead of one joined bar
-- In a narrow toolbar, the search bar and list buttons that no longer fit are hidden instead of stretching or overlapping
-- The node list font size is now fixed to the standard size; the Font Size setting was removed and is ignored
-- The node list options now open in a popover with collapsible sections that stays open while adjusting them
-- The node count is back in the bottom-right corner of the minimap, with an outline to match the other overlay text, and reads `selected / total` while nodes are selected; frames and reroutes are counted too
-- Move Nodemap settings from header popup to the node editor sidebar
-- Zoom buttons now sit to the left of the Follow View button in the minimap button row
-- The list toggle, search bar, and type-list options now sit in a toolbar above the node list
+- Considerably faster panning and navigation on large node trees
+- Nodemap settings moved from the header popup to the Node Editor sidebar
+- Compact node labels now follow the same abbreviation style as Blender's own compact labels
+- The total node count now shows `selected / total (filter)`
+- Double-clicking a node group in the Type list opens it
+- The Nodemap toggle button icon adapts to light themes
 
 ### Fixed
-- Toggling the node list and toggling it back now returns the map to exactly the framing it had before, instead of leaving it slightly zoomed in each time
-- Clicking a row in the node list right after changing a display setting no longer raises an error
-- Changing the Sort option in the node list options now re-sorts the list right away
-- The Shortcuts section in the preferences now shows the actual Ctrl+M binding instead of an empty list, and offers Restore only when the binding is missing
-- A newly opened Node Editor no longer picks up the zoom, pan, search, and filters of the editor it replaced
-- Reloading or updating the add-on no longer leaves stale timers, log handlers, or icon textures behind
-- Frame All no longer shows scrollbars over a few pixels after toggling the node list, which forced a second Frame All to hide them
-- Frame All and Frame Selected no longer jiggle the map when the view is already framed, and repeated Frame Selected no longer creeps the zoom out step by step
-- Hovering the minimap's resize border no longer also lights up the scrollbar underneath it, which could show a resize cursor and a scrollbar hover at the same time along the panel's right and bottom edges
-- Minimap scrollbars now keep panning the node editor once the map reaches its edge with Follow View on, instead of stopping dead at the end of the track
-- Clicking a row in the node list now updates the selection highlight right away, instead of sometimes staying stale until the mouse moves over another row
-- Adding, moving, or selecting nodes in the node editor now updates the minimap on its own, instead of sometimes staying stale until the pointer moves again
-- Selecting a type group in the node list, such as Reroute, now selects only that group instead of also dragging in overlapping frames, and no longer takes about a second
-- The Muted quick filter now lists only nodes that are actually muted, instead of also including hidden nodes
-- Zooming out now works on node trees large enough that the whole tree fits below the minimap's minimum node scale, instead of stopping at the frame-all extent
-- A short minimap no longer lets a top-placed node list overlap its buttons and content: the minimap now keeps a taller minimum height while the list is on top, and the filter chips hide first when the list strip is too short
-- The In View filter now narrows reroutes in the node list to the ones in view instead of listing every reroute
-- The In View filter now narrows only the node list and no longer dims or hides nodes, reroutes, or wires on the minimap
-- Reroutes now match the Muted, Unlinked, and Selected filters and the search query like other nodes, dimming with their wires when they do not match
-- Clicking a type in the node list now selects only the nodes shown by the active filter chips and search query when Group by Type is on
-- Filter chips now keep their themed background, hover, and active states across the whole row
-- Gradient backgrounds now stay behind the nodes instead of covering the whole panel when the type list is open
-- The search pill now centers on the panel when the type list sits at the top
-- Clicks on panel padding and type-list gutters no longer move the node editor view
-- Node color changes now refresh on the minimap instead of keeping the previous color
-- Wires now follow nodes when a node is collapsed or a socket is hidden, instead of staying at their old positions while the selected-wire highlight moved
-- Wires no longer shift out of line with the nodes after moving a node and then changing the selection, muting, recoloring, or relabelling something else
-- Opening, reverting, or creating a file now resets the minimap to frame the new node tree, instead of keeping the previous file's zoom, pan, search, and filters
+- Opening, creating, or reverting a file now frames the new node tree instead of keeping the previous view, search, and filters
+- Zooming out now works on node trees that extend beyond the minimum node scale
+- Linear and vignette backgrounds now blend correctly and stay within the node map area instead of covering the whole panel
 
 ## [2.3.0] - 2026-11-09
 
