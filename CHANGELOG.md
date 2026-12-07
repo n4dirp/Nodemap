@@ -1,6 +1,6 @@
 # Changelog
 
-## [2.4.0] - [Unreleased]
+## [2.4.0] - 2026-12-07
 
 ### Added
 - Interactive scrollbars on the minimap, so the map can be panned directly while zoomed in
