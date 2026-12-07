@@ -284,6 +284,12 @@ def _build_type_list_cache(
     if keep is not None:
         type_stats, children = narrow_by_chips(type_stats, children, keep)
 
+    # Publish the corner match count for the node-count text: the nodes the
+    # filters keep, In View included. The cache key carries the quantized view
+    # rect while In View is active, so a pan keeps the count in step with the
+    # rows. None while no filter is on (no parenthetical in the corner text).
+    has_filter = keep is not None or bool(state.list.search_query.strip())
+
     # Header tints read the narrowed set: a chip must not show a group as
     # selected because of nodes it filters out.
     selected_counts = {
@@ -304,6 +310,7 @@ def _build_type_list_cache(
             case_sensitive=case_sensitive,
             labels_only=labels_only,
         )
+        state.list.matched_count = len(nodes) if has_filter else None
         rows = tuple(iter_flat_list_layout(nodes, row_h))
 
         widest_child = 0.0
@@ -357,6 +364,7 @@ def _build_type_list_cache(
         case_sensitive=case_sensitive,
         labels_only=labels_only,
     )
+    state.list.matched_count = sum(count for _label, count in visible) if has_filter else None
 
     effective_expanded = effective_expanded or set()
     filtered_children = filtered_children or {}
@@ -955,7 +963,8 @@ def _draw_search_icon(
 
 
 def _clear_list_interaction(state: MinimapState) -> None:
-    """Reset hover, scroll, search, and row visibility state."""
+    """Reset hover, scroll, search, row visibility, and match-count state."""
+    state.list.matched_count = None
     state.list.hovered_type_label = None
     state.list.hovered_list_row = None
     state.interaction.hovered_node_id = None
@@ -1007,9 +1016,9 @@ def _paint_toolbar_buttons(
 
 
 def _list_zone_has_focus(state: MinimapState) -> bool:
-    """Return True while the cursor works over the type-list zone.
+    """Return True while the cursor works over the type-list rows.
 
-    Covers a hover inside the zone plus the list gestures that run in it (width
+    Covers a hover over the row viewport plus the list gestures that run in it (width
     drag, row scrollbar drags, middle-drag row scroll, focused search), so the
     zone outline stays lit while one of them is in flight.
     """

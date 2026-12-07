@@ -1012,7 +1012,9 @@ def _ensure_minimap_batches(
     # no filter is on or the type list is hidden (draw everything). Mirrors
     # the type list's own matching, except In View: it only narrows the list,
     # because hiding or dimming everything outside the editor viewport would
-    # defeat the minimap's purpose.
+    # defeat the minimap's purpose. The corner match count includes In View and
+    # is published by the type-list cache build instead, which rebuilds on view
+    # changes too.
     filter_names = None
     if list_visible:
         type_stats = tree_data.get("type_stats") or {}
@@ -1037,9 +1039,10 @@ def _ensure_minimap_batches(
             )
         elif keep is not None:
             filter_names = keep
-    # Publish the match count for the corner node-count text: None while no
-    # filter is on (nothing is dimmed), else the nodes left bright.
-    minimap_state.list.matched_count = len(filter_names) if filter_names is not None else None
+    elif minimap_state.list.matched_count is not None:
+        # The list is hidden: drop any stale count so the corner text never
+        # keeps a parenthetical from the last time the list was open.
+        minimap_state.list.matched_count = None
     # Recorded for the dynamic hover highlight, which skips filtered-out
     # nodes exactly like the baked highlight used to.
     minimap_state.cache.filter_names = filter_names

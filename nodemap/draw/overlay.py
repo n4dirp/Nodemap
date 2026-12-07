@@ -685,8 +685,8 @@ def _node_count_text(node_count: int, selected_count: int, matched_count: int | 
     """Return the corner status text.
 
     The total on its own, ``selected / total`` when a node is selected, and
-    the filter match count in parentheses while a search or quick filter is
-    dimming the non-matching nodes (e.g. ``3 / 40 (12)``).
+    the filter match count in parentheses while a search or quick filter keeps
+    a subset of the nodes (e.g. ``3 / 40 (12)``).
     """
     if selected_count > 0:
         text = f"{selected_count} / {node_count}"

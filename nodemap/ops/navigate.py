@@ -694,20 +694,22 @@ class NODEMAP_OT_navigate(Operator):
         # cursor works over them, so track both zones separately from the panel.
         # A running pan holds the map outline lit on its own: dragging the cursor
         # off the map, or letting go into an inertia glide, must not drop it.
+        # The list outline follows the row viewport only: hovering the toolbar
+        # or the filter chips above the rows must not light it.
         in_map_content = _is_in_navigation_area(self._mouse_x, self._mouse_y, state)
-        in_list_zone = _in_list_zone(self._mouse_x, self._mouse_y, state)
+        in_list_view = _in_list_view(self._mouse_x, self._mouse_y, state)
         panning = bool(self._mmb_dragging or self._dragging or self._anim.inertia_active or self._anim.drag_active)
         # The list's middle-drag row scroll is the gesture the cursor can pull out
         # of the zone; its scrollbar and width drags already carry state flags.
         list_gesture = bool(self._list_mmb_dragging)
         if (
             state.interaction.hovered_map_content != in_map_content
-            or state.list.hovered_list_zone != in_list_zone
+            or state.list.hovered_list_zone != in_list_view
             or state.interaction.map_gesture_active != panning
             or state.list.list_gesture_active != list_gesture
         ):
             state.interaction.hovered_map_content = in_map_content
-            state.list.hovered_list_zone = in_list_zone
+            state.list.hovered_list_zone = in_list_view
             state.interaction.map_gesture_active = panning
             state.list.list_gesture_active = list_gesture
             self._redraw_ui()
