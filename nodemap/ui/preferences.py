@@ -586,6 +586,15 @@ class NODEMAP_PG_settings(PropertyGroup):
         update=_update_invalidate_all,
     )
 
+    compact_label_chars_per_word: IntProperty(
+        name="Compact Label Characters",
+        description="Number of characters compact node labels keep from each word",
+        default=2,
+        min=1,
+        max=4,
+        update=_update_invalidate_all,
+    )
+
     show_node_colors: BoolProperty(
         name="Colored Nodes",
         description="Use custom node colors and color tags",
@@ -963,7 +972,7 @@ class NODEMAP_AddonPreferences(AddonPreferences):
             return
         settings = self.settings
         group = layout.column(align=True)
-        _draw_node_settings(group, settings)
+        _draw_node_settings(group, settings, advanced=True)
         group.separator()
         box = group.box()
         box.label(text="Wires")

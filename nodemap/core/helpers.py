@@ -280,30 +280,6 @@ def _get_minimap_margins(space, corner: str, ui_scale: float) -> tuple[float, fl
     return x_margin, y_margin, margin_bottom
 
 
-def _compact_node_label(label: str) -> str:
-    """Return the compact form of a node label, mirroring Blender's compact sidebar tabs.
-
-    A multi-word label keeps the first character of its first two words, and a
-    single-word label keeps its first two characters, so ``Mix Shader`` becomes
-    ``MS`` and ``Name`` becomes ``Na``. A leading symbol or emoji is kept on its
-    own, and the original casing is preserved. A label with no visible text, such
-    as a whitespace-only custom label, returns an empty string.
-    """
-    label = label.strip()
-    if not label:
-        return ""
-    # An emoji or symbol can span several bytes; Blender only treats it as its own
-    # title when the first character takes more than two bytes of UTF-8.
-    if len(label[0].encode("utf-8")) > 2:
-        return label[0]
-    if len(label) > 1 and len(label[1].encode("utf-8")) == 1 and label[1].isupper():
-        return label[:2]
-    words = label.split()
-    if len(words) > 1:
-        return words[0][0] + words[1][0]
-    return label[:2]
-
-
 def _text_cap_height(font_id: int, font_size: int) -> float:
     """Return the cap height of a font at a size, for baseline-anchored centering.
 

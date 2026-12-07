@@ -92,7 +92,7 @@ def _draw_layout_settings(layout, settings, advanced: bool = False) -> None:
     col.prop(settings, "max_height_percent", text="Max Height")
 
 
-def _draw_node_settings(layout, settings) -> None:
+def _draw_node_settings(layout, settings, advanced: bool = False) -> None:
     """Draw the node display settings (colors, labels, and layout elements)."""
     col = layout.column(heading="Nodes")
     col.prop(settings, "show_node_colors", text="Node Colors")
@@ -108,6 +108,10 @@ def _draw_node_settings(layout, settings) -> None:
     sub = col.row()
     sub.active = settings.show_node_labels or settings.show_frame_labels
     sub.prop(settings, "compact_node_labels", text="Compact Labels")
+    if advanced:
+        sub = col.row()
+        sub.active = settings.compact_node_labels
+        sub.prop(settings, "compact_label_chars_per_word", text="Characters per Word", slider=True)
 
     layout.separator()
     col = layout.column(heading="Layout")

@@ -409,6 +409,14 @@ def _emit_node(ctx: "_BakeContext", info: dict) -> None:
                     _, line_widths, line_heights, _, _ = _label_metrics(
                         ctx.tree_data, ctx, label_text, font_size, math.inf
                     )
+                    # A wide compact label can outgrow a narrow node, so shrink
+                    # the font once until the text fits the node width.
+                    available_width = node_w - 2 * ctx.ui_scale
+                    if line_widths[0] > available_width:
+                        font_size = max(6, int(font_size * available_width / line_widths[0]))
+                        _, line_widths, line_heights, _, _ = _label_metrics(
+                            ctx.tree_data, ctx, label_text, font_size, math.inf
+                        )
                     text_x = bx + (node_w - line_widths[0]) / 2
                     text_y = by + (node_h - line_heights[0]) / 2
                     ctx.node_labels.append((ctx.font_id, label_text, text_x, text_y, text_color, font_size))

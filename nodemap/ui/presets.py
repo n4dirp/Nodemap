@@ -65,6 +65,7 @@ class NODEMAP_OT_preset(AddPresetBase, Operator):
         "settings.buttons_hide_delay",
         "settings.show_node_labels",
         "settings.compact_node_labels",
+        "settings.compact_label_chars_per_word",
         "settings.show_frame_labels",
         "settings.minimap_width",
         "settings.minimap_height",

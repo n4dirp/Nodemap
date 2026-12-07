@@ -5,6 +5,7 @@ import logging
 import bpy
 
 from .. import __package__ as base_package
+from ..core.compact_label import _compact_node_label
 from ..core.constants import (
     MUTE_ALPHA,
     NODE_ROUNDNESS_DEFAULT,
@@ -12,10 +13,7 @@ from ..core.constants import (
     ZONE_INPUT_BL_IDNAMES,
     ZONE_IO_TRIM,
 )
-from ..core.helpers import (
-    _compact_node_label,
-    _get_node_dims,
-)
+from ..core.helpers import _get_node_dims
 from ..core.list_filter import (
     TRAIT_FRAME,
     TRAIT_GROUP,
@@ -325,6 +323,7 @@ def _build_node_infos(
     show_frame_labels = settings.show_frame_labels
     show_node_colors = settings.show_node_colors
     compact_labels = settings.compact_node_labels
+    compact_chars = settings.compact_label_chars_per_word
     show_type_list = settings.show_type_list and settings.use_interactive
 
     def _search_terms(node) -> tuple[str, ...]:
@@ -519,7 +518,7 @@ def _build_node_infos(
                 # Follow the node-label rule: compact while compact, the full
                 # label otherwise.
                 if compact_labels:
-                    compact = _compact_node_label(frame_label)
+                    compact = _compact_node_label(frame_label, compact_chars)
                     if compact:
                         frame_label = compact
                 text_color = _alpha_mul(colors["node_text"], master_alpha)
@@ -539,7 +538,7 @@ def _build_node_infos(
                     info["node_label_type"] = "full"
                     info["node_label_text"] = label
                 else:
-                    compact = _compact_node_label(label)
+                    compact = _compact_node_label(label, compact_chars)
                     if compact:
                         info["node_label_type"] = "initials"
                         info["node_label_text"] = compact
@@ -829,6 +828,7 @@ def _compile_tree_data(shared: SharedTreeCache, node_tree, colors, settings, mas
     show_wire_color = settings.show_wire_color
     wire_opacity_mult = settings.wire_opacity
     compact_labels = settings.compact_node_labels
+    compact_chars = settings.compact_label_chars_per_word
     wire_alpha = master_alpha * wire_opacity_mult
 
     node_data, bounds, origin, sorted_items = _classify_nodes(node_tree, ui_scale, settings)
@@ -963,7 +963,7 @@ def _compile_tree_data(shared: SharedTreeCache, node_tree, colors, settings, mas
                         if not compact_labels:
                             label_text = label
                         else:
-                            compact = _compact_node_label(label)
+                            compact = _compact_node_label(label, compact_chars)
                             label_text = compact if compact else label
                         if label_text:
                             mute_alpha = MUTE_ALPHA if getattr(node, "mute", False) else 1.0

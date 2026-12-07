@@ -44,6 +44,7 @@ settings.use_auto_hide_buttons = False
 settings.buttons_hide_delay = 1.0
 settings.show_node_labels = True
 settings.compact_node_labels = True
+settings.compact_label_chars_per_word = 2
 settings.show_frame_labels = True
 settings.minimap_width = 256
 settings.minimap_height = 128
