@@ -426,7 +426,9 @@ def _get_tree_snapshot(
 
     The fingerprint includes an order-independent link endpoint signature, so
     rewires that keep the link count stable still invalidate the compile. The
-    counts cover every node in the tree, including frames and reroutes.
+    counts cover every node in the tree, including frames and reroutes. The
+    width and height slots carry the drawn dimensions, so an edit that resizes a
+    node body without moving it (a collapsed node panel) recompiles as well.
 
     *include_labels* and *include_color* gate the label and color slots on the
     display settings that consume them, so hidden labels and colors cost nothing
@@ -475,6 +477,12 @@ def _get_tree_snapshot(
         # Reuse the dimensions width instead of paying a second RNA read for
         # the width slot.
         width_sum += width
+        # The drawn height sizes the node body, so a height-only edit — a node
+        # panel collapsing, a socket row appearing or disappearing — has to land
+        # in the fingerprint too, or the compile keeps the stale body rect while
+        # the bounds already moved.
+        height = height_raw if height_raw > 0 else abs(node.height)
+        height_sum += height
 
         if node.mute:
             mute_sum += 1
@@ -483,7 +491,7 @@ def _get_tree_snapshot(
             bounds_w, bounds_h = 100.0, 30.0
         else:
             bounds_w = max(width / ui_scale, 5.0)
-            bounds_h = max((height_raw if height_raw > 0 else abs(node.height)) / ui_scale, 5.0)
+            bounds_h = max(height / ui_scale, 5.0)
 
         if include_selection and node.select:
             select_sum += 1

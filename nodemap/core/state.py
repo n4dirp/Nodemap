@@ -467,7 +467,9 @@ class MinimapState:
     cache: RenderCache = field(default_factory=RenderCache)
     buttons: ButtonState = field(default_factory=ButtonState)
     last_tree_ptr: int | None = None
-    tree_views: dict[int, Rect] = field(default_factory=dict)
+    # Framing saved per node tree: the framed world rect and whether that rect is
+    # a whole-tree frame, so a revisit re-fits against that tree's bounds.
+    tree_views: dict[int, tuple[Rect, bool]] = field(default_factory=dict)
     shared: SharedTreeCache | None = None
 
     def tree_data(self) -> dict | None:

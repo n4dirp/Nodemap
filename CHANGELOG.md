@@ -25,6 +25,8 @@
 - Zooming out now works on node trees that extend beyond the minimum node scale
 - Linear and vignette backgrounds now blend correctly and stay within the node map area instead of covering the whole panel
 - Minimap button icons no longer show up as images in Image Texture nodes and other Image selectors
+- Nodes resize in the minimap when you collapse or expand their options
+- Switching back to a node tree restores the view you left it with
 
 ## [2.3.0] - 2026-11-09
 

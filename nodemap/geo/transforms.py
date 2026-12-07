@@ -222,16 +222,6 @@ def _view_for_world_rect(
     return zoom, ((tree_cx - world_cx) * scale, (tree_cy - world_cy) * scale)
 
 
-def _union_rects(first: Rect, second: Rect) -> Rect:
-    """Return the smallest rect containing both *first* and *second*."""
-    return (
-        min(first[0], second[0]),
-        min(first[1], second[1]),
-        max(first[2], second[2]),
-        max(first[3], second[3]),
-    )
-
-
 def _framed_rect_from_view(minimap_state: MinimapState) -> tuple[float, float, float, float] | None:
     """Return the tree-space rect the running view shows, or None when unavailable."""
     view = minimap_state.view
@@ -328,22 +318,24 @@ def _adopt_view_framing(minimap_state: MinimapState) -> None:
 
 
 def _refit_framed_view(minimap_state: MinimapState) -> None:
-    """Re-fit the framed rect when the content rect changed (list or panel size)."""
+    """Track the tree bounds for a whole-tree frame, then re-fit on a content change."""
     if _follow_view_enabled():
         return
     view = minimap_state.view
     if view.framed_rect is None:
         _adopt_view_framing(minimap_state)
         return
+    if view.framed_whole_tree:
+        # A whole-tree frame follows the tree bounds instead of holding the rect
+        # it was fitted with. The tree grows and shrinks under it without any
+        # framing action — a node panel collapsing, a node added or deleted — and
+        # the bounds margin scales with the map height, so the panel size the list
+        # toggle lands on carries its own width too. Keeping the rect on the bounds
+        # keeps the view clear of them and stores a rect that still describes the
+        # tree when it is saved for a revisit.
+        view.framed_rect = view.tree_bounds
     if view.framed_key != _content_size_key(minimap_state):
-        target = view.framed_rect
-        if view.framed_whole_tree:
-            # The bounds margin scales with the map height, so the panel size the
-            # list toggle lands on can carry wider bounds than the frame was
-            # fitted against. Cover both so the view never clips the bounds and
-            # raises the scrollbars over a few pixels.
-            target = _union_rects(target, view.tree_bounds)
-        _fit_framed_view(minimap_state, target)
+        _fit_framed_view(minimap_state)
 
 
 def _compute_base_map_geom(

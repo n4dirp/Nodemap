@@ -1096,11 +1096,14 @@ def draw_minimap() -> None:
             state.interaction.marquee_end = None
             state.list.hovered_type_label = None
             state.list.matched_count = None
-            # Save the framed rect for the tree being left.
+            # Save the framing for the tree being left: the rect, and the flag
+            # that says whether it tracks the tree bounds.
             if state.view.framed_rect is not None:
-                state.tree_views[state.last_tree_ptr] = state.view.framed_rect
+                state.tree_views[state.last_tree_ptr] = (
+                    state.view.framed_rect,
+                    state.view.framed_whole_tree,
+                )
         saved = state.tree_views.get(tree_ptr)
-        restored = saved is not None
         if saved is None:
             # No saved framing — frame the whole tree for the new tree.
             from ..geo.framing import _compute_frame_all_rect
@@ -1110,12 +1113,15 @@ def draw_minimap() -> None:
                 area_ptr = bpy.context.area.as_pointer()
             except (AttributeError, ReferenceError):
                 pass
-            saved = _compute_frame_all_rect(space, region, area_ptr)
-        if saved is not None:
-            state.view.framed_rect = saved
-        # A fresh whole-tree frame tracks the tree bounds; a rect restored from
-        # another visit keeps the framing it was authored with.
-        state.view.framed_whole_tree = not restored
+            saved_rect = _compute_frame_all_rect(space, region, area_ptr)
+            whole_tree = True
+        else:
+            saved_rect, whole_tree = saved
+        if saved_rect is not None:
+            state.view.framed_rect = saved_rect
+        # A restored frame keeps the framing it was authored with, whole-tree or
+        # not, so it re-fits against this tree the same way it did before.
+        state.view.framed_whole_tree = whole_tree
         state.view.framed_key = None
         state.last_tree_ptr = tree_ptr
         if shared.tree_data is None:
