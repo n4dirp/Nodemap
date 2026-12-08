@@ -23,6 +23,7 @@ from ..core.constants import (
 )
 from ..core.helpers import _get_ui_scale, get_addon_preferences
 from ..core.state import MinimapState, Rect, _state
+from .rect import rect_center, rect_clamped_size, rect_is_degenerate
 
 logger = logging.getLogger(base_package)
 
@@ -203,7 +204,7 @@ def _view_for_world_rect(
     if view.rect[2] <= 1 or view.rect[3] <= 1:
         return None
     bounds = view.tree_bounds
-    if bounds[2] - bounds[0] <= 0 or bounds[3] - bounds[1] <= 0:
+    if rect_is_degenerate(bounds):
         return None
     _inner_l, _inner_b, inner_w, inner_h, _bw, _bh, base_scale, tree_cx, tree_cy = _compute_base_map_geom(minimap_state)
     if inner_w <= 1 or inner_h <= 1 or base_scale <= 0:
@@ -212,13 +213,11 @@ def _view_for_world_rect(
     fit_h = inner_h - 2.0 * inset_px
     if fit_w <= 1 or fit_h <= 1:
         return None
-    world_w = max(rect[2] - rect[0], 1e-6)
-    world_h = max(rect[3] - rect[1], 1e-6)
+    world_w, world_h = rect_clamped_size(rect)
     zoom = min(fit_w / (base_scale * world_w), fit_h / (base_scale * world_h))
     zoom = _clamp_minimap_zoom(zoom, base_scale)
     scale = base_scale * zoom
-    world_cx = (rect[0] + rect[2]) / 2.0
-    world_cy = (rect[1] + rect[3]) / 2.0
+    world_cx, world_cy = rect_center(rect)
     return zoom, ((tree_cx - world_cx) * scale, (tree_cy - world_cy) * scale)
 
 
@@ -228,7 +227,7 @@ def _framed_rect_from_view(minimap_state: MinimapState) -> tuple[float, float, f
     if view.rect[2] <= 1 or view.rect[3] <= 1:
         return None
     bounds = view.tree_bounds
-    if bounds[2] - bounds[0] <= 0 or bounds[3] - bounds[1] <= 0:
+    if rect_is_degenerate(bounds):
         return None
     _left, _bottom, inner_w, inner_h = _get_map_content_rect(minimap_state)
     if inner_w <= 1 or inner_h <= 1:
@@ -347,11 +346,9 @@ def _compute_base_map_geom(
     """
     bounds = minimap_state.view.tree_bounds
     inner_l, inner_b, inner_w, inner_h = _get_map_content_rect(minimap_state)
-    bbox_w = max(bounds[2] - bounds[0], 1.0)
-    bbox_h = max(bounds[3] - bounds[1], 1.0)
+    bbox_w, bbox_h = rect_clamped_size(bounds, minimum=1.0)
     base_scale = min(inner_w / bbox_w, inner_h / bbox_h)
-    tree_center_x = (bounds[0] + bounds[2]) / 2
-    tree_center_y = (bounds[1] + bounds[3]) / 2
+    tree_center_x, tree_center_y = rect_center(bounds)
     return inner_l, inner_b, inner_w, inner_h, bbox_w, bbox_h, base_scale, tree_center_x, tree_center_y
 
 
@@ -461,8 +458,7 @@ def _get_minimap_transform(
             if visible is None:
                 visible = _get_visible_rect(space, region)
             if visible:
-                viewport_w = max(visible[2] - visible[0], 1.0)
-                viewport_h = max(visible[3] - visible[1], 1.0)
+                viewport_w, viewport_h = rect_clamped_size(visible, minimum=1.0)
                 # Fit against the inset box so the zoomed-out indicator keeps
                 # the same margin inside the content outline as a framed one.
                 fit_w = max(inner_w - 2.0 * VIEW_INDICATOR_INSET_PX, 1.0)
@@ -484,8 +480,7 @@ def _get_minimap_transform(
     scale = base_scale * minimap_state.view.user_zoom
     map_anchor_x = inner_l + inner_w / 2 + minimap_state.view.pan[0]
     map_anchor_y = inner_b + inner_h / 2 + minimap_state.view.pan[1]
-    tree_center_x = (minimap_state.view.tree_bounds[0] + minimap_state.view.tree_bounds[2]) / 2
-    tree_center_y = (minimap_state.view.tree_bounds[1] + minimap_state.view.tree_bounds[3]) / 2
+    tree_center_x, tree_center_y = rect_center(minimap_state.view.tree_bounds)
     return map_anchor_x, map_anchor_y, scale, tree_center_x, tree_center_y
 
 
@@ -514,8 +509,7 @@ def _view_zoom_factors(space, region, visible: tuple[float, float, float, float]
         visible = _get_visible_rect(space, region)
     if not visible:
         return 1.0, 1.0
-    visible_w = max(visible[2] - visible[0], 1e-6)
-    visible_h = max(visible[3] - visible[1], 1e-6)
+    visible_w, visible_h = rect_clamped_size(visible)
     return region.width / visible_w, region.height / visible_h
 
 

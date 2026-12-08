@@ -19,6 +19,7 @@ from ..core.constants import (
 )
 from ..core.helpers import _reduce_motion_enabled, get_addon_preferences
 from ..geo.framing import _compute_editor_frame_selected_targets
+from ..geo.rect import rect_clamped_size, rect_lerp
 from ..geo.transforms import (
     _adopt_view_framing,
     _clamp_pan_to_viewport,
@@ -596,10 +597,7 @@ class AnimationController:
             return
         self.editor_anim_progress = progress
         eased = self._ease_smooth(progress)
-        desired = [
-            start + (target - start) * eased
-            for start, target in zip(self.editor_anim_start_rect, self.editor_anim_target_rect)
-        ]
+        desired = list(rect_lerp(tuple(self.editor_anim_start_rect), tuple(self.editor_anim_target_rect), eased))
         # _correct_editor_view drives view2d operators that tag the region
         # redraw themselves; no explicit redraw needed here.
         self._correct_editor_view(context, desired)
@@ -615,10 +613,8 @@ class AnimationController:
         region = self._op._region
         if not region:
             return False
-        cur_w = max(visible[2] - visible[0], 1e-6)
-        cur_h = max(visible[3] - visible[1], 1e-6)
-        des_w = max(target[2] - target[0], 1e-6)
-        des_h = max(target[3] - target[1], 1e-6)
+        cur_w, cur_h = rect_clamped_size(visible)
+        des_w, des_h = rect_clamped_size(target)
         ratio = min(max(des_w / cur_w, des_h / cur_h), 1e6)
         if ratio < 1.0 - 0.005 or ratio > 1.0 + 0.005:
             return False
@@ -640,10 +636,8 @@ class AnimationController:
         if not current:
             return
 
-        cur_w = max(current[2] - current[0], 1e-6)
-        cur_h = max(current[3] - current[1], 1e-6)
-        des_w = max(desired[2] - desired[0], 1e-6)
-        des_h = max(desired[3] - desired[1], 1e-6)
+        cur_w, cur_h = rect_clamped_size(current)
+        des_w, des_h = rect_clamped_size(desired)
         ratio = min(max(des_w / cur_w, des_h / cur_h), 1e6)
         if ratio < 1.0 - 0.005:
             fac = min((1.0 - ratio) / 2.0, 0.4)

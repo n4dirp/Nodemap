@@ -40,17 +40,39 @@ void main() {
 }
 """
 
-_FILL_FRAG_SRC = """
+# The rounded-rect signed distance field shared by every SDF shader. It is the
+# one piece of GLSL that a change to the corner shape has to reach everywhere,
+# so it lives here instead of being repeated in each fragment source.
+_SD_ROUND_RECT_SRC = """
 float sdRoundRect(vec2 p, vec2 b, float r) {
     vec2 q = abs(p) - b + vec2(r);
     return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
 }
-void main() {
+"""
+
+# Per-corner variant, where the radius comes from a vec4 of corner radii and is
+# selected by the sign of the local coordinate.
+_SD_ROUND_RECT_VARYING_SRC = """
+float sdRoundRectVarying(vec2 p, vec2 b, vec4 r) {
+    float radius = mix(
+        mix(r.w, r.z, step(0.0, p.x)),
+        mix(r.x, r.y, step(0.0, p.x)),
+        step(0.0, p.y)
+    );
+    vec2 q = abs(p) - b + radius;
+    return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - radius;
+}
+"""
+
+_FILL_FRAG_SRC = (
+    _SD_ROUND_RECT_SRC
+    + """void main() {
     float dist = sdRoundRect(vUv, halfSize, radius);
     float alpha = 1.0 - smoothstep(0.0, 1.0, dist);
     fragColor = vec4(color.rgb, color.a * alpha);
 }
 """
+)
 
 # Gradients interpolate in sRGB and convert the result once. Mixing the
 # already-linear endpoints instead crushes the dark end of a light-to-dark
@@ -66,12 +88,8 @@ vec3 srgbToLinear(vec3 c) {
 
 _FILL_FRAG_LINEAR_SRC = (
     _SRGB_TO_LINEAR_SRC
-    + """
-float sdRoundRect(vec2 p, vec2 b, float r) {
-    vec2 q = abs(p) - b + vec2(r);
-    return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
-}
-void main() {
+    + _SD_ROUND_RECT_SRC
+    + """void main() {
     float t = clamp(vUv.y / halfSize.y * 0.5 + 0.5, 0.0, 1.0);
     vec3 colorMix = srgbToLinear(mix(colorBottom.rgb, colorTop.rgb, t));
     float dist = sdRoundRect(vUv, halfSize, radius);
@@ -83,12 +101,8 @@ void main() {
 
 _FILL_FRAG_VIGNETTE_SRC = (
     _SRGB_TO_LINEAR_SRC
-    + """
-float sdRoundRect(vec2 p, vec2 b, float r) {
-    vec2 q = abs(p) - b + vec2(r);
-    return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
-}
-void main() {
+    + _SD_ROUND_RECT_SRC
+    + """void main() {
     // Circular falloff normalized by the longer half-size, so the vignette keeps
     // its round shape on a non-square rect instead of hugging the edges.
     float t = clamp(length(vUv) / max(halfSize.x, halfSize.y), 0.0, 1.0);
@@ -100,29 +114,19 @@ void main() {
 """
 )
 
-_FILL_FRAG_VARYING_SRC = """
-float sdRoundRectVarying(vec2 p, vec2 b, vec4 r) {
-    float radius = mix(
-        mix(r.w, r.z, step(0.0, p.x)),
-        mix(r.x, r.y, step(0.0, p.x)),
-        step(0.0, p.y)
-    );
-    vec2 q = abs(p) - b + radius;
-    return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - radius;
-}
-void main() {
+_FILL_FRAG_VARYING_SRC = (
+    _SD_ROUND_RECT_VARYING_SRC
+    + """void main() {
     float dist = sdRoundRectVarying(vUv, halfSize, radii);
     float alpha = 1.0 - smoothstep(0.0, 1.0, dist);
     fragColor = vec4(color.rgb, color.a * alpha);
 }
 """
+)
 
-_FILL_FRAG_HOLE_SRC = """
-float sdRoundRect(vec2 p, vec2 b, float r) {
-    vec2 q = abs(p) - b + vec2(r);
-    return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
-}
-void main() {
+_FILL_FRAG_HOLE_SRC = (
+    _SD_ROUND_RECT_SRC
+    + """void main() {
     float outerDist = sdRoundRect(vUv, outerData.xy, outerData.z);
     float innerDist = sdRoundRect(vUv - innerOffset, innerHalfSize, outerData.w);
     float dist = max(outerDist, -innerDist);
@@ -130,13 +134,11 @@ void main() {
     fragColor = vec4(color.rgb, color.a * alpha);
 }
 """
+)
 
-_FILL_FRAG_CLIP_SRC = """
-float sdRoundRect(vec2 p, vec2 b, float r) {
-    vec2 q = abs(p) - b + vec2(r);
-    return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
-}
-void main() {
+_FILL_FRAG_CLIP_SRC = (
+    _SD_ROUND_RECT_SRC
+    + """void main() {
     float fillDist = sdRoundRect(vUv, sizeData.xy, sizeData.z);
     float clipDist = sdRoundRect(vUv - clipData.xy, clipData.zw, sizeData.w);
     float dist = max(fillDist, clipDist);
@@ -144,13 +146,11 @@ void main() {
     fragColor = vec4(color.rgb, color.a * alpha);
 }
 """
+)
 
-_BORDER_FRAG_SRC = """
-float sdRoundRect(vec2 p, vec2 b, float r) {
-    vec2 q = abs(p) - b + vec2(r);
-    return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
-}
-void main() {
+_BORDER_FRAG_SRC = (
+    _SD_ROUND_RECT_SRC
+    + """void main() {
     float bw = min(lineWidth, min(halfSize.x, halfSize.y));
     float r2 = max(0.0, radius - bw);
     float outer = sdRoundRect(vUv, halfSize, radius);
@@ -160,17 +160,11 @@ void main() {
     fragColor = vec4(color.rgb, color.a * alpha);
 }
 """
+)
 
-_BORDER_FRAG_VARYING_SIDES_SRC = """
-float sdRoundRectVarying(vec2 p, vec2 b, vec4 r) {
-    float radius = mix(
-        mix(r.w, r.z, step(0.0, p.x)),
-        mix(r.x, r.y, step(0.0, p.x)),
-        step(0.0, p.y)
-    );
-    vec2 q = abs(p) - b + radius;
-    return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - radius;
-}
+_BORDER_FRAG_VARYING_SIDES_SRC = (
+    _SD_ROUND_RECT_VARYING_SRC
+    + """
 // Parameter names must not shadow push-constant names: the Vulkan backend in
 // Blender 5.0 and earlier injects push constants as text defines, so an
 // expanded parameter name corrupts the declaration into invalid syntax.
@@ -203,20 +197,14 @@ void main() {
     fragColor = vec4(color.rgb, color.a * alpha);
 }
 """
+)
 
-_PILL_FILL_VERT_SRC = """
-void main() {
-    vUv = uv;
-    gl_Position = ModelViewProjectionMatrix * vec4(pos, 1.0);
-}
-"""
+# The pill and tinted-image shaders share the plain quad vertex stage.
+_PILL_FILL_VERT_SRC = _FILL_VERT_SRC
 
-_PILL_FRAG_SRC = """
-float sdRoundRect(vec2 p, vec2 b, float r) {
-    vec2 q = abs(p) - b + vec2(r);
-    return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
-}
-void main() {
+_PILL_FRAG_SRC = (
+    _SD_ROUND_RECT_SRC
+    + """void main() {
     float r = min(halfSize.x, halfSize.y);
     float dist = sdRoundRect(vUv, halfSize, r);
 
@@ -225,6 +213,7 @@ void main() {
     fragColor = vec4(color.rgb, color.a * alpha);
 }
 """
+)
 
 _BATCH_PILL_VERT_SRC = """
 void main() {
@@ -234,12 +223,9 @@ void main() {
 }
 """
 
-_BATCH_PILL_FRAG_SRC = """
-float sdRoundRect(vec2 p, vec2 b, float r) {
-    vec2 q = abs(p) - b + vec2(r);
-    return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
-}
-void main() {
+_BATCH_PILL_FRAG_SRC = (
+    _SD_ROUND_RECT_SRC
+    + """void main() {
     float r = min(vHalfSize.x, vHalfSize.y);
     float dist = sdRoundRect(vUv, vHalfSize, r);
     float alpha = 1.0 - smoothstep(-0.5, 0.5, dist);
@@ -256,6 +242,7 @@ void main() {
     fragColor = vec4(color.rgb, color.a * alpha * dashAlpha);
 }
 """
+)
 
 _BATCH_RECT_VERT_SRC = """
 void main() {
@@ -267,17 +254,15 @@ void main() {
 }
 """
 
-_BATCH_RECT_FRAG_SRC = """
-float sdRoundRect(vec2 p, vec2 b, float r) {
-    vec2 q = abs(p) - b + vec2(r);
-    return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
-}
-void main() {
+_BATCH_RECT_FRAG_SRC = (
+    _SD_ROUND_RECT_SRC
+    + """void main() {
     float dist = sdRoundRect(vUv, vHalfSize, vRadius);
     float alpha = 1.0 - smoothstep(0.0, 1.0, dist);
     fragColor = vec4(vColor.rgb, vColor.a * alpha);
 }
 """
+)
 
 _BATCH_RECT_BORDER_VERT_SRC = """
 void main() {
@@ -290,12 +275,9 @@ void main() {
 }
 """
 
-_BATCH_RECT_BORDER_FRAG_SRC = """
-float sdRoundRect(vec2 p, vec2 b, float r) {
-    vec2 q = abs(p) - b + vec2(r);
-    return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
-}
-void main() {
+_BATCH_RECT_BORDER_FRAG_SRC = (
+    _SD_ROUND_RECT_SRC
+    + """void main() {
     float bw = min(vLineWidth, min(vHalfSize.x, vHalfSize.y));
     float r2 = max(0.0, vRadius - bw);
     float outer = sdRoundRect(vUv, vHalfSize, vRadius);
@@ -305,13 +287,9 @@ void main() {
     fragColor = vec4(vColor.rgb, vColor.a * alpha);
 }
 """
+)
 
-_TINTED_IMAGE_VERT_SRC = """
-void main() {
-    vUv = uv;
-    gl_Position = ModelViewProjectionMatrix * vec4(pos, 1.0);
-}
-"""
+_TINTED_IMAGE_VERT_SRC = _FILL_VERT_SRC
 
 _TINTED_IMAGE_FRAG_SRC = """
 void main() {

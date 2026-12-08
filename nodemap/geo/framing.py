@@ -10,6 +10,7 @@ from ..core.helpers import (
     _get_ui_scale,
 )
 from ..core.state import _state
+from .rect import rect_union
 from .transforms import (
     _follow_view_enabled,
     _get_map_content_rect,
@@ -63,12 +64,7 @@ def _compute_frame_all_rect(
     visible = _get_visible_rect(space, region)
     if not visible:
         return bounds
-    return (
-        min(bounds[0], visible[0]),
-        min(bounds[1], visible[1]),
-        max(bounds[2], visible[2]),
-        max(bounds[3], visible[3]),
-    )
+    return rect_union(bounds, visible)
 
 
 def frame_all(
