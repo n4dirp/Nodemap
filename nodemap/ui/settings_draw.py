@@ -142,9 +142,10 @@ def _draw_wires_settings(layout, settings, advanced: bool = False) -> None:
 
 def _draw_button_settings(layout, settings) -> None:
     """Draw the minimap action-button toggles and their behavior options."""
-    col = layout.column(align=True)
+    col = layout.column(align=True, heading="Show")
     col.active = settings.use_interactive
     col.prop(settings, "show_list_toggle_button", text="List Toggle")
+    col.prop(settings, "show_type_list_menu_button", text="List Options")
     col.separator()
     col.prop(settings, "show_follow_view_button", text="Follow View")
     col.separator()

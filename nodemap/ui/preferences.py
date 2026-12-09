@@ -492,7 +492,7 @@ class NODEMAP_PG_settings(PropertyGroup):
     )
 
     show_zoom_buttons: BoolProperty(
-        name="Zoom Buttons",
+        name="Zoom Controls",
         description="Show Zoom-in and Zoom-out buttons inside the minimap",
         default=True,
         update=_update_invalidate_batches,

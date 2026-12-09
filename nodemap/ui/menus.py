@@ -4,10 +4,10 @@ import bpy
 from bpy.props import StringProperty
 from bpy.types import Menu, Operator, Panel
 
-from ..core.buttons import BUTTONS, GROUPS, MENU_ORDER
 from ..core.helpers import get_addon_preferences, redraw_ui
 from ..core.list_filter import CHIP_LABELS, FILTER_CHIPS
 from ..core.state import _state, _toggle_list_chip
+from .settings_draw import _draw_button_settings
 
 _BUTTON_MENU_ID = "NODEMAP_MT_minimap_button"
 _BUTTONS_MENU_ID = "NODEMAP_MT_minimap_buttons"
@@ -87,22 +87,7 @@ class NODEMAP_MT_minimap_buttons(Menu):
         if prefs is None:
             return
         settings = prefs.settings
-        layout = self.layout
-        seen_attrs: set[str] = set()
-        for group_index, group in enumerate(GROUPS):
-            if group_index:
-                layout.separator()
-            for button_id in MENU_ORDER:
-                button_def = BUTTONS[button_id]
-                if button_def.group != group:
-                    continue
-                if button_def.pref_attr in seen_attrs:
-                    continue
-                seen_attrs.add(button_def.pref_attr)
-                layout.prop(settings, button_def.pref_attr, text=button_def.menu_label or button_def.label)
-
-        layout.separator()
-        layout.prop(settings, "use_auto_hide_buttons", text="Auto Hide")
+        _draw_button_settings(self.layout, settings)
 
 
 class NODEMAP_PT_list_popover(Panel):

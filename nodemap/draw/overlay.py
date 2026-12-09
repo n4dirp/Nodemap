@@ -234,25 +234,23 @@ def _compute_minimap_rect(
     return map_x, map_y, map_w, map_h, padding, y_margin
 
 
-def _snap_sides_for(position: str) -> frozenset[str]:
-    """Return the map border sides facing the given dock *position*.
+# Map border sides facing each dock *position*: edges map to a single side,
+# corners to the two adjacent sides, and free positioning to no sides.
+_SNAP_SIDES: dict[str, frozenset[str]] = {
+    "TOP_LEFT": frozenset({"top", "left"}),
+    "TOP_RIGHT": frozenset({"top", "right"}),
+    "BOTTOM_LEFT": frozenset({"bottom", "left"}),
+    "BOTTOM_RIGHT": frozenset({"bottom", "right"}),
+    "TOP_BORDER": frozenset({"top"}),
+    "BOTTOM_BORDER": frozenset({"bottom"}),
+    "LEFT_BORDER": frozenset({"left"}),
+    "RIGHT_BORDER": frozenset({"right"}),
+}
 
-    Edges map to a single side, corners to the two adjacent sides, and free
-    positioning to no sides.
-    """
-    corners = {
-        "TOP_LEFT": frozenset({"top", "left"}),
-        "TOP_RIGHT": frozenset({"top", "right"}),
-        "BOTTOM_LEFT": frozenset({"bottom", "left"}),
-        "BOTTOM_RIGHT": frozenset({"bottom", "right"}),
-    }
-    edges = {
-        "TOP_BORDER": frozenset({"top"}),
-        "BOTTOM_BORDER": frozenset({"bottom"}),
-        "LEFT_BORDER": frozenset({"left"}),
-        "RIGHT_BORDER": frozenset({"right"}),
-    }
-    return corners.get(position, edges.get(position, frozenset()))
+
+def _snap_sides_for(position: str) -> frozenset[str]:
+    """Return the map border sides facing the given dock *position*."""
+    return _SNAP_SIDES.get(position, frozenset())
 
 
 def _setup_scissor(
@@ -505,13 +503,13 @@ def _draw_moving_border(
     position,
     mvp: Any = None,
 ) -> None:
-    border_color = _alpha_mul(colors["background_border"], master_alpha)
 
     if moving:
         _draw_moving_panel(map_x, map_y, map_w, map_h, panel_roundness, colors, master_alpha, ui_scale, mvp=mvp)
     else:
-        if not hovered_minimap:
-            border_color = _alpha_mul(border_color, CHROME_OUTLINE_DIM * master_alpha)
+        alpha = master_alpha if hovered_minimap else CHROME_OUTLINE_DIM * master_alpha
+        border_color = _alpha_mul(colors["background_border"], alpha)
+
         _draw_rounded_rect_border(
             map_x, map_y, map_w, map_h, panel_roundness, border_color, OUTLINE_WIDTH * ui_scale, mvp=mvp
         )
@@ -615,7 +613,6 @@ def _draw_viewport_overlay(
     panel_roundness: float,
     ui_scale: float,
     scissor_active: bool,
-    state: MinimapState | None = None,
     visible: tuple[float, float, float, float] | None = None,
     mvp: Any = None,
 ) -> None:
@@ -915,9 +912,10 @@ def draw_minimap() -> None:
 
     state = _state()
     if _early_exit(context, space, state):
+        space_type = space.type if space else "?"
         show_overlays = space.overlay.show_overlays if space else "?"
         enabled = state.enabled
-        logger.trace("draw_minimap: early exit (type=%s overlays=%s enabled=%s)", space.type, show_overlays, enabled)
+        logger.trace("draw_minimap: early exit (type=%s overlays=%s enabled=%s)", space_type, show_overlays, enabled)
         return
 
     settings = get_addon_preferences(context).settings
@@ -1337,7 +1335,6 @@ def draw_minimap() -> None:
         panel_roundness,
         ui_scale,
         scissor_was_active,
-        state,
         visible=visible,
         mvp=base_mvp,
     )
