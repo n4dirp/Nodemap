@@ -337,7 +337,7 @@ class AnimationController:
             # view2d.pan tags the region redraw itself; no explicit call needed.
             self._pan_editor(context, pan_x, pan_y)
             _clamp_pan_to_viewport(op._space, op._region, op._state)
-        if not op._dragging:
+        if not op._map_pan_dragging:
             self.drag_active = False
 
     def start_center_animation(

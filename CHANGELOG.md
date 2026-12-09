@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- Ctrl+Wheel over the type list scrolls the rows horizontally when node labels are wider than the list
+
 ## [2.4.0] - 2026-12-07
 
 ### Added

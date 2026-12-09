@@ -32,6 +32,7 @@ if TYPE_CHECKING:
     from bpy.types import Context, Event
 
     from ..core.state import MinimapState
+    from .gestures import GestureTarget, ListWidthGrab, ResizeGrab
     from .navigate import NODEMAP_OT_navigate
 
 logger = logging.getLogger(base_package)
@@ -315,17 +316,19 @@ def _free_anchor_shift(d_anchor_x: float, d_anchor_y: float, width_change: int, 
     return shift_x, shift_y
 
 
-def resize_apply_delta(op: NODEMAP_OT_navigate, context: Context, event: Event) -> None:
+def resize_apply_delta(op: NODEMAP_OT_navigate, context: Context, event: Event, gesture: GestureTarget) -> None:
     """Apply a resize drag delta to the minimap settings."""
     addon = get_addon_preferences(context)
     if not addon:
         return
     settings = addon.settings
-    if not op._resize_start_values:
+    grab: ResizeGrab = gesture.payload
+    handle = gesture.id
+    if not grab.start_values:
         return
-    w0, h0 = op._resize_start_values
-    dx = op._mouse_x - op._resize_start_mouse[0]
-    dy = op._mouse_y - op._resize_start_mouse[1]
+    w0, h0 = grab.start_values
+    dx = op._mouse_x - grab.start_mouse[0]
+    dy = op._mouse_y - grab.start_mouse[1]
     corner = settings.current_position
 
     ui_scale = _get_ui_scale()
@@ -347,16 +350,16 @@ def resize_apply_delta(op: NODEMAP_OT_navigate, context: Context, event: Event) 
     min_h = MIN_MAP_HEIGHT_TOP_LIST if list_on_top else MIN_MAP_HEIGHT
     max_h = max(min_h, max_h)
 
-    d_w, d_h, d_anchor_x, d_anchor_y = _grab_deltas(op._resize_handle, dx, dy, ui_scale)
+    d_w, d_h, d_anchor_x, d_anchor_y = _grab_deltas(handle, dx, dy, ui_scale)
 
     # Border docks keep the map centered on their free axis, so a grab there
     # grows both opposite edges while each only moves half the cursor delta.
     # Double the delta on that axis so the grabbed edge still tracks the cursor.
     if corner in ("TOP_BORDER", "BOTTOM_BORDER"):
-        if _width_growing_side(op._resize_handle):
+        if _width_growing_side(handle):
             d_w *= 2.0
     elif corner in ("LEFT_BORDER", "RIGHT_BORDER"):
-        if _height_growing_side(op._resize_handle):
+        if _height_growing_side(handle):
             d_h *= 2.0
 
     new_w = max(MIN_MAP_WIDTH, min(max_w, int(w0 + d_w / ui_scale))) if d_w else None
@@ -369,7 +372,7 @@ def resize_apply_delta(op: NODEMAP_OT_navigate, context: Context, event: Event) 
     # bottom grabs the top edge), so once the grabbed edge reaches a border
     # the size locks instead of the opposite side growing along.
     free_start_origin: tuple[float, float] | None = None
-    start_offset = op._resize_start_offset
+    start_offset = grab.start_offset
     room_capped_w = False
     room_capped_h = False
     if corner == "FREE" and start_offset is not None:
@@ -380,7 +383,7 @@ def resize_apply_delta(op: NODEMAP_OT_navigate, context: Context, event: Event) 
             origin_x, origin_y, w0 * ui_scale, h0 * ui_scale, (sx, sy, ex, ey), x_margin, y_margin, margin
         )
         free_start_origin = (origin_x, origin_y)
-        width_side = _width_growing_side(op._resize_handle)
+        width_side = _width_growing_side(handle)
         if new_w is not None:
             if width_side == "right":
                 room_limit = int((ex - x_margin - origin_x) / ui_scale)
@@ -391,7 +394,7 @@ def resize_apply_delta(op: NODEMAP_OT_navigate, context: Context, event: Event) 
             if room_limit is not None:
                 room_capped_w = new_w > room_limit
                 new_w = max(MIN_MAP_WIDTH, min(new_w, room_limit))
-        height_side = _height_growing_side(op._resize_handle)
+        height_side = _height_growing_side(handle)
         if new_h is not None:
             if height_side == "top":
                 room_limit = int((ey - y_margin - origin_y) / ui_scale)
@@ -432,11 +435,11 @@ def resize_apply_delta(op: NODEMAP_OT_navigate, context: Context, event: Event) 
                 new_w - w0 if new_w is not None else 0,
                 new_h - h0 if new_h is not None else 0,
             )
-            if _width_growing_side(op._resize_handle) == "right":
+            if _width_growing_side(handle) == "right":
                 settings.offset_x = int(round((origin_x - sx - x_margin) / ui_scale))
             else:
                 settings.offset_x = start_x + shift_x
-            if _height_growing_side(op._resize_handle) == "top":
+            if _height_growing_side(handle) == "top":
                 settings.offset_y = int(round((origin_y - sy - y_margin) / ui_scale))
             else:
                 settings.offset_y = start_y + shift_y
@@ -444,14 +447,14 @@ def resize_apply_delta(op: NODEMAP_OT_navigate, context: Context, event: Event) 
     state = op._state
     if not state:
         return
-    state.interaction.hovered_handle = op._resize_handle
+    state.interaction.hovered_handle = handle
     current_w = new_w if new_w is not None else old_w
     current_h = new_h if new_h is not None else old_h
     state.view.width_clamped = current_w <= MIN_MAP_WIDTH or current_w >= max_w or room_capped_w
     state.view.height_clamped = current_h <= min_h or current_h >= max_h or room_capped_h
 
 
-def apply_list_width_drag(op: NODEMAP_OT_navigate, context: Context) -> None:
+def apply_list_width_drag(op: NODEMAP_OT_navigate, context: Context, gesture: GestureTarget) -> None:
     """Update the type-list pixel extent from the current mouse delta.
 
     The drag axis follows the zone placement: horizontal for the left list,
@@ -462,22 +465,23 @@ def apply_list_width_drag(op: NODEMAP_OT_navigate, context: Context) -> None:
     if not state or not addon:
         return
     settings = addon.settings
+    grab: ListWidthGrab = gesture.payload
 
     ui_scale = _get_ui_scale()
     rect = state.view.rect or (0.0, 0.0, 0.0, 0.0)
     if state.list.list_placement == "TOP":
         # Top-pinned strip: the bottom edge moves down (lower region y) to
         # grow, so the mouse delta is inverted relative to the left list.
-        delta = op._list_width_start_y - op._mouse_y
+        delta = grab.start_mouse[1] - op._mouse_y
         reference = rect[3]
         reserve = TYPE_LIST_RESERVE_TOP
     else:
-        delta = op._mouse_x - op._list_width_start_x
+        delta = op._mouse_x - grab.start_mouse[0]
         reference = rect[2]
         reserve = TYPE_LIST_RESERVE_LEFT
     min_w = TYPE_LIST_MIN_WIDTH * ui_scale
     max_w = max(0.0, reference - reserve * ui_scale)
-    start_w = op._list_width_start_px * ui_scale
+    start_w = grab.start_px * ui_scale
     start_w = min(max(start_w, min_w), max_w)
     new_w = min(max(start_w + delta, min_w), max_w)
     new_px = int(round(new_w / max(ui_scale, 1e-6)))

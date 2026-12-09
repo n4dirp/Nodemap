@@ -71,6 +71,18 @@ from ..geo.transforms import (
 from ..ui.menus import open_minimap_button_menu, open_type_list_panel
 from . import resize, selection
 from .animations import AnimationController
+from .gestures import (
+    GestureButton,
+    GestureKind,
+    GestureTarget,
+    GestureTracker,
+    ListWidthGrab,
+    MapPanGrab,
+    MiddleGrab,
+    MoveGrab,
+    ResizeGrab,
+    ScrollGrab,
+)
 from .scrollbars import (
     _apply_list_scroll_drag,
     _apply_map_scroll_drag_with_redirect,
@@ -103,8 +115,19 @@ _DOUBLE_CLICK_DISTANCE: int = 5
 # Horizontal travel of the filter-chip row per wheel notch, in chip heights.
 _CHIP_WHEEL_STEP: float = 1.0
 
+# Horizontal travel of a type-list row per ctrl+wheel notch, in row heights.
+_ROW_WHEEL_STEP: float = 3.0
+
 # Actions that zoom the minimap by one button step, mapped to their zoom factor.
 _ZOOM_ACTIONS: dict[str, float] = {"ZOOM_IN": BUTTON_ZOOM_IN, "ZOOM_OUT": BUTTON_ZOOM_OUT}
+
+# Release kinds that skip the pressed-fill clear: the old release chains
+# returned before the clear ran for these branches, so the fill they left
+# behind belongs to a gesture on another button.
+_LEFT_RELEASE_KEEPS_PRESSED: frozenset[GestureKind] = frozenset({GestureKind.MOVE, GestureKind.LIST_WIDTH})
+_RIGHT_RELEASE_KEEPS_PRESSED: frozenset[GestureKind] = frozenset(
+    {GestureKind.CONTEXT_BUTTON, GestureKind.CONTEXT_SEARCH, GestureKind.LIST_WIDTH}
+)
 
 
 def _search_caret_at_x(query: str, click_x: int, text_start_x: float, font_size: int) -> int:
@@ -479,73 +502,35 @@ class NODEMAP_OT_navigate(Operator):
     bl_label = "Nodemap Navigate"
     bl_options = {"INTERNAL"}
 
-    _drag_start: tuple[int, int] | None = None
+    # Cursor position in region pixels, assigned by ``modal`` on every event.
+    _mouse_x: int = 0
+    _mouse_y: int = 0
+
     _window_ptr: int = 0
-    _dragging: bool = False
-    _was_in_minimap: bool = False
+    # The one gesture each mouse button owns: claimed on press, dispatched on
+    # release, cleared on cancel. See ``ops/gestures.py``.
+    _gesture: GestureTracker
+    # Guard: the next release is the swallowed blur of a search-zone click.
+    _search_blur_consumed: bool = False
+    # Last cursor name the modal set, so redundant sets are skipped.
+    _last_cursor: str = ""
+    # Sub-pixel pan and redirect accumulators shared with the animation controller.
+    _pan_acc: list[float]
+    _redirect_acc: list[float]
 
-    _drag_mode: str | None = None
-    _click_action: str | None = None
-    _click_extend: bool = False
-    _click_toggle: bool = False
-
-    _mmb_dragging: bool = False
-    _mmb_drag_start: tuple[int, int] | None = None
-
-    _mx: int = 0
-    _my: int = 0
-    _marquee_dragging: bool = False
     _state: MinimapState | None = None
     _area: Area | None = None
     _region: Region | None = None
     _space: SpaceNodeEditor | None = None
+    _anim: AnimationController
 
-    _resize_handle: str | None = None
-    _resize_start_mouse: tuple[int, int] | None = None
-    _resize_start_values: tuple[int, int] | None = None
-    _resize_start_offset: tuple[int, int] | None = None
-    _list_width_dragging: bool = False
-    _moving: bool = False
-    _move_start_mouse: tuple[int, int] | None = None
-    _move_start_offset: tuple[int, int] | None = None
-    _snap_candidate: tuple[float, float, str] | None = None
-    _snap_dwell: float = 0.0
-    _snap_last_time: float = 0.0
-    _list_width_start_x: int = 0
-    _list_width_start_y: int = 0
-    _list_width_start_px: int = 160
-    _last_cursor: str = ""
-    _pan_acc: list[float]
-    _redirect_acc: list[float]
-    _armed_button: str | None = None
-    _list_row_pressed: str | None = None
-    _list_child_pressed: tuple[str, str] | None = None
-    _list_toggle_pressed: str | None = None
-    _list_group_edit_pressed: bool = False
+    # Type-list double-click tracking: cross-press memory, not gesture state.
     _list_last_click_target: tuple[str, str] | None = None
     _list_last_click_time: float = 0.0
     _list_last_click_x: int = 0
     _list_last_click_y: int = 0
-    _list_chip_pressed: str | None = None
-    _list_scroll_pressed: bool = False
-    _list_scroll_grab: float = 0.0
-    _list_h_scroll_pressed: bool = False
-    _list_h_scroll_grab: float = 0.0
-    _map_scroll_pressed: bool = False
-    _map_scroll_grab: float = 0.0
-    _map_h_scroll_pressed: bool = False
-    _map_h_scroll_grab: float = 0.0
-    _list_search_pressed: bool = False
-    _list_search_clear_pressed: bool = False
-    _search_blur_consumed: bool = False
-    _context_menu_button: str | None = None
-    # Right-click armed on the search bar: opens the list button menu.
-    _context_menu_search: bool = False
-    _list_mmb_dragging: bool = False
-    _list_mmb_drag_start: tuple[int, int] | None = None
+    # Range-selection anchor row of the type list; read by ``selection``.
     _list_last_row_index: int = -1
-
-    _anim: AnimationController
 
     def _override_ctx(self, context: Context):
         """Return a context override targeting this operator's Node Editor area."""
@@ -595,19 +580,11 @@ class NODEMAP_OT_navigate(Operator):
         if _minimap_window_operators.get(window_ptr) is not self:
             return {"CANCELLED"}
 
+        # A held gesture (a running drag of any kind) pins the operator to this
+        # area; press-armed kinds (buttons, rows, chips) do not, the way the
+        # per-widget flags they replace excluded them.
         is_interactive = (
-            self._dragging
-            or self._mmb_dragging
-            or self._list_mmb_dragging
-            or self._marquee_dragging
-            or self._resize_handle is not None
-            or self._list_width_dragging
-            or self._moving
-            or self._drag_start is not None
-            or self._list_scroll_pressed
-            or self._list_h_scroll_pressed
-            or self._map_scroll_pressed
-            or self._map_h_scroll_pressed
+            self._gesture.any_held()
             or self._search_blur_consumed
             or self._anim.anim_active
             or self._anim.inertia_active
@@ -636,23 +613,11 @@ class NODEMAP_OT_navigate(Operator):
                 # The cursor left the Node Editor (e.g. over a popup, menu, or
                 # header): drop any pending click/drag arming so a later
                 # release outside the minimap cannot fire a stale gesture.
-                # An actively held drag keeps its state so it can complete.
-                if not (
-                    self._dragging
-                    or self._marquee_dragging
-                    or self._moving
-                    or self._mmb_dragging
-                    or self._list_mmb_dragging
-                    or self._list_scroll_pressed
-                    or self._list_h_scroll_pressed
-                    or self._map_scroll_pressed
-                    or self._map_h_scroll_pressed
-                    or self._resize_handle is not None
-                    or self._list_width_dragging
-                ):
-                    self._was_in_minimap = False
-                    self._drag_start = None
-                    self._reset_gesture()
+                # This branch only runs while nothing is held, so every armed
+                # map pan is a plain click arming; held drags and press-armed
+                # widgets keep their state and complete on release.
+                for button in GestureButton:
+                    self._disarm_map_pan(button)
                 self._state = None
                 self._area = None
                 self._region = None
@@ -698,10 +663,16 @@ class NODEMAP_OT_navigate(Operator):
         # or the filter chips above the rows must not light it.
         in_map_content = _is_in_navigation_area(self._mouse_x, self._mouse_y, state)
         in_list_view = _in_list_view(self._mouse_x, self._mouse_y, state)
-        panning = bool(self._mmb_dragging or self._dragging or self._anim.inertia_active or self._anim.drag_active)
+        middle = self._gesture.get(GestureButton.MIDDLE)
+        panning = bool(
+            (middle is not None and middle.kind is GestureKind.MMB_MAP_PAN)
+            or self._map_pan_dragging
+            or self._anim.inertia_active
+            or self._anim.drag_active
+        )
         # The list's middle-drag row scroll is the gesture the cursor can pull out
         # of the zone; its scrollbar and width drags already carry state flags.
-        list_gesture = bool(self._list_mmb_dragging)
+        list_gesture = bool(middle is not None and middle.kind is GestureKind.MMB_LIST_SCROLL)
         if (
             state.interaction.hovered_map_content != in_map_content
             or state.list.hovered_list_zone != in_list_view
@@ -771,53 +742,7 @@ class NODEMAP_OT_navigate(Operator):
                 return self._handle_right_mouse(context, event)
 
             case "MIDDLEMOUSE":
-                if event.value == "PRESS" and in_minimap:
-                    if self._consume_search_blur_press(context, state):
-                        return {"RUNNING_MODAL"}
-                    state.interaction.pressed = True
-                    self._anim.cancel_smooth(context)
-                    if _in_list_view(self._mouse_x, self._mouse_y, state):
-                        self._list_mmb_dragging = True
-                        self._list_mmb_drag_start = (self._mouse_x, self._mouse_y)
-                    elif _in_list_zone(self._mouse_x, self._mouse_y, state):
-                        # Middle-drag over the list chrome (toolbar, chips)
-                        # does nothing.
-                        return {"RUNNING_MODAL"}
-                    elif _is_in_navigation_area(self._mouse_x, self._mouse_y, state):
-                        self._mmb_dragging = True
-                        self._mmb_drag_start = (self._mouse_x, self._mouse_y)
-                    else:
-                        return {"RUNNING_MODAL"}
-                    return {"RUNNING_MODAL"}
-                if event.value == "RELEASE" and self._search_blur_consumed:
-                    self._search_blur_consumed = False
-                    return {"RUNNING_MODAL"}
-                if event.value == "RELEASE" and self._list_mmb_dragging:
-                    state.interaction.pressed = False
-                    self._redraw_ui()
-                    self._list_mmb_dragging = False
-                    self._list_mmb_drag_start = None
-                    return {"RUNNING_MODAL"}
-                if event.value == "RELEASE" and self._mmb_dragging:
-                    state.interaction.pressed = False
-                    self._redraw_ui()
-                    self._mmb_dragging = False
-                    self._mmb_drag_start = None
-                    _clamp_pan_to_viewport(self._space, self._region, state)
-                    if self._anim._animations_enabled(context):
-                        self._anim.smooth_velocity[0] *= INERTIA_PAN_VELOCITY_SCALE
-                        self._anim.smooth_velocity[1] *= INERTIA_PAN_VELOCITY_SCALE
-                        speed = max(abs(self._anim.smooth_velocity[0]), abs(self._anim.smooth_velocity[1]))
-                        if speed > INERTIA_PAN_MIN_SPEED:
-                            self._anim.inertia_active = True
-                            self._anim.inertia_mode = "PAN"
-                            self._anim.create_timer(context)
-                            self._redirect_acc = [0.0, 0.0]
-                            return {"RUNNING_MODAL"}
-                    self._anim.smooth_velocity = [0.0, 0.0]
-                    self._redirect_acc = [0.0, 0.0]
-                    return {"RUNNING_MODAL"}
-                return {"PASS_THROUGH"}
+                return self._handle_middle_mouse(context, event, state, in_minimap)
 
             case "MOUSEMOVE":
                 return self._handle_mouse_move(context, event)
@@ -929,7 +854,7 @@ class NODEMAP_OT_navigate(Operator):
         in_minimap = _is_in_minimap(self._mouse_x, self._mouse_y, state) if state else False
         return state, addon, settings, in_minimap
 
-    def _resolve_gesture(self, event: Event, settings, side: str) -> tuple[str, str, bool, bool]:
+    def _resolve_gesture(self, event: Event, settings, button: GestureButton) -> tuple[str, str, bool, bool]:
         """Resolve modifier overrides into (drag, click, extend, toggle).
 
         An unmodified gesture uses the configured actions. Shift, Ctrl, and Alt
@@ -938,7 +863,7 @@ class NODEMAP_OT_navigate(Operator):
         Alt frames a region in the editor, and Shift or Ctrl turn a click into
         an extend or toggle select.
         """
-        if side == "LEFT":
+        if button is GestureButton.LEFT:
             drag_action = settings.left_drag_action
             click_action = settings.left_click_action
         else:
@@ -952,16 +877,9 @@ class NODEMAP_OT_navigate(Operator):
             return "FRAME_RECT_EDITOR", click_action, False, False
         return drag_action, click_action, False, False
 
-    def _reset_gesture(self) -> None:
-        """Clear the resolved gesture captured at press."""
-        self._drag_mode = None
-        self._click_action = None
-        self._click_extend = False
-        self._click_toggle = False
-
-    def _run_click_action(self, context: Context, state: MinimapState) -> None:
+    def _run_click_action(self, context: Context, state: MinimapState, pan: MapPanGrab) -> None:
         """Run the resolved click action for a no-drag release."""
-        action = self._click_action
+        action = pan.click_action
         if action is None:
             return
         if action in ("SELECT", "SELECT_PAN", "SELECT_FRAME"):
@@ -971,16 +889,61 @@ class NODEMAP_OT_navigate(Operator):
                 context,
                 state,
                 frame=action == "SELECT_FRAME",
-                extend=self._click_extend,
-                toggle=self._click_toggle,
+                extend=pan.click_extend,
+                toggle=pan.click_toggle,
             )
         if action in ("PAN", "SELECT_PAN"):
-            if self._drag_mode == "CENTER_PAN":
+            if pan.mode == "CENTER_PAN":
                 # The press already centered on nearly the same point, so a
                 # second center would only restart the animation.
                 return
             self._center_view_on_mouse(context, self._mouse_x, self._mouse_y)
             state.interaction.pressed = False
+
+    @property
+    def _map_pan_dragging(self) -> bool:
+        """Return True while a left or right map pan is past the click threshold."""
+        pan = self._map_pan_target()
+        return pan is not None and pan.payload.dragging
+
+    def _map_pan_target(self) -> GestureTarget | None:
+        """Return the first map-pan gesture owned by the left or right button.
+
+        The middle button never owns a map-pan gesture, so the two primary
+        buttons are the only possible owners.
+        """
+        for button in (GestureButton.LEFT, GestureButton.RIGHT):
+            gesture = self._gesture.get(button)
+            if gesture is not None and gesture.kind is GestureKind.MAP_PAN:
+                return gesture
+        return None
+
+    def _first_gesture_of(self, kind: GestureKind) -> GestureTarget | None:
+        """Return the first gesture of *kind* owned by any button, if present."""
+        for button in GestureButton:
+            gesture = self._gesture.get(button)
+            if gesture is not None and gesture.kind is kind:
+                return gesture
+        return None
+
+    def _disarm_map_pan(self, button: GestureButton) -> None:
+        """Drop an unarmed map-pan click so a later release cannot fire it stale.
+
+        Held pans (drag started, pan anchored, or marquee running) and every
+        other armed kind keep their state; only the plain-click arming is
+        dropped. Used by the cursor-left-the-editor cleanup, where the old
+        code cleared the shared click/drag fields.
+        """
+        gesture = self._gesture.get(button)
+        if gesture is None or gesture.kind is not GestureKind.MAP_PAN or gesture.is_held:
+            return
+        pan: MapPanGrab = gesture.payload
+        pan.mode = None
+        pan.click_action = None
+        pan.click_extend = False
+        pan.click_toggle = False
+        pan.drag_start = None
+        pan.was_in_minimap = False
 
     def _handle_list_search(self, context: Context, event: Event) -> set[str]:
         """Handle key input while the type-list search box is focused.
@@ -1049,74 +1012,69 @@ class NODEMAP_OT_navigate(Operator):
 
     def _handle_left_mouse(self, context: Context, event: Event) -> set[str]:
         """Handle left-button press and release over the minimap and type list."""
-        state, addon, settings, in_minimap = self._minimap_event_context(context)
-        # --- Release ---
         if event.value == "RELEASE":
-            if self._search_blur_consumed:
-                self._search_blur_consumed = False
-                return {"RUNNING_MODAL"}
-            if self._moving:
-                self._moving = False
-                self._move_start_mouse = None
-                self._move_start_offset = None
-                self._snap_candidate = None
-                self._snap_dwell = 0.0
+            return self._release_left(context, event)
+        if event.value != "PRESS":
+            # A double click's second press arrives as DOUBLECLICK after the
+            # first press/release pair already dispatched; drop a stale plain
+            # click arming and let the editor take the event.
+            gesture = self._gesture.get(GestureButton.LEFT)
+            if gesture is not None and gesture.kind is GestureKind.MAP_PAN:
+                self._gesture.clear(GestureButton.LEFT)
+            return {"PASS_THROUGH"}
+        return self._press_left(context, event)
+
+    def _release_left(self, context: Context, event: Event) -> set[str]:
+        """Dispatch the left button's release to the gesture it claimed on press."""
+        state, _addon, settings, _in_minimap = self._minimap_event_context(context)
+        if self._search_blur_consumed:
+            self._search_blur_consumed = False
+            return {"RUNNING_MODAL"}
+        gesture = self._gesture.clear(GestureButton.LEFT)
+        if gesture is None:
+            return {"PASS_THROUGH"}
+        # Mirror the old release chain: the pressed fill clears for every kind
+        # except the move-grip and divider drags, which returned before it ran.
+        if gesture.kind not in _LEFT_RELEASE_KEEPS_PRESSED and state.interaction.pressed:
+            state.interaction.pressed = False
+            self._redraw_ui()
+        match gesture.kind:
+            case GestureKind.MOVE:
                 state.view.moving = False
                 state.view.snapped = False
                 state.buttons.pressed_button_id = None
                 state.cache.invalidate_content_batches()
                 self._redraw_ui()
                 return {"RUNNING_MODAL"}
-            if self._list_width_dragging:
-                self._list_width_dragging = False
-                state.list.dragging_width = None
-                state.list.width_clamped = False
-                state.interaction.resize_active = None
-                state.interaction.hovered_handle = None
-                context.window.cursor_modal_set("DEFAULT")
-                self._last_cursor = ""
-                state.cache.invalidate_content_batches()
-                self._redraw_ui()
+            case GestureKind.LIST_WIDTH:
+                self._end_list_width_drag(context, state)
                 return {"RUNNING_MODAL"}
-            if state.interaction.pressed:
-                state.interaction.pressed = False
-                self._redraw_ui()
-            if self._list_scroll_pressed:
-                self._list_scroll_pressed = False
+            case GestureKind.LIST_SCROLL:
                 state.list.scrollbar.dragging = False
-                self._list_scroll_grab = 0.0
                 self._redraw_ui()
                 return {"RUNNING_MODAL"}
-            if self._list_h_scroll_pressed:
-                self._list_h_scroll_pressed = False
+            case GestureKind.LIST_H_SCROLL:
                 state.list.h_scrollbar.dragging = False
-                self._list_h_scroll_grab = 0.0
                 self._redraw_ui()
                 return {"RUNNING_MODAL"}
-            if self._map_scroll_pressed:
-                self._map_scroll_pressed = False
+            case GestureKind.MAP_SCROLL:
                 state.view.scrollbar.dragging = False
-                self._map_scroll_grab = 0.0
                 _clamp_pan_to_viewport(self._space, self._region, state)
                 self._redraw_ui()
                 return {"RUNNING_MODAL"}
-            if self._map_h_scroll_pressed:
-                self._map_h_scroll_pressed = False
+            case GestureKind.MAP_H_SCROLL:
                 state.view.h_scrollbar.dragging = False
-                self._map_h_scroll_grab = 0.0
                 _clamp_pan_to_viewport(self._space, self._region, state)
                 self._redraw_ui()
                 return {"RUNNING_MODAL"}
-            if self._list_chip_pressed:
-                chip_id = self._list_chip_pressed
-                self._list_chip_pressed = None
+            case GestureKind.LIST_CHIP:
+                chip_id = gesture.id
                 chip_rect = state.list.chip_rects.get(chip_id)
                 if chip_rect and _in_rect(self._mouse_x, self._mouse_y, chip_rect):
                     _toggle_list_chip(state, chip_id)
                     self._redraw_ui()
                 return {"RUNNING_MODAL"}
-            if self._list_search_clear_pressed:
-                self._list_search_clear_pressed = False
+            case GestureKind.LIST_SEARCH_CLEAR:
                 clear_rect = state.list.search_clear_rect
                 if clear_rect and _in_rect(self._mouse_x, self._mouse_y, clear_rect):
                     state.list.search_query = ""
@@ -1127,8 +1085,7 @@ class NODEMAP_OT_navigate(Operator):
                     state.list.search_clear_hovered = False
                     self._redraw_ui()
                 return {"RUNNING_MODAL"}
-            if self._list_search_pressed:
-                self._list_search_pressed = False
+            case GestureKind.LIST_SEARCH:
                 search_rect = state.list.search_rect
                 if (
                     search_rect
@@ -1155,28 +1112,25 @@ class NODEMAP_OT_navigate(Operator):
                         self._last_cursor = "TEXT"
                     self._redraw_ui()
                 return {"RUNNING_MODAL"}
-            if self._armed_button:
+            case GestureKind.BUTTON:
                 # Clear the pressed fill and the hover that may now be stale: a
                 # toggled button (e.g. the list) moves away from the cursor, so
                 # the cached hover would linger until the next mouse move.
                 state.buttons.pressed_button_id = None
                 state.buttons.hovered_button_id = None
-                self._activate_armed_button(context, settings)
+                self._activate_armed_button(context, settings, gesture)
                 self._redraw_ui()
                 return {"RUNNING_MODAL"}
-            if self._list_child_pressed:
+            case GestureKind.LIST_CHILD:
                 # The selection already ran on press; just consume the release
                 # so it does not fall through to the map click handler.
-                logger.debug("LIST release: child row %s consumed", self._list_child_pressed)
-                self._list_child_pressed = None
+                logger.debug("LIST release: child row %s consumed", gesture.target)
                 return {"RUNNING_MODAL"}
-            if self._list_group_edit_pressed:
+            case GestureKind.LIST_GROUP_EDIT:
                 # The group edit already ran on press; consume the release.
-                self._list_group_edit_pressed = False
                 return {"RUNNING_MODAL"}
-            if self._list_toggle_pressed:
-                label = self._list_toggle_pressed
-                self._list_toggle_pressed = None
+            case GestureKind.LIST_TOGGLE:
+                label = gesture.id
                 toggle = state.list.toggle_rects.get(label)
                 if (
                     toggle
@@ -1191,639 +1145,624 @@ class NODEMAP_OT_navigate(Operator):
                     state.request_immediate_compile()
                     self._redraw_ui()
                 return {"RUNNING_MODAL"}
-            if self._list_row_pressed:
+            case GestureKind.LIST_ROW:
                 # The selection already ran on press; consume the release.
-                logger.debug("LIST release: header row %s consumed", self._list_row_pressed)
-                self._list_row_pressed = None
+                logger.debug("LIST release: header row %s consumed", gesture.id)
                 return {"RUNNING_MODAL"}
-            if self._resize_handle:
-                self._resize_handle = None
-                self._resize_start_mouse = None
-                self._resize_start_values = None
-                self._resize_start_offset = None
-                context.window.cursor_modal_set("DEFAULT")
-                self._last_cursor = ""
-                state.view.width_clamped = False
-                state.view.height_clamped = False
-                state.interaction.hovered_handle = None
-                state.interaction.resize_active = None
-                state.cache.invalidate_content_batches()
-                self._redraw_ui()
+            case GestureKind.RESIZE:
+                self._end_resize_drag(context, state)
                 return {"RUNNING_MODAL"}
-            if self._marquee_dragging:
-                self._marquee_dragging = False
-                start = state.interaction.marquee_start
-                end = state.interaction.marquee_end
-                state.interaction.marquee_active = False
-                state.interaction.marquee_start = None
-                state.interaction.marquee_end = None
-                framed = False
-                if start is not None and end is not None:
-                    if self._drag_mode == "FRAME_RECT_EDITOR":
-                        framed = self._frame_marquee_rect_editor(context, state, start, end)
-                    else:
-                        framed = self._frame_marquee_rect(context, state, start, end)
-                if framed:
-                    self._was_in_minimap = False
-                    self._drag_start = None
-                    self._reset_gesture()
-                    self._redraw_ui()
-                    return {"RUNNING_MODAL"}
-            if self._dragging:
-                self._dragging = False
-                self._drag_start = None
-                self._was_in_minimap = False
-                self._reset_gesture()
-                if self._anim.drag_active:
-                    self._pan_acc[0] += self._anim.drag_target[0]
-                    self._pan_acc[1] += self._anim.drag_target[1]
-                    self._anim.drag_target = [0.0, 0.0]
-                    self._anim.drag_active = False
-                if self._anim._animations_enabled(context):
-                    speed = max(abs(self._anim.smooth_velocity[0]), abs(self._anim.smooth_velocity[1]))
-                    if speed > INERTIA_MIN_SPEED:
-                        self._anim.inertia_active = True
-                        self._anim.inertia_mode = "VIEW"
-                        if not self._anim.smooth_timer:
-                            self._anim.create_timer(context)
-                        return {"RUNNING_MODAL"}
-                self._anim.smooth_velocity = [0.0, 0.0]
-                pan_x = int(self._pan_acc[0])
-                pan_y = int(self._pan_acc[1])
-                self._pan_acc = [0.0, 0.0]
-                if pan_x != 0 or pan_y != 0:
-                    try:
-                        with self._override_ctx(context):
-                            bpy.ops.view2d.pan(deltax=pan_x, deltay=pan_y)
-                    except RuntimeError:
-                        pass
-                self._anim.destroy_timer(context)
-                return {"RUNNING_MODAL"}
-            if not self._dragging and self._was_in_minimap:
-                # A click only acts when both press and release land inside
-                # the minimap: a press swallowed elsewhere (e.g. by a popup)
-                # must never let its release pan or select, and a release
-                # outside belongs to the editor, so it passes through.
-                self._was_in_minimap = False
-                self._drag_start = None
-                if self._click_action is not None and _is_in_navigation_area(self._mouse_x, self._mouse_y, state):
-                    self._run_click_action(context, state)
-                    self._reset_gesture()
-                    return {"RUNNING_MODAL"}
-                self._reset_gesture()
+            case GestureKind.MAP_PAN:
+                return self._release_map_pan(context, state, gesture)
+            case _:
                 return {"PASS_THROUGH"}
-            self._was_in_minimap = False
-            self._drag_start = None
-            self._reset_gesture()
-            return {"PASS_THROUGH"}
-        # --- Press ---
 
-        if event.value not in ("PRESS"):
-            self._was_in_minimap = False
-            self._drag_start = None
-            self._reset_gesture()
-            return {"PASS_THROUGH"}
+    def _press_left(self, context: Context, event: Event) -> set[str]:
+        """Handle the left-button press: claim the gesture for whatever it hit."""
+        state, addon, settings, in_minimap = self._minimap_event_context(context)
         # While the search box is focused, the first click outside the search
         # zone only blurs and is swallowed, so it never arms buttons, rows,
         # drags, or resizes. Clicking the box itself keeps focus (below).
         if self._consume_search_blur_press(context, state):
             return {"RUNNING_MODAL"}
-        self._was_in_minimap = in_minimap
-        if self._was_in_minimap:
-            self._anim.cancel_smooth(context)
-            # Move-grip drag: reposition the whole minimap freely.
-            if resize.get_drag_handle(state, self._mouse_x, self._mouse_y):
-                self._start_move(context, state, settings)
-                return {"RUNNING_MODAL"}
-            armed_button_id = _frame_button_at(self._mouse_x, self._mouse_y, state)
-            armed_def = BUTTONS.get(armed_button_id) if armed_button_id else None
-            if armed_def is not None and armed_def.press_style == PressStyle.CLICK:
-                self._armed_button = armed_button_id
-                state.buttons.pressed_button_id = armed_button_id
-                self._redraw_ui()
-                return {"RUNNING_MODAL"}
-            # List/map divider — same style as outer resize borders, percent width.
-            ui_scale = _get_ui_scale()
-            divider_resize_handle = resize.get_list_divider_handle(state, self._mouse_x, self._mouse_y, ui_scale)
-            if divider_resize_handle:
-                self._list_width_dragging = True
-                state.interaction.resize_active = divider_resize_handle
-                self._redraw_ui()
-                self._list_width_start_x = self._mouse_x
-                self._list_width_start_y = self._mouse_y
-                self._list_width_start_px = _type_list_size(settings, state.list.list_placement)
-                cursor = "MOVE_Y" if state.list.list_placement == "TOP" else _CURSOR_MAP[divider_resize_handle]
-                context.window.cursor_modal_set(cursor)
-                self._last_cursor = cursor
-                return {"RUNNING_MODAL"}
-            # Minimap scrollbars (top strip = horizontal, right strip =
-            # vertical, in the chrome inset): the bar owns the press. A trough
-            # click pages one window toward the click, then continues as a
-            # thumb drag from the stepped position.
-            v_bar = _map_scrollbar_hit(self._mouse_x, self._mouse_y, state)
-            h_bar = _map_h_scrollbar_hit(self._mouse_x, self._mouse_y, state)
-            if v_bar and h_bar:
-                # The corner where the gutters meet belongs to the vertical bar.
-                h_bar = False
-            if v_bar and state.view.scrollbar.thumb is not None:
-                thumb = state.view.scrollbar.thumb
-                thumb_top = thumb[1]
-                if not (thumb_top <= self._mouse_y <= thumb_top + thumb[3]):
-                    rejected_x, rejected_y = _map_scroll_page(
-                        state, -1.0 if self._mouse_y < thumb_top else 1.0, False, self._space, self._region
-                    )
-                else:
-                    rejected_x, rejected_y = 0.0, 0.0
-                self._map_scroll_grab = _map_scroll_grab_at(self._mouse_x, self._mouse_y, state, False)
-                if rejected_x != 0.0 or rejected_y != 0.0:
-                    # The step ran into the map border, so the editor takes the remainder.
-                    self._redirect_to_view2d(context, -rejected_x, -rejected_y)
-                self._map_scroll_pressed = True
-                state.view.scrollbar.dragging = True
-                self._redraw_ui()
-                return {"RUNNING_MODAL"}
-            if h_bar and state.view.h_scrollbar.thumb is not None:
-                thumb = state.view.h_scrollbar.thumb
-                thumb_left = thumb[0]
-                if not (thumb_left <= self._mouse_x <= thumb_left + thumb[2]):
-                    rejected_x, rejected_y = _map_scroll_page(
-                        state, -1.0 if self._mouse_x < thumb_left else 1.0, True, self._space, self._region
-                    )
-                else:
-                    rejected_x, rejected_y = 0.0, 0.0
-                self._map_h_scroll_grab = _map_scroll_grab_at(self._mouse_x, self._mouse_y, state, True)
-                if rejected_x != 0.0 or rejected_y != 0.0:
-                    self._redirect_to_view2d(context, -rejected_x, -rejected_y)
-                self._map_h_scroll_pressed = True
-                state.view.h_scrollbar.dragging = True
-                self._redraw_ui()
-                return {"RUNNING_MODAL"}
-            if _in_list_zone(self._mouse_x, self._mouse_y, state):
-                chip_id = _list_chip_at(self._mouse_x, self._mouse_y, state)
-                if chip_id:
-                    self._list_chip_pressed = chip_id
-                    return {"RUNNING_MODAL"}
-                clear_rect = state.list.search_clear_rect
-                if clear_rect and _in_rect(self._mouse_x, self._mouse_y, clear_rect):
-                    self._list_search_clear_pressed = True
-                    return {"RUNNING_MODAL"}
-                search_rect = state.list.search_rect
-                if search_rect and _in_rect(self._mouse_x, self._mouse_y, search_rect):
-                    self._list_search_pressed = True
-                    return {"RUNNING_MODAL"}
-                scrollbar_track = state.list.scrollbar.track
-                scrollbar_thumb = state.list.scrollbar.thumb
-                if _list_scrollbar_hit(self._mouse_x, self._mouse_y, state) and scrollbar_track and scrollbar_thumb:
-                    thumb_bottom_y = scrollbar_thumb[1] + scrollbar_thumb[3]
-                    if scrollbar_thumb[1] <= self._mouse_y <= thumb_bottom_y:
-                        # Direct grab: keep the pressed point pinned to the cursor.
-                        self._list_scroll_grab = thumb_bottom_y - self._mouse_y
-                    else:
-                        # Trough click pages one track-length toward the
-                        # click, then continues as a drag from there.
-                        # Note: y grows upward but larger list_scroll
-                        # shifts content down, so a click above the
-                        # thumb decreases the scroll.
-                        if self._mouse_y > thumb_bottom_y:
-                            state.list.scroll = max(state.list.scroll - scrollbar_track[3], 0.0)
-                        else:
-                            state.list.scroll = min(state.list.scroll + scrollbar_track[3], state.list.scroll_max)
-                        track_span = max(scrollbar_track[3] - scrollbar_thumb[3], 1.0)
-                        scroll_offset = min(track_span * (1.0 - state.list.scroll / state.list.scroll_max), track_span)
-                        self._list_scroll_grab = scrollbar_track[1] + scroll_offset + scrollbar_thumb[3] - self._mouse_y
-                    self._list_scroll_pressed = True
-                    state.list.scrollbar.dragging = True
-                    self._redraw_ui()
-                    return {"RUNNING_MODAL"}
-                h_track = state.list.h_scrollbar.track
-                h_thumb = state.list.h_scrollbar.thumb
-                if _list_h_scrollbar_hit(self._mouse_x, self._mouse_y, state) and h_track and h_thumb:
-                    thumb_right_x = h_thumb[0] + h_thumb[2]
-                    if h_thumb[0] <= self._mouse_x <= thumb_right_x:
-                        # Direct grab: keep the pressed point pinned to the cursor.
-                        self._list_h_scroll_grab = self._mouse_x - h_thumb[0]
-                    else:
-                        # Trough click pages one track-width toward the click,
-                        # then continues as a drag from there.
-                        if self._mouse_x < h_thumb[0]:
-                            state.list.h_scroll = max(state.list.h_scroll - h_track[2], 0.0)
-                        else:
-                            state.list.h_scroll = min(state.list.h_scroll + h_track[2], state.list.h_scroll_max)
-                        track_span = max(h_track[2] - h_thumb[2], 1.0)
-                        scroll_offset = track_span * (state.list.h_scroll / state.list.h_scroll_max)
-                        self._list_h_scroll_grab = self._mouse_x - (h_track[0] + scroll_offset)
-                    self._list_h_scroll_pressed = True
-                    state.list.h_scrollbar.dragging = True
-                    self._redraw_ui()
-                    return {"RUNNING_MODAL"}
-                group_target = self._list_group_node_at(self._mouse_x, self._mouse_y, state)
-                if group_target is not None and self._is_list_double_click(group_target):
-                    self._list_group_edit_pressed = True
-                    self._edit_group_node(context, group_target[1])
-                    return {"RUNNING_MODAL"}
-                child_row = _list_child_at(self._mouse_x, self._mouse_y, state)
-                if child_row:
-                    # Armed only so the release is consumed by the
-                    # release handler instead of the map click.
-                    self._list_child_pressed = child_row
-                    label, node_name = child_row
-                    logger.debug("LIST press: child row %s (type %s)", node_name, label)
-                    state.request_immediate_compile()
-                    if event.shift:
-                        selection.apply_list_range(
-                            self, context, state, ("child", label, node_name), self._list_last_row_index
-                        )
-                    elif event.ctrl:
-                        selection.select_single_node(self, context, node_name, toggle=True)
-                    else:
-                        selection.select_single_node(self, context, node_name)
-                        key = ("child", label, node_name)
-                        self._list_last_row_index = state.list.visible_row_index_map.get(key, -1)
-                        state.list.arrow_key = key
-                else:
-                    row_label = _list_row_at(self._mouse_x, self._mouse_y, state)
-                    if row_label:
-                        toggle_rect = state.list.toggle_rects.get(row_label)
-                        if toggle_rect and _in_rect(self._mouse_x, self._mouse_y, toggle_rect):
-                            self._list_toggle_pressed = row_label
-                        else:
-                            # Armed only so the release is consumed by the
-                            # release handler instead of the map click.
-                            self._list_row_pressed = row_label
-                            logger.debug("LIST press: header row %s", row_label)
-                            state.request_immediate_compile()
-                            if event.shift:
-                                selection.apply_list_range(
-                                    self, context, state, ("header", row_label), self._list_last_row_index
-                                )
-                            elif event.ctrl:
-                                selection.select_type_nodes(self, context, row_label, toggle=True)
-                            else:
-                                selection.select_type_nodes(self, context, row_label)
-                                key = ("header", row_label)
-                                self._list_last_row_index = state.list.visible_row_index_map.get(key, -1)
-                                state.list.arrow_key = key
-                return {"RUNNING_MODAL"}
-            if addon:
-                resize_handle = self._get_handle_at(context, event)
-                if resize_handle:
-                    self._resize_handle = resize_handle
-                    state.interaction.resize_active = resize_handle
-                    self._redraw_ui()
-                    self._resize_start_mouse = (self._mouse_x, self._mouse_y)
-                    ui_scale = _get_ui_scale()
-                    map_x, map_y, map_w, map_h = state.view.rect
-                    self._resize_start_values = (
-                        int(map_w / ui_scale),
-                        int(map_h / ui_scale),
-                    )
-                    self._resize_start_offset = (settings.offset_x, settings.offset_y)
-                    cursor = _CURSOR_MAP[resize_handle]
-                    context.window.cursor_modal_set(cursor)
-                    self._last_cursor = cursor
-                    return {"RUNNING_MODAL"}
-            if not _is_in_navigation_area(self._mouse_x, self._mouse_y, state):
-                # Padding and chrome gaps belong to the panel, not the map.
-                self._reset_gesture()
-                return {"RUNNING_MODAL"}
-            drag_mode, click_action, extend, toggle = self._resolve_gesture(event, settings, "LEFT")
-            self._drag_mode = drag_mode
-            self._click_action = click_action
-            self._click_extend = extend
-            self._click_toggle = toggle
-            if drag_mode in ("PAN", "CENTER_PAN"):
-                self._drag_start = (self._mouse_x, self._mouse_y)
-                if drag_mode == "CENTER_PAN":
-                    self._center_view_on_mouse(context, self._mouse_x, self._mouse_y)
-            else:
-                self._marquee_dragging = True
-                state.interaction.marquee_active = True
-                state.interaction.marquee_start = (self._mouse_x, self._mouse_y)
-                state.interaction.marquee_end = (self._mouse_x, self._mouse_y)
-                self._redraw_ui()
-            return {"RUNNING_MODAL"}
-        else:
-            self._was_in_minimap = False
-            self._drag_start = None
-            self._reset_gesture()
+        if not in_minimap:
             return {"PASS_THROUGH"}
+        self._anim.cancel_smooth(context)
+        # Move-grip drag: reposition the whole minimap freely.
+        if resize.get_drag_handle(state, self._mouse_x, self._mouse_y):
+            self._start_move(context, state, settings)
+            return {"RUNNING_MODAL"}
+        armed_button_id = _frame_button_at(self._mouse_x, self._mouse_y, state)
+        armed_def = BUTTONS.get(armed_button_id) if armed_button_id else None
+        if armed_def is not None and armed_def.press_style == PressStyle.CLICK:
+            self._gesture.set(GestureTarget(kind=GestureKind.BUTTON, id=armed_button_id))
+            state.buttons.pressed_button_id = armed_button_id
+            self._redraw_ui()
+            return {"RUNNING_MODAL"}
+        # List/map divider — same style as outer resize borders, percent width.
+        ui_scale = _get_ui_scale()
+        divider_resize_handle = resize.get_list_divider_handle(state, self._mouse_x, self._mouse_y, ui_scale)
+        if divider_resize_handle:
+            self._start_list_width_drag(context, state, settings, divider_resize_handle)
+            return {"RUNNING_MODAL"}
+        # Minimap scrollbars (top strip = horizontal, right strip =
+        # vertical, in the chrome inset): the bar owns the press. A trough
+        # click pages one window toward the click, then continues as a
+        # thumb drag from the stepped position.
+        v_bar = _map_scrollbar_hit(self._mouse_x, self._mouse_y, state)
+        h_bar = _map_h_scrollbar_hit(self._mouse_x, self._mouse_y, state)
+        if v_bar and h_bar:
+            # The corner where the gutters meet belongs to the vertical bar.
+            h_bar = False
+        if v_bar and state.view.scrollbar.thumb is not None:
+            thumb = state.view.scrollbar.thumb
+            thumb_top = thumb[1]
+            if not (thumb_top <= self._mouse_y <= thumb_top + thumb[3]):
+                rejected_x, rejected_y = _map_scroll_page(
+                    state, -1.0 if self._mouse_y < thumb_top else 1.0, False, self._space, self._region
+                )
+            else:
+                rejected_x, rejected_y = 0.0, 0.0
+            grab = _map_scroll_grab_at(self._mouse_x, self._mouse_y, state, False)
+            if rejected_x != 0.0 or rejected_y != 0.0:
+                # The step ran into the map border, so the editor takes the remainder.
+                self._redirect_to_view2d(context, -rejected_x, -rejected_y)
+            self._gesture.set(GestureTarget(kind=GestureKind.MAP_SCROLL, payload=ScrollGrab(grab=grab)))
+            state.view.scrollbar.dragging = True
+            self._redraw_ui()
+            return {"RUNNING_MODAL"}
+        if h_bar and state.view.h_scrollbar.thumb is not None:
+            thumb = state.view.h_scrollbar.thumb
+            thumb_left = thumb[0]
+            if not (thumb_left <= self._mouse_x <= thumb_left + thumb[2]):
+                rejected_x, rejected_y = _map_scroll_page(
+                    state, -1.0 if self._mouse_x < thumb_left else 1.0, True, self._space, self._region
+                )
+            else:
+                rejected_x, rejected_y = 0.0, 0.0
+            grab = _map_scroll_grab_at(self._mouse_x, self._mouse_y, state, True)
+            if rejected_x != 0.0 or rejected_y != 0.0:
+                self._redirect_to_view2d(context, -rejected_x, -rejected_y)
+            self._gesture.set(GestureTarget(kind=GestureKind.MAP_H_SCROLL, payload=ScrollGrab(grab=grab)))
+            state.view.h_scrollbar.dragging = True
+            self._redraw_ui()
+            return {"RUNNING_MODAL"}
+        if _in_list_zone(self._mouse_x, self._mouse_y, state):
+            return self._press_left_list(context, event, state)
+        if addon:
+            resize_handle = self._get_handle_at(context, event)
+            if resize_handle:
+                self._start_resize_drag(context, state, settings, resize_handle)
+                return {"RUNNING_MODAL"}
+        if not _is_in_navigation_area(self._mouse_x, self._mouse_y, state):
+            # Padding and chrome gaps belong to the panel, not the map.
+            return {"RUNNING_MODAL"}
+        return self._press_map_pan(context, event, state, settings, GestureButton.LEFT)
+
+    def _press_left_list(self, context: Context, event: Event, state: MinimapState) -> set[str]:
+        """Claim the left press inside the type list: chip, search, scrollbar, row, or toggle."""
+        chip_id = _list_chip_at(self._mouse_x, self._mouse_y, state)
+        if chip_id:
+            self._gesture.set(GestureTarget(kind=GestureKind.LIST_CHIP, id=chip_id))
+            return {"RUNNING_MODAL"}
+        clear_rect = state.list.search_clear_rect
+        if clear_rect and _in_rect(self._mouse_x, self._mouse_y, clear_rect):
+            self._gesture.set(GestureTarget(kind=GestureKind.LIST_SEARCH_CLEAR))
+            return {"RUNNING_MODAL"}
+        search_rect = state.list.search_rect
+        if search_rect and _in_rect(self._mouse_x, self._mouse_y, search_rect):
+            self._gesture.set(GestureTarget(kind=GestureKind.LIST_SEARCH))
+            return {"RUNNING_MODAL"}
+        scrollbar_track = state.list.scrollbar.track
+        scrollbar_thumb = state.list.scrollbar.thumb
+        if _list_scrollbar_hit(self._mouse_x, self._mouse_y, state) and scrollbar_track and scrollbar_thumb:
+            thumb_bottom_y = scrollbar_thumb[1] + scrollbar_thumb[3]
+            if scrollbar_thumb[1] <= self._mouse_y <= thumb_bottom_y:
+                # Direct grab: keep the pressed point pinned to the cursor.
+                grab = thumb_bottom_y - self._mouse_y
+            else:
+                # Trough click pages one track-length toward the
+                # click, then continues as a drag from there.
+                # Note: y grows upward but larger list_scroll
+                # shifts content down, so a click above the
+                # thumb decreases the scroll.
+                if self._mouse_y > thumb_bottom_y:
+                    state.list.scroll = max(state.list.scroll - scrollbar_track[3], 0.0)
+                else:
+                    state.list.scroll = min(state.list.scroll + scrollbar_track[3], state.list.scroll_max)
+                track_span = max(scrollbar_track[3] - scrollbar_thumb[3], 1.0)
+                scroll_offset = min(track_span * (1.0 - state.list.scroll / state.list.scroll_max), track_span)
+                grab = scrollbar_track[1] + scroll_offset + scrollbar_thumb[3] - self._mouse_y
+            self._gesture.set(GestureTarget(kind=GestureKind.LIST_SCROLL, payload=ScrollGrab(grab=grab)))
+            state.list.scrollbar.dragging = True
+            self._redraw_ui()
+            return {"RUNNING_MODAL"}
+        h_track = state.list.h_scrollbar.track
+        h_thumb = state.list.h_scrollbar.thumb
+        if _list_h_scrollbar_hit(self._mouse_x, self._mouse_y, state) and h_track and h_thumb:
+            thumb_right_x = h_thumb[0] + h_thumb[2]
+            if h_thumb[0] <= self._mouse_x <= thumb_right_x:
+                # Direct grab: keep the pressed point pinned to the cursor.
+                grab = self._mouse_x - h_thumb[0]
+            else:
+                # Trough click pages one track-width toward the click,
+                # then continues as a drag from there.
+                if self._mouse_x < h_thumb[0]:
+                    state.list.h_scroll = max(state.list.h_scroll - h_track[2], 0.0)
+                else:
+                    state.list.h_scroll = min(state.list.h_scroll + h_track[2], state.list.h_scroll_max)
+                track_span = max(h_track[2] - h_thumb[2], 1.0)
+                scroll_offset = track_span * (state.list.h_scroll / state.list.h_scroll_max)
+                grab = self._mouse_x - (h_track[0] + scroll_offset)
+            self._gesture.set(GestureTarget(kind=GestureKind.LIST_H_SCROLL, payload=ScrollGrab(grab=grab)))
+            state.list.h_scrollbar.dragging = True
+            self._redraw_ui()
+            return {"RUNNING_MODAL"}
+        group_target = self._list_group_node_at(self._mouse_x, self._mouse_y, state)
+        if group_target is not None and self._is_list_double_click(group_target):
+            self._gesture.set(GestureTarget(kind=GestureKind.LIST_GROUP_EDIT, target=group_target))
+            self._edit_group_node(context, group_target[1])
+            return {"RUNNING_MODAL"}
+        child_row = _list_child_at(self._mouse_x, self._mouse_y, state)
+        if child_row:
+            # Claimed only so the release is consumed by the release
+            # handler instead of the map click.
+            self._gesture.set(GestureTarget(kind=GestureKind.LIST_CHILD, target=child_row))
+            label, node_name = child_row
+            logger.debug("LIST press: child row %s (type %s)", node_name, label)
+            state.request_immediate_compile()
+            if event.shift:
+                selection.apply_list_range(self, context, state, ("child", label, node_name), self._list_last_row_index)
+            elif event.ctrl:
+                selection.select_single_node(self, context, node_name, toggle=True)
+            else:
+                selection.select_single_node(self, context, node_name)
+                key = ("child", label, node_name)
+                self._list_last_row_index = state.list.visible_row_index_map.get(key, -1)
+                state.list.arrow_key = key
+            return {"RUNNING_MODAL"}
+        row_label = _list_row_at(self._mouse_x, self._mouse_y, state)
+        if row_label:
+            toggle_rect = state.list.toggle_rects.get(row_label)
+            if toggle_rect and _in_rect(self._mouse_x, self._mouse_y, toggle_rect):
+                self._gesture.set(GestureTarget(kind=GestureKind.LIST_TOGGLE, id=row_label))
+            else:
+                # Claimed only so the release is consumed by the release
+                # handler instead of the map click.
+                self._gesture.set(GestureTarget(kind=GestureKind.LIST_ROW, id=row_label))
+                logger.debug("LIST press: header row %s", row_label)
+                state.request_immediate_compile()
+                if event.shift:
+                    selection.apply_list_range(self, context, state, ("header", row_label), self._list_last_row_index)
+                elif event.ctrl:
+                    selection.select_type_nodes(self, context, row_label, toggle=True)
+                else:
+                    selection.select_type_nodes(self, context, row_label)
+                    key = ("header", row_label)
+                    self._list_last_row_index = state.list.visible_row_index_map.get(key, -1)
+                    state.list.arrow_key = key
+        return {"RUNNING_MODAL"}
 
     def _handle_right_mouse(self, context: Context, event: Event) -> set[str]:
         """Handle right-button press and release: context menus, group edit, and pan."""
-        state, addon, settings, in_minimap = self._minimap_event_context(context)
-        # --- Release ---
         if event.value == "RELEASE":
-            if self._search_blur_consumed:
-                self._search_blur_consumed = False
+            return self._release_right(context, event)
+        if event.value != "PRESS":
+            # Same double-click pass-through as the left button: drop a stale
+            # plain click arming and let the editor take the event.
+            gesture = self._gesture.get(GestureButton.RIGHT)
+            if gesture is not None and gesture.kind is GestureKind.MAP_PAN:
+                self._gesture.clear(GestureButton.RIGHT)
+            return {"PASS_THROUGH"}
+        return self._press_right(context, event)
+
+    def _press_right(self, context: Context, event: Event) -> set[str]:
+        """Handle the right-button press: context menus, list selection, and pan."""
+        state, addon, settings, in_minimap = self._minimap_event_context(context)
+        # Same blur-then-swallow rule as the left button: the first right-click
+        # outside the focused search box only blurs instead of selecting rows.
+        if self._consume_search_blur_press(context, state):
+            return {"RUNNING_MODAL"}
+        if not in_minimap:
+            return {"PASS_THROUGH"}
+        context_button_id = _frame_button_at(self._mouse_x, self._mouse_y, state)
+        if context_button_id:
+            self._gesture.set(
+                GestureTarget(kind=GestureKind.CONTEXT_BUTTON, button=GestureButton.RIGHT, id=context_button_id)
+            )
+            return {"RUNNING_MODAL"}
+        if _over_search_zone(self._mouse_x, self._mouse_y, state):
+            self._gesture.set(GestureTarget(kind=GestureKind.CONTEXT_SEARCH, button=GestureButton.RIGHT))
+            return {"RUNNING_MODAL"}
+        self._anim.cancel_smooth(context)
+        ui_scale = _get_ui_scale()
+        divider_handle_r = resize.get_list_divider_handle(state, self._mouse_x, self._mouse_y, ui_scale)
+        if divider_handle_r:
+            self._start_list_width_drag(context, state, settings, divider_handle_r)
+            return {"RUNNING_MODAL"}
+        if _map_scrollbar_hit(self._mouse_x, self._mouse_y, state) or _map_h_scrollbar_hit(
+            self._mouse_x, self._mouse_y, state
+        ):
+            # The scrollbar owns the press; no marquee or selection.
+            return {"RUNNING_MODAL"}
+        if _in_list_zone(self._mouse_x, self._mouse_y, state):
+            if _list_scrollbar_hit(self._mouse_x, self._mouse_y, state) or _list_h_scrollbar_hit(
+                self._mouse_x, self._mouse_y, state
+            ):
+                # Scrollbar owns the press: no row selection, no pan.
                 return {"RUNNING_MODAL"}
-            context_menu_button = self._context_menu_button
-            if context_menu_button is not None:
-                self._context_menu_button = None
-                if state is not None and _frame_button_at(self._mouse_x, self._mouse_y, state) == context_menu_button:
+            child_row = _list_child_at(self._mouse_x, self._mouse_y, state)
+            if child_row:
+                child_label, node_name = child_row
+                state.request_immediate_compile()
+                if event.shift:
+                    selection.apply_list_range(
+                        self, context, state, ("child", child_label, node_name), self._list_last_row_index
+                    )
+                elif event.ctrl:
+                    selection.select_single_node(self, context, node_name, toggle=True)
+                else:
+                    selection.select_single_node(self, context, node_name)
+                    key = ("child", child_label, node_name)
+                    self._list_last_row_index = state.list.visible_row_index_map.get(key, -1)
+                    state.list.arrow_key = key
+                if not (event.shift or event.ctrl):
+                    if not self._anim.view_selected_animated(context):
+                        try:
+                            with self._override_ctx(context):
+                                bpy.ops.node.view_selected()
+                        except RuntimeError:
+                            pass
+                return {"RUNNING_MODAL"}
+            row_label = _list_row_at(self._mouse_x, self._mouse_y, state)
+            if row_label:
+                toggle_rect = state.list.toggle_rects.get(row_label)
+                if toggle_rect and _in_rect(self._mouse_x, self._mouse_y, toggle_rect):
+                    if row_label in state.list.expanded:
+                        state.list.expanded.discard(row_label)
+                    else:
+                        state.list.expanded.add(row_label)
+                    state.cache.list_key = None
+                    state.request_immediate_compile()
+                    self._redraw_ui()
+                    return {"RUNNING_MODAL"}
+                state.request_immediate_compile()
+                if event.shift:
+                    selection.apply_list_range(self, context, state, ("header", row_label), self._list_last_row_index)
+                elif event.ctrl:
+                    selection.select_type_nodes(self, context, row_label, toggle=True)
+                else:
+                    selection.select_type_nodes(self, context, row_label)
+                    key = ("header", row_label)
+                    self._list_last_row_index = state.list.visible_row_index_map.get(key, -1)
+                    state.list.arrow_key = key
+                if not (event.shift or event.ctrl):
+                    if not self._anim.view_selected_animated(context):
+                        try:
+                            with self._override_ctx(context):
+                                bpy.ops.node.view_selected()
+                        except RuntimeError:
+                            pass
+            return {"RUNNING_MODAL"}
+        if addon:
+            resize_handle = self._get_handle_at(context, event)
+            if resize_handle:
+                self._start_resize_drag(context, state, settings, resize_handle)
+                return {"RUNNING_MODAL"}
+        if not _is_in_navigation_area(self._mouse_x, self._mouse_y, state):
+            return {"RUNNING_MODAL"}
+        return self._press_map_pan(context, event, state, settings, GestureButton.RIGHT)
+
+    def _release_right(self, context: Context, event: Event) -> set[str]:
+        """Dispatch the right button's release to the gesture it claimed on press."""
+        state, _addon, _settings, _in_minimap = self._minimap_event_context(context)
+        if self._search_blur_consumed:
+            self._search_blur_consumed = False
+            return {"RUNNING_MODAL"}
+        gesture = self._gesture.clear(GestureButton.RIGHT)
+        if gesture is None:
+            return {"PASS_THROUGH"}
+        # Mirror the old release chain: the pressed fill clears for every kind
+        # except the context menus and the divider drag, which returned before
+        # it ran.
+        if gesture.kind not in _RIGHT_RELEASE_KEEPS_PRESSED and state.interaction.pressed:
+            state.interaction.pressed = False
+            self._redraw_ui()
+        match gesture.kind:
+            case GestureKind.CONTEXT_BUTTON:
+                if state is not None and _frame_button_at(self._mouse_x, self._mouse_y, state) == gesture.id:
                     self._open_button_context_menu(context)
                 return {"RUNNING_MODAL"}
-            if self._context_menu_search:
-                self._context_menu_search = False
+            case GestureKind.CONTEXT_SEARCH:
                 if state is not None and (
                     _over_search_zone(self._mouse_x, self._mouse_y, state)
                     or _frame_button_at(self._mouse_x, self._mouse_y, state) == "LIST"
                 ):
                     self._open_button_context_menu(context)
                 return {"RUNNING_MODAL"}
-            if self._list_width_dragging:
-                self._list_width_dragging = False
-                state.list.dragging_width = None
-                state.list.width_clamped = False
-                state.interaction.resize_active = None
-                state.interaction.hovered_handle = None
-                context.window.cursor_modal_set("DEFAULT")
-                self._last_cursor = ""
-                state.cache.invalidate_content_batches()
-                self._redraw_ui()
+            case GestureKind.LIST_WIDTH:
+                self._end_list_width_drag(context, state)
                 return {"RUNNING_MODAL"}
-            if state.interaction.pressed:
-                state.interaction.pressed = False
-                self._redraw_ui()
-            if self._resize_handle:
-                self._resize_handle = None
-                self._resize_start_mouse = None
-                self._resize_start_values = None
-                self._resize_start_offset = None
-                context.window.cursor_modal_set("DEFAULT")
-                self._last_cursor = ""
-                state.view.width_clamped = False
-                state.view.height_clamped = False
-                state.interaction.hovered_handle = None
-                state.interaction.resize_active = None
-                state.cache.invalidate_content_batches()
-                self._redraw_ui()
+            case GestureKind.RESIZE:
+                self._end_resize_drag(context, state)
                 return {"RUNNING_MODAL"}
-            if self._marquee_dragging:
-                self._marquee_dragging = False
-                start = state.interaction.marquee_start
-                end = state.interaction.marquee_end
-                state.interaction.marquee_active = False
-                state.interaction.marquee_start = None
-                state.interaction.marquee_end = None
-                framed = False
-                if start is not None and end is not None:
-                    if self._drag_mode == "FRAME_RECT_EDITOR":
-                        framed = self._frame_marquee_rect_editor(context, state, start, end)
-                    else:
-                        framed = self._frame_marquee_rect(context, state, start, end)
-                if framed:
-                    self._was_in_minimap = False
-                    self._drag_start = None
-                    self._reset_gesture()
-                    self._redraw_ui()
-                    return {"RUNNING_MODAL"}
-            if self._dragging:
-                self._dragging = False
-                self._drag_start = None
-                self._was_in_minimap = False
-                self._reset_gesture()
-                if self._anim.drag_active:
-                    self._pan_acc[0] += self._anim.drag_target[0]
-                    self._pan_acc[1] += self._anim.drag_target[1]
-                    self._anim.drag_target = [0.0, 0.0]
-                    self._anim.drag_active = False
-                if self._anim._animations_enabled(context):
-                    speed = max(abs(self._anim.smooth_velocity[0]), abs(self._anim.smooth_velocity[1]))
-                    if speed > INERTIA_MIN_SPEED:
-                        self._anim.inertia_active = True
-                        self._anim.inertia_mode = "VIEW"
-                        if not self._anim.smooth_timer:
-                            self._anim.create_timer(context)
-                        return {"RUNNING_MODAL"}
-                self._anim.smooth_velocity = [0.0, 0.0]
-                pan_x = int(self._pan_acc[0])
-                pan_y = int(self._pan_acc[1])
-                self._pan_acc = [0.0, 0.0]
-                if pan_x != 0 or pan_y != 0:
-                    try:
-                        with self._override_ctx(context):
-                            bpy.ops.view2d.pan(deltax=pan_x, deltay=pan_y)
-                    except RuntimeError:
-                        pass
-                self._anim.destroy_timer(context)
-                return {"RUNNING_MODAL"}
-            if not self._dragging and self._was_in_minimap:
-                # Same rule as the left button: both press and release must
-                # land inside the minimap, otherwise the release belongs to
-                # the editor and passes through.
-                self._was_in_minimap = False
-                self._drag_start = None
-                if self._click_action is not None and _is_in_navigation_area(self._mouse_x, self._mouse_y, state):
-                    self._run_click_action(context, state)
-                    self._reset_gesture()
-                    return {"RUNNING_MODAL"}
-                self._reset_gesture()
+            case GestureKind.MAP_PAN:
+                return self._release_map_pan(context, state, gesture)
+            case _:
                 return {"PASS_THROUGH"}
-            self._was_in_minimap = False
-            self._drag_start = None
-            self._reset_gesture()
-            return {"PASS_THROUGH"}
 
-        # --- Press ---
-        if event.value not in ("PRESS"):
-            self._was_in_minimap = False
-            self._drag_start = None
-            self._reset_gesture()
-            return {"PASS_THROUGH"}
-        # Same blur-then-swallow rule as the left button: the first right-click
-        # outside the focused search box only blurs instead of selecting rows.
-        if self._consume_search_blur_press(context, state):
-            return {"RUNNING_MODAL"}
-        self._was_in_minimap = in_minimap
-        if self._was_in_minimap:
-            context_button_id = _frame_button_at(self._mouse_x, self._mouse_y, state)
-            if context_button_id:
-                self._reset_gesture()
-                self._context_menu_button = context_button_id
+    def _handle_middle_mouse(self, context: Context, event: Event, state: MinimapState, in_minimap: bool) -> set[str]:
+        """Handle middle-button press and release: map pan and list scroll drags."""
+        if event.value == "PRESS":
+            if not in_minimap:
+                return {"PASS_THROUGH"}
+            if self._consume_search_blur_press(context, state):
                 return {"RUNNING_MODAL"}
-            if _over_search_zone(self._mouse_x, self._mouse_y, state):
-                self._reset_gesture()
-                self._context_menu_search = True
-                return {"RUNNING_MODAL"}
+            state.interaction.pressed = True
             self._anim.cancel_smooth(context)
-            ui_scale = _get_ui_scale()
-            divider_handle_r = resize.get_list_divider_handle(state, self._mouse_x, self._mouse_y, ui_scale)
-            if divider_handle_r:
-                self._list_width_dragging = True
-                state.interaction.resize_active = divider_handle_r
-                self._redraw_ui()
-                self._list_width_start_x = self._mouse_x
-                self._list_width_start_y = self._mouse_y
-                self._list_width_start_px = _type_list_size(settings, state.list.list_placement)
-                cursor = "MOVE_Y" if state.list.list_placement == "TOP" else _CURSOR_MAP[divider_handle_r]
-                context.window.cursor_modal_set(cursor)
-                self._last_cursor = cursor
-                return {"RUNNING_MODAL"}
-            if _map_scrollbar_hit(self._mouse_x, self._mouse_y, state) or _map_h_scrollbar_hit(
-                self._mouse_x, self._mouse_y, state
-            ):
-                # The scrollbar owns the press; no marquee or selection.
-                self._reset_gesture()
+            if _in_list_view(self._mouse_x, self._mouse_y, state):
+                self._gesture.set(
+                    GestureTarget(
+                        kind=GestureKind.MMB_LIST_SCROLL,
+                        button=GestureButton.MIDDLE,
+                        payload=MiddleGrab(start_mouse=(self._mouse_x, self._mouse_y)),
+                    )
+                )
                 return {"RUNNING_MODAL"}
             if _in_list_zone(self._mouse_x, self._mouse_y, state):
-                if _list_scrollbar_hit(self._mouse_x, self._mouse_y, state) or _list_h_scrollbar_hit(
-                    self._mouse_x, self._mouse_y, state
-                ):
-                    # Scrollbar owns the press: no row selection, no pan.
-                    return {"RUNNING_MODAL"}
-                child_row = _list_child_at(self._mouse_x, self._mouse_y, state)
-                if child_row:
-                    child_label, node_name = child_row
-                    state.request_immediate_compile()
-                    if event.shift:
-                        selection.apply_list_range(
-                            self, context, state, ("child", child_label, node_name), self._list_last_row_index
-                        )
-                    elif event.ctrl:
-                        selection.select_single_node(self, context, node_name, toggle=True)
-                    else:
-                        selection.select_single_node(self, context, node_name)
-                        key = ("child", child_label, node_name)
-                        self._list_last_row_index = state.list.visible_row_index_map.get(key, -1)
-                        state.list.arrow_key = key
-                    if not (event.shift or event.ctrl):
-                        if not self._anim.view_selected_animated(context):
-                            try:
-                                with self._override_ctx(context):
-                                    bpy.ops.node.view_selected()
-                            except RuntimeError:
-                                pass
-                    self._was_in_minimap = False
-                    return {"RUNNING_MODAL"}
-                row_label = _list_row_at(self._mouse_x, self._mouse_y, state)
-                if row_label:
-                    toggle_rect = state.list.toggle_rects.get(row_label)
-                    if toggle_rect and _in_rect(self._mouse_x, self._mouse_y, toggle_rect):
-                        if row_label in state.list.expanded:
-                            state.list.expanded.discard(row_label)
-                        else:
-                            state.list.expanded.add(row_label)
-                        state.cache.list_key = None
-                        state.request_immediate_compile()
-                        self._redraw_ui()
-                        self._was_in_minimap = False
-                        return {"RUNNING_MODAL"}
-                    state.request_immediate_compile()
-                    if event.shift:
-                        selection.apply_list_range(
-                            self, context, state, ("header", row_label), self._list_last_row_index
-                        )
-                    elif event.ctrl:
-                        selection.select_type_nodes(self, context, row_label, toggle=True)
-                    else:
-                        selection.select_type_nodes(self, context, row_label)
-                        key = ("header", row_label)
-                        self._list_last_row_index = state.list.visible_row_index_map.get(key, -1)
-                        state.list.arrow_key = key
-                    if not (event.shift or event.ctrl):
-                        if not self._anim.view_selected_animated(context):
-                            try:
-                                with self._override_ctx(context):
-                                    bpy.ops.node.view_selected()
-                            except RuntimeError:
-                                pass
-                self._was_in_minimap = False
+                # Middle-drag over the list chrome (toolbar, chips) does nothing.
                 return {"RUNNING_MODAL"}
-            if addon:
-                resize_handle = self._get_handle_at(context, event)
-                if resize_handle:
-                    self._resize_handle = resize_handle
-                    state.interaction.resize_active = resize_handle
-                    self._redraw_ui()
-                    self._resize_start_mouse = (self._mouse_x, self._mouse_y)
-                    ui_scale = _get_ui_scale()
-                    map_x, map_y, map_w, map_h = state.view.rect
-                    self._resize_start_values = (
+            if _is_in_navigation_area(self._mouse_x, self._mouse_y, state):
+                self._gesture.set(
+                    GestureTarget(
+                        kind=GestureKind.MMB_MAP_PAN,
+                        button=GestureButton.MIDDLE,
+                        payload=MiddleGrab(start_mouse=(self._mouse_x, self._mouse_y)),
+                    )
+                )
+                return {"RUNNING_MODAL"}
+            return {"RUNNING_MODAL"}
+        if event.value == "RELEASE":
+            if self._search_blur_consumed:
+                self._search_blur_consumed = False
+                return {"RUNNING_MODAL"}
+            gesture = self._gesture.clear(GestureButton.MIDDLE)
+            if gesture is None:
+                return {"PASS_THROUGH"}
+            state.interaction.pressed = False
+            self._redraw_ui()
+            if gesture.kind is GestureKind.MMB_LIST_SCROLL:
+                return {"RUNNING_MODAL"}
+            _clamp_pan_to_viewport(self._space, self._region, state)
+            if self._anim._animations_enabled(context):
+                self._anim.smooth_velocity[0] *= INERTIA_PAN_VELOCITY_SCALE
+                self._anim.smooth_velocity[1] *= INERTIA_PAN_VELOCITY_SCALE
+                speed = max(abs(self._anim.smooth_velocity[0]), abs(self._anim.smooth_velocity[1]))
+                if speed > INERTIA_PAN_MIN_SPEED:
+                    self._anim.inertia_active = True
+                    self._anim.inertia_mode = "PAN"
+                    self._anim.create_timer(context)
+                    self._redirect_acc = [0.0, 0.0]
+                    return {"RUNNING_MODAL"}
+            self._anim.smooth_velocity = [0.0, 0.0]
+            self._redirect_acc = [0.0, 0.0]
+            return {"RUNNING_MODAL"}
+        return {"PASS_THROUGH"}
+
+    def _start_list_width_drag(self, context: Context, state: MinimapState, settings, handle: ResizeHandle) -> None:
+        """Claim the list/map divider drag from a press on *handle*."""
+        self._gesture.set(
+            GestureTarget(
+                kind=GestureKind.LIST_WIDTH,
+                payload=ListWidthGrab(
+                    start_mouse=(self._mouse_x, self._mouse_y),
+                    start_px=_type_list_size(settings, state.list.list_placement),
+                ),
+            )
+        )
+        state.interaction.resize_active = handle
+        self._redraw_ui()
+        cursor = "MOVE_Y" if state.list.list_placement == "TOP" else _CURSOR_MAP[handle]
+        context.window.cursor_modal_set(cursor)
+        self._last_cursor = cursor
+
+    def _start_resize_drag(self, context: Context, state: MinimapState, settings, resize_handle: ResizeHandle) -> None:
+        """Claim an outer-border resize drag from a press on *resize_handle*."""
+        ui_scale = _get_ui_scale()
+        map_x, map_y, map_w, map_h = state.view.rect
+        self._gesture.set(
+            GestureTarget(
+                kind=GestureKind.RESIZE,
+                id=resize_handle,
+                payload=ResizeGrab(
+                    start_mouse=(self._mouse_x, self._mouse_y),
+                    start_values=(
                         int(map_w / ui_scale),
                         int(map_h / ui_scale),
-                    )
-                    self._resize_start_offset = (settings.offset_x, settings.offset_y)
-                    cursor = _CURSOR_MAP[resize_handle]
-                    context.window.cursor_modal_set(cursor)
-                    self._last_cursor = cursor
-                    return {"RUNNING_MODAL"}
-            if not _is_in_navigation_area(self._mouse_x, self._mouse_y, state):
-                self._reset_gesture()
-                return {"RUNNING_MODAL"}
-            drag_mode, click_action, extend, toggle = self._resolve_gesture(event, settings, "RIGHT")
-            self._drag_mode = drag_mode
-            self._click_action = click_action
-            self._click_extend = extend
-            self._click_toggle = toggle
-            if drag_mode in ("PAN", "CENTER_PAN"):
-                self._drag_start = (self._mouse_x, self._mouse_y)
-                if drag_mode == "CENTER_PAN":
-                    self._center_view_on_mouse(context, self._mouse_x, self._mouse_y)
-            else:
-                self._marquee_dragging = True
-                state.interaction.marquee_active = True
-                state.interaction.marquee_start = (self._mouse_x, self._mouse_y)
-                state.interaction.marquee_end = (self._mouse_x, self._mouse_y)
-                self._redraw_ui()
-            return {"RUNNING_MODAL"}
+                    ),
+                    start_offset=(settings.offset_x, settings.offset_y),
+                ),
+            )
+        )
+        state.interaction.resize_active = resize_handle
+        self._redraw_ui()
+        cursor = _CURSOR_MAP[resize_handle]
+        context.window.cursor_modal_set(cursor)
+        self._last_cursor = cursor
+
+    def _press_map_pan(
+        self, context: Context, event: Event, state: MinimapState, settings, button: GestureButton
+    ) -> set[str]:
+        """Claim the map-area gesture: pan, marquee, or plain click."""
+        drag_mode, click_action, extend, toggle = self._resolve_gesture(event, settings, button)
+        pan = MapPanGrab(
+            mode=drag_mode,
+            click_action=click_action,
+            click_extend=extend,
+            click_toggle=toggle,
+            was_in_minimap=True,
+        )
+        if drag_mode in ("PAN", "CENTER_PAN"):
+            pan.drag_start = (self._mouse_x, self._mouse_y)
+            if drag_mode == "CENTER_PAN":
+                self._center_view_on_mouse(context, self._mouse_x, self._mouse_y)
         else:
-            self._was_in_minimap = False
-            self._drag_start = None
-            self._reset_gesture()
-            return {"PASS_THROUGH"}
+            state.interaction.marquee_active = True
+            state.interaction.marquee_start = (self._mouse_x, self._mouse_y)
+            state.interaction.marquee_end = (self._mouse_x, self._mouse_y)
+            self._redraw_ui()
+        self._gesture.set(GestureTarget(kind=GestureKind.MAP_PAN, button=button, payload=pan))
+        return {"RUNNING_MODAL"}
+
+    def _end_list_width_drag(self, context: Context, state: MinimapState) -> None:
+        """Finish a list/map divider drag and restore the default cursor."""
+        state.list.dragging_width = None
+        state.list.width_clamped = False
+        state.interaction.resize_active = None
+        state.interaction.hovered_handle = None
+        context.window.cursor_modal_set("DEFAULT")
+        self._last_cursor = ""
+        state.cache.invalidate_content_batches()
+        self._redraw_ui()
+
+    def _end_resize_drag(self, context: Context, state: MinimapState) -> None:
+        """Finish an outer-border resize drag and restore the default cursor."""
+        context.window.cursor_modal_set("DEFAULT")
+        self._last_cursor = ""
+        state.view.width_clamped = False
+        state.view.height_clamped = False
+        state.interaction.hovered_handle = None
+        state.interaction.resize_active = None
+        state.cache.invalidate_content_batches()
+        self._redraw_ui()
+
+    def _end_map_pan_drag(self, context: Context) -> set[str]:
+        """Finish a dragged map pan, handing the released speed to inertia."""
+        if self._anim.drag_active:
+            self._pan_acc[0] += self._anim.drag_target[0]
+            self._pan_acc[1] += self._anim.drag_target[1]
+            self._anim.drag_target = [0.0, 0.0]
+            self._anim.drag_active = False
+        if self._anim._animations_enabled(context):
+            speed = max(abs(self._anim.smooth_velocity[0]), abs(self._anim.smooth_velocity[1]))
+            if speed > INERTIA_MIN_SPEED:
+                self._anim.inertia_active = True
+                self._anim.inertia_mode = "VIEW"
+                if not self._anim.smooth_timer:
+                    self._anim.create_timer(context)
+                return {"RUNNING_MODAL"}
+        self._anim.smooth_velocity = [0.0, 0.0]
+        pan_x = int(self._pan_acc[0])
+        pan_y = int(self._pan_acc[1])
+        self._pan_acc = [0.0, 0.0]
+        if pan_x != 0 or pan_y != 0:
+            try:
+                with self._override_ctx(context):
+                    bpy.ops.view2d.pan(deltax=pan_x, deltay=pan_y)
+            except RuntimeError:
+                pass
+        self._anim.destroy_timer(context)
+        return {"RUNNING_MODAL"}
+
+    def _release_map_pan(self, context: Context, state: MinimapState, gesture: GestureTarget) -> set[str]:
+        """Dispatch a map-pan release: marquee frame, dragged pan, or plain click."""
+        pan: MapPanGrab = gesture.payload
+        if gesture.is_marquee:
+            start = state.interaction.marquee_start
+            end = state.interaction.marquee_end
+            state.interaction.marquee_active = False
+            state.interaction.marquee_start = None
+            state.interaction.marquee_end = None
+            framed = False
+            if start is not None and end is not None:
+                if pan.mode == "FRAME_RECT_EDITOR":
+                    framed = self._frame_marquee_rect_editor(context, state, start, end)
+                else:
+                    framed = self._frame_marquee_rect(context, state, start, end)
+            if framed:
+                self._redraw_ui()
+                return {"RUNNING_MODAL"}
+            # A degenerate marquee falls through to the click below.
+        if pan.dragging:
+            return self._end_map_pan_drag(context)
+        if pan.was_in_minimap:
+            # A click only acts when both press and release land inside
+            # the minimap: a press swallowed elsewhere (e.g. by a popup)
+            # must never let its release pan or select, and a release
+            # outside belongs to the editor, so it passes through.
+            if pan.click_action is not None and _is_in_navigation_area(self._mouse_x, self._mouse_y, state):
+                self._run_click_action(context, state, pan)
+                return {"RUNNING_MODAL"}
+        return {"PASS_THROUGH"}
 
     def _handle_mouse_move(self, context: Context, event: Event) -> set[str]:
         """Advance the active drag, or refresh hover feedback for the cursor position."""
         state, addon, settings, in_minimap = self._minimap_event_context(context)
-        if self._moving:
-            self._apply_move_drag(context, state, settings)
+        middle = self._gesture.get(GestureButton.MIDDLE)
+        # The move-grip, divider, and resize drags each own the cursor while
+        # running and take precedence over hover feedback, the way the old
+        # flag chain did.
+        move_gesture = self._first_gesture_of(GestureKind.MOVE)
+        if move_gesture is not None:
+            self._apply_move_drag(context, state, settings, move_gesture)
             return {"RUNNING_MODAL"}
-        if self._list_width_dragging:
-            resize.apply_list_width_drag(self, context)
+        width_gesture = self._first_gesture_of(GestureKind.LIST_WIDTH)
+        if width_gesture is not None:
+            resize.apply_list_width_drag(self, context, width_gesture)
             self._redraw_ui()
             return {"RUNNING_MODAL"}
-        if self._resize_handle:
-            resize.resize_apply_delta(self, context, event)
+        resize_gesture = self._first_gesture_of(GestureKind.RESIZE)
+        if resize_gesture is not None:
+            resize.resize_apply_delta(self, context, event, resize_gesture)
             self._redraw_ui()
             return {"RUNNING_MODAL"}
-        if self._list_scroll_pressed and state.list.scrollbar.dragging:
-            _apply_list_scroll_drag(self._mouse_x, self._mouse_y, self._list_scroll_grab, state)
+        list_scroll = self._first_gesture_of(GestureKind.LIST_SCROLL)
+        if list_scroll is not None and state.list.scrollbar.dragging:
+            _apply_list_scroll_drag(self._mouse_x, self._mouse_y, list_scroll.payload.grab, state)
             self._redraw_ui()
             return {"RUNNING_MODAL"}
-        if self._list_h_scroll_pressed and state.list.h_scrollbar.dragging:
-            _apply_list_scroll_drag(self._mouse_x, self._mouse_y, self._list_h_scroll_grab, state, horizontal=True)
+        list_h_scroll = self._first_gesture_of(GestureKind.LIST_H_SCROLL)
+        if list_h_scroll is not None and state.list.h_scrollbar.dragging:
+            _apply_list_scroll_drag(self._mouse_x, self._mouse_y, list_h_scroll.payload.grab, state, horizontal=True)
             self._redraw_ui()
             return {"RUNNING_MODAL"}
-        if self._map_scroll_pressed and state.view.scrollbar.dragging:
+        map_scroll = self._first_gesture_of(GestureKind.MAP_SCROLL)
+        if map_scroll is not None and state.view.scrollbar.dragging:
             rejected_x, rejected_y = _apply_map_scroll_drag_with_redirect(
-                self._mouse_x, self._mouse_y, self._map_scroll_grab, state, self._space, self._region
+                self._mouse_x, self._mouse_y, map_scroll.payload.grab, state, self._space, self._region
             )
             if rejected_x != 0.0 or rejected_y != 0.0:
                 # Pinned against the map border: the view keeps sliding along it.
                 self._redirect_to_view2d(context, -rejected_x, -rejected_y)
             self._redraw_ui()
             return {"RUNNING_MODAL"}
-        if self._map_h_scroll_pressed and state.view.h_scrollbar.dragging:
+        map_h_scroll = self._first_gesture_of(GestureKind.MAP_H_SCROLL)
+        if map_h_scroll is not None and state.view.h_scrollbar.dragging:
             rejected_x, rejected_y = _apply_map_scroll_drag_with_redirect(
-                self._mouse_x, self._mouse_y, self._map_h_scroll_grab, state, self._space, self._region, horizontal=True
+                self._mouse_x,
+                self._mouse_y,
+                map_h_scroll.payload.grab,
+                state,
+                self._space,
+                self._region,
+                horizontal=True,
             )
             if rejected_x != 0.0 or rejected_y != 0.0:
                 self._redirect_to_view2d(context, -rejected_x, -rejected_y)
             self._redraw_ui()
             return {"RUNNING_MODAL"}
-        if self._marquee_dragging:
+        pan = self._map_pan_target()
+        if pan is not None and pan.is_marquee:
             state.interaction.marquee_end = (self._mouse_x, self._mouse_y)
             self._redraw_ui()
             return {"RUNNING_MODAL"}
-        if not self._dragging and not self._mmb_dragging and not self._drag_start and not self._marquee_dragging:
+        # Hover feedback yields to a running pan drag or a middle map drag,
+        # the way the old flags gated it.
+        pan_busy = pan is not None and (pan.payload.dragging or pan.payload.drag_start is not None)
+        mmb_map_panning = middle is not None and middle.kind is GestureKind.MMB_MAP_PAN
+        if not pan_busy and not mmb_map_panning:
             self._update_cursor(context, event)
-        if (
-            not self._dragging
-            and not self._mmb_dragging
-            and not self._marquee_dragging
-            and not self._resize_handle
-            and not self._list_width_dragging
-        ):
+        if not (pan is not None and pan.payload.dragging) and not mmb_map_panning:
             # Clear (X) button hover feedback; shown only while a query exists.
             # It stays live while the search box is focused since the button is
             # part of the search zone.
@@ -1897,9 +1836,10 @@ class NODEMAP_OT_navigate(Operator):
                 # list zone takes precedence.
                 if self._update_map_scrollbar_feedback(state, in_minimap and not in_list and new_btn is None):
                     self._redraw_ui()
-        if self._list_mmb_dragging and self._list_mmb_drag_start:
-            dx = self._mouse_x - self._list_mmb_drag_start[0]
-            dy = self._mouse_y - self._list_mmb_drag_start[1]
+        if middle is not None and middle.kind is GestureKind.MMB_LIST_SCROLL:
+            grab: MiddleGrab = middle.payload
+            dx = self._mouse_x - grab.start_mouse[0]
+            dy = self._mouse_y - grab.start_mouse[1]
             if abs(dx) > 0 or abs(dy) > 0:
                 state.list.scroll = min(
                     max(state.list.scroll + dy, 0.0),
@@ -1909,12 +1849,13 @@ class NODEMAP_OT_navigate(Operator):
                     max(state.list.h_scroll - dx, 0.0),
                     state.list.h_scroll_max,
                 )
-                self._list_mmb_drag_start = (self._mouse_x, self._mouse_y)
+                grab.start_mouse = (self._mouse_x, self._mouse_y)
                 self._redraw_ui()
             return {"RUNNING_MODAL"}
-        if self._mmb_dragging and self._mmb_drag_start:
-            dx = self._mouse_x - self._mmb_drag_start[0]
-            dy = self._mouse_y - self._mmb_drag_start[1]
+        if mmb_map_panning:
+            grab = middle.payload
+            dx = self._mouse_x - grab.start_mouse[0]
+            dy = self._mouse_y - grab.start_mouse[1]
             if abs(dx) <= 1 and abs(dy) <= 1:
                 self._anim.smooth_velocity[0] *= SMOOTH_DAMP_STILL
                 self._anim.smooth_velocity[1] *= SMOOTH_DAMP_STILL
@@ -1926,26 +1867,27 @@ class NODEMAP_OT_navigate(Operator):
                 # Pinned against the map border: forward the whole drag delta so the
                 # editor view keeps sliding while the indicator stays put.
                 self._redirect_to_view2d(context, -dx, -dy)
-            self._mmb_drag_start = (self._mouse_x, self._mouse_y)
+            grab.start_mouse = (self._mouse_x, self._mouse_y)
             self._redraw_ui()
             return {"RUNNING_MODAL"}
-        if self._drag_start is not None:
-            dx = self._mouse_x - self._drag_start[0]
-            dy = self._mouse_y - self._drag_start[1]
-            if abs(dx) > 2 or abs(dy) > 2 or self._dragging:
-                if not self._dragging and (
+        if pan is not None and pan.payload.drag_start is not None:
+            pan_grab: MapPanGrab = pan.payload
+            dx = self._mouse_x - pan_grab.drag_start[0]
+            dy = self._mouse_y - pan_grab.drag_start[1]
+            if abs(dx) > 2 or abs(dy) > 2 or pan_grab.dragging:
+                if not pan_grab.dragging and (
                     self._anim.anim_active
                     or self._anim.frame_anim_active
                     or self._anim.zoom_anim_active
                     or self._anim.editor_anim_active
                 ):
                     self._anim.cancel_smooth(context)
-                self._dragging = True
-                if self._was_in_minimap:
+                pan_grab.dragging = True
+                if pan_grab.was_in_minimap:
                     state.interaction.pressed = True
                     smooth = self._anim._animations_enabled(context)
                     self._pan_view(context, dx, dy, smooth)
-                    self._drag_start = (self._mouse_x, self._mouse_y)
+                    pan_grab.drag_start = (self._mouse_x, self._mouse_y)
             return {"RUNNING_MODAL"}
         if in_minimap:
             return {"RUNNING_MODAL"}
@@ -1954,6 +1896,26 @@ class NODEMAP_OT_navigate(Operator):
     def _handle_wheel(self, context: Context, event: Event) -> set[str]:
         """Scroll the type list, the chip row, or the minimap zoom from the wheel."""
         state, addon, settings, in_minimap = self._minimap_event_context(context)
+        if (
+            in_minimap
+            and event.ctrl
+            and not event.shift
+            and not state.list.search_focused
+            and state.list.h_scroll_max > 0
+            and _in_list_view(self._mouse_x, self._mouse_y, state)
+        ):
+            # Ctrl+wheel over the type-list rows scrolls them horizontally while
+            # the labels overflow the view width. The row pills stay put while
+            # the swatch and label glyphs move, so the hit rects need no scroll
+            # correction. Every other ctrl or shift wheel passes through to the
+            # editor zoom.
+            direction = -1 if event.type == "WHEELUPMOUSE" else 1
+            state.list.h_scroll = min(
+                max(state.list.h_scroll + direction * state.list.row_height * _ROW_WHEEL_STEP, 0.0),
+                state.list.h_scroll_max,
+            )
+            self._redraw_ui()
+            return {"RUNNING_MODAL"}
         if in_minimap and (event.ctrl or event.shift):
             return {"PASS_THROUGH"}
         if state.list.search_focused and not _over_search_zone(self._mouse_x, self._mouse_y, state):
@@ -2125,10 +2087,9 @@ class NODEMAP_OT_navigate(Operator):
             pass
         self._redraw_ui()
 
-    def _activate_armed_button(self, context: Context, settings) -> None:
-        """Release the armed minimap button; run its action when still under the cursor."""
-        button_id = self._armed_button
-        self._armed_button = None
+    def _activate_armed_button(self, context: Context, settings, gesture: GestureTarget) -> None:
+        """Run the action of a button armed on press when it is still under the cursor."""
+        button_id = gesture.id
         state = self._state
         if not button_id or state is None:
             return
@@ -2491,74 +2452,30 @@ class NODEMAP_OT_navigate(Operator):
     def _cancel_interaction(self, context: Context) -> None:
         """Abort every in-flight drag and animation without touching user data."""
         self._anim.cancel_smooth(context)
-        if self._dragging or self._drag_start is not None:
-            self._dragging = False
-            self._drag_start = None
+        pan = self._map_pan_target()
+        if pan is not None and (pan.payload.dragging or pan.payload.drag_start is not None):
             self._anim.drag_active = False
             self._anim.drag_target = [0.0, 0.0]
-        if self._mmb_dragging:
-            self._mmb_dragging = False
-            self._mmb_drag_start = None
-        if self._list_mmb_dragging:
-            self._list_mmb_dragging = False
-            self._list_mmb_drag_start = None
-        if self._marquee_dragging:
-            self._marquee_dragging = False
-            state = self._state
-            if state:
-                state.interaction.marquee_active = False
-                state.interaction.marquee_start = None
-                state.interaction.marquee_end = None
-        if self._resize_handle:
-            self._resize_handle = None
-            self._resize_start_mouse = None
-            self._resize_start_values = None
-            state = self._state
-            if state:
-                state.view.width_clamped = False
-                state.view.height_clamped = False
-                state.interaction.hovered_handle = None
-                state.interaction.resize_active = None
-        if self._list_width_dragging:
-            self._list_width_dragging = False
-            state = self._state
-            if state:
-                state.list.dragging_width = None
-                state.list.width_clamped = False
-                state.interaction.hovered_handle = None
-                state.interaction.resize_active = None
-                state.cache.invalidate_content_batches()
-        if self._moving:
-            self._moving = False
-            self._move_start_mouse = None
-            self._move_start_offset = None
-            self._snap_candidate = None
-            self._snap_dwell = 0.0
-            self._snap_last_time = 0.0
-            state = self._state
-            if state:
-                state.view.moving = False
-                state.view.snapped = False
+        self._gesture.clear_all()
+        self._search_blur_consumed = False
+        # The state fields below are only set by the gestures just cleared, so
+        # resetting them unconditionally matches the old per-flag cleanup.
+        state = self._state
+        if state:
+            state.interaction.marquee_active = False
+            state.interaction.marquee_start = None
+            state.interaction.marquee_end = None
+            state.view.width_clamped = False
+            state.view.height_clamped = False
+            state.view.moving = False
+            state.view.snapped = False
+            state.list.dragging_width = None
+            state.list.width_clamped = False
+            state.interaction.hovered_handle = None
+            state.interaction.resize_active = None
+            state.cache.invalidate_content_batches()
         context.window.cursor_modal_set("DEFAULT")
         self._last_cursor = ""
-        self._armed_button = None
-        self._list_row_pressed = None
-        self._list_child_pressed = None
-        self._list_toggle_pressed = None
-        self._list_group_edit_pressed = False
-        self._list_chip_pressed = None
-        self._list_scroll_pressed = False
-        self._list_scroll_grab = 0.0
-        self._list_h_scroll_pressed = False
-        self._list_h_scroll_grab = 0.0
-        self._map_scroll_pressed = False
-        self._map_scroll_grab = 0.0
-        self._map_h_scroll_pressed = False
-        self._map_h_scroll_grab = 0.0
-        self._list_search_pressed = False
-        self._list_search_clear_pressed = False
-        self._search_blur_consumed = False
-        self._reset_gesture()
         state = self._state
         if state:
             state.buttons.hovered_button_id = None
@@ -2659,12 +2576,16 @@ class NODEMAP_OT_navigate(Operator):
         map_x, map_y, _map_w, _map_h = state.view.rect
         offset_x = int(round((map_x - (sx + x_margin)) / ui_scale))
         offset_y = int(round((map_y - (sy + y_margin)) / ui_scale))
-        self._moving = True
-        self._move_start_mouse = (self._mouse_x, self._mouse_y)
-        self._move_start_offset = (offset_x, offset_y)
-        self._snap_candidate = None
-        self._snap_dwell = 0.0
-        self._snap_last_time = time.perf_counter()
+        self._gesture.set(
+            GestureTarget(
+                kind=GestureKind.MOVE,
+                payload=MoveGrab(
+                    start_mouse=(self._mouse_x, self._mouse_y),
+                    start_offset=(offset_x, offset_y),
+                    snap_last_time=time.perf_counter(),
+                ),
+            )
+        )
         from ..core.state import suppress_update_callbacks
 
         with suppress_update_callbacks():
@@ -2676,15 +2597,16 @@ class NODEMAP_OT_navigate(Operator):
         state.buttons.pressed_button_id = "DRAG"
         self._redraw_ui()
 
-    def _apply_move_drag(self, context: Context, state: MinimapState, settings) -> None:
+    def _apply_move_drag(self, context: Context, state: MinimapState, settings, gesture: GestureTarget) -> None:
         """Update the FREE offset from the cursor delta and snap to borders."""
+        grab: MoveGrab = gesture.payload
         ui_scale = _get_ui_scale()
         sx, sy, ex, ey = _get_safe_bounds(self._area, self._region)
         x_margin, y_margin, margin = _get_minimap_margins(self._space, "FREE", ui_scale)
-        dx = (self._mouse_x - self._move_start_mouse[0]) / ui_scale
-        dy = (self._mouse_y - self._move_start_mouse[1]) / ui_scale
-        offset_x = int(round(self._move_start_offset[0] + dx))
-        offset_y = int(round(self._move_start_offset[1] + dy))
+        dx = (self._mouse_x - grab.start_mouse[0]) / ui_scale
+        dy = (self._mouse_y - grab.start_mouse[1]) / ui_scale
+        offset_x = int(round(grab.start_offset[0] + dx))
+        offset_y = int(round(grab.start_offset[1] + dy))
 
         from ..core.state import suppress_update_callbacks
 
@@ -2713,14 +2635,14 @@ class NODEMAP_OT_navigate(Operator):
         )
 
         now = time.perf_counter()
-        if cand and cand == self._snap_candidate:
-            self._snap_dwell += (now - self._snap_last_time) * 1000.0
+        if cand and cand == grab.snap_candidate:
+            grab.snap_dwell += (now - grab.snap_last_time) * 1000.0
         else:
-            self._snap_candidate = cand
-            self._snap_dwell = 0.0
-        self._snap_last_time = now
+            grab.snap_candidate = cand
+            grab.snap_dwell = 0.0
+        grab.snap_last_time = now
 
-        snapped = cand is not None and self._snap_dwell >= DOCK_DWELL_MS
+        snapped = cand is not None and grab.snap_dwell >= DOCK_DWELL_MS
         if snapped:
             if settings.current_position != cand[2]:
                 with suppress_update_callbacks():
@@ -2735,11 +2657,11 @@ class NODEMAP_OT_navigate(Operator):
                 # Re-anchor the drag at the latching dock so releasing the snap
                 # continues from the snapped position instead of leaping back to
                 # where the drag originally started.
-                self._move_start_offset = (
+                grab.start_offset = (
                     int(round((cand[0] - (sx + x_margin)) / ui_scale)),
                     int(round((cand[1] - (sy + y_margin)) / ui_scale)),
                 )
-                self._move_start_mouse = (self._mouse_x, self._mouse_y)
+                grab.start_mouse = (self._mouse_x, self._mouse_y)
         elif settings.current_position != "FREE":
             # Not (yet) snapped: revert to the free offset position.
             with suppress_update_callbacks():
@@ -2769,30 +2691,9 @@ class NODEMAP_OT_navigate(Operator):
         self._window_ptr = context.window.as_pointer()
         self._pan_acc = [0.0, 0.0]
         self._redirect_acc = [0.0, 0.0]
-        self._armed_button = None
-        self._list_row_pressed = None
-        self._list_scroll_pressed = False
-        self._list_scroll_grab = 0.0
-        self._map_scroll_pressed = False
-        self._map_scroll_grab = 0.0
-        self._map_h_scroll_pressed = False
-        self._map_h_scroll_grab = 0.0
-        self._list_search_pressed = False
-        self._list_search_clear_pressed = False
+        self._gesture = GestureTracker()
         self._search_blur_consumed = False
-        self._context_menu_button = None
-        self._context_menu_search = False
-        self._reset_gesture()
         self._list_last_row_index = -1
-        self._list_width_dragging = False
-        self._list_width_start_x = 0
-        self._list_width_start_px = 160
-        self._moving = False
-        self._move_start_mouse = None
-        self._move_start_offset = None
-        self._snap_candidate = None
-        self._snap_dwell = 0.0
-        self._snap_last_time = 0.0
         self._anim = AnimationController(self)
         _minimap_window_operators[self._window_ptr] = self
         context.window_manager.modal_handler_add(self)
@@ -2831,31 +2732,9 @@ class NODEMAP_OT_navigate(Operator):
             self._state.interaction.marquee_active = False
             self._state.interaction.marquee_start = None
             self._state.interaction.marquee_end = None
-        self._list_row_pressed = None
-        self._list_child_pressed = None
-        self._list_toggle_pressed = None
-        self._list_chip_pressed = None
-        self._list_scroll_pressed = False
-        self._list_scroll_grab = 0.0
-        self._map_scroll_pressed = False
-        self._map_scroll_grab = 0.0
-        self._map_h_scroll_pressed = False
-        self._map_h_scroll_grab = 0.0
-        self._list_search_pressed = False
-        self._list_search_clear_pressed = False
+        self._gesture.clear_all()
         self._search_blur_consumed = False
-        self._context_menu_button = None
-        self._context_menu_search = False
-        self._reset_gesture()
         self._list_last_row_index = -1
-        self._list_width_dragging = False
-        self._marquee_dragging = False
-        self._moving = False
-        self._move_start_mouse = None
-        self._move_start_offset = None
-        self._snap_candidate = None
-        self._snap_dwell = 0.0
-        self._snap_last_time = 0.0
 
 
 class NODEMAP_OT_open_preferences(Operator):
