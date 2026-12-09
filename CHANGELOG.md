@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [2.5.0] - 2026-12-09
 
 ### Added
 - Dragging in the node list draws a marquee box that selects the rows it covers; hold Shift to add to the selection and Ctrl to remove what the box covers
