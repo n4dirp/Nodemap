@@ -554,7 +554,7 @@ class NODEMAP_PG_settings(PropertyGroup):
     show_node_labels: BoolProperty(
         name="Show Node Labels",
         description="Display labels inside minimap nodes",
-        default=True,
+        default=False,
         update=_update_invalidate_all,
     )
 
@@ -575,7 +575,7 @@ class NODEMAP_PG_settings(PropertyGroup):
     show_frame_labels: BoolProperty(
         name="Show Frame Labels",
         description="Display labels above frame nodes in the minimap",
-        default=True,
+        default=False,
         update=_update_invalidate_all,
     )
 

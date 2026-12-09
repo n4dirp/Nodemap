@@ -637,8 +637,19 @@ def _draw_viewport_overlay(
     if hole_width > 0 and hole_height > 0:
         outline_color = _alpha_mul(colors["active_view_color"], master_alpha)
         border_width = 1.5 * ui_scale
-
-        _draw_rounded_rect_border(view_x, view_y, view_w, view_h, node_roundness, outline_color, border_width, mvp=mvp)
+        roundness = node_roundness * 0.75
+        inset = 0.75 * ui_scale
+        _draw_rounded_rect_border(
+            view_x - inset,
+            view_y - inset,
+            view_w + inset * 2,
+            view_h + inset * 2,
+            roundness,
+            _alpha_mul(colors["background"], 0.5 * master_alpha),
+            border_width * 2,
+            mvp=mvp,
+        )
+        _draw_rounded_rect_border(view_x, view_y, view_w, view_h, roundness, outline_color, border_width, mvp=mvp)
 
 
 def _node_count_text(node_count: int, selected_count: int, matched_count: int | None = None) -> str:
