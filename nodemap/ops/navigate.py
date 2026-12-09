@@ -1166,6 +1166,11 @@ class NODEMAP_OT_navigate(Operator):
         if self._consume_search_blur_press(context, state):
             return {"RUNNING_MODAL"}
         if not in_minimap:
+            # A press in the editor can change the node selection, which
+            # only adjusts flags that never tag the depsgraph. Drop the
+            # cached snapshot so the draw that follows re-reads the tree
+            # and the minimap and type list repaint the new selection.
+            state.request_immediate_compile()
             return {"PASS_THROUGH"}
         self._anim.cancel_smooth(context)
         # Move-grip drag: reposition the whole minimap freely.

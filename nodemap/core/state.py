@@ -275,6 +275,9 @@ class SharedTreeCache:
     pending_immediate: bool = False
     pending_settle_flush: bool = False
     force_immediate: bool = False
+    # True while a node gesture (box select, move, link) holds the snapshot.
+    # The transition back to False invalidates the frozen read.
+    gesture_active: bool = False
     # Cached snapshot result, so a redraw that follows no file change does not
     # re-read the tree. The dirty flag is set by a depsgraph handler; the
     # fallback window bounds how long a missed change can go unnoticed.
@@ -582,6 +585,12 @@ def _schedule_settle(
     def _settle_tick():
         if _blocking_modal_active():
             return INTERACTION_POLL_SECS
+        if shared.gesture_active:
+            # The gesture ended before a draw could notice. Its selection
+            # edits never tag the depsgraph, so the snapshot frozen for the
+            # gesture is stale; re-read it before this flush compiles.
+            shared.gesture_active = False
+            shared.snapshot_dirty = True
         shared.pending_timer = None
         shared.pending_flush = None
         flush()
@@ -599,11 +608,13 @@ def _cleanup_shared_tree_caches() -> None:
     _shared_tree_caches.clear()
 
 
+@persistent
 def _mark_snapshots_dirty(scene, depsgraph) -> None:
     """Flag every shared tree cache so its next draw re-reads the node tree.
 
     Node edits (positions, labels, colors, links) all tag the depsgraph, so one
     handler covers the whole set instead of subscribing to each property.
+    Persistent so a file load does not drop it before it can run.
     """
     for shared in _shared_tree_caches.values():
         shared.snapshot_dirty = True

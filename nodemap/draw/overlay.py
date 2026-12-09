@@ -946,6 +946,15 @@ def draw_minimap() -> None:
     # the O(nodes + links) walk and the compile it would schedule stay off the
     # drag path; the settle flush reads the final state once the gesture ends.
     interaction_active = _blocking_modal_active()
+    # A node gesture freezes the snapshot while it runs, and the selection
+    # toggles inside one (a box select, in particular) never tag the
+    # depsgraph. When the gesture ends, drop the frozen read so this draw
+    # sees the final selection instead of holding the pre-gesture one until
+    # the fallback window expires.
+    if shared.gesture_active and not interaction_active:
+        shared.snapshot_dirty = True
+        shared.force_immediate = True
+    shared.gesture_active = interaction_active
     if interaction_active and shared.snapshot is not None:
         current_fingerprint, raw_bounds, node_count, selected_bounds, selected_count = shared.snapshot
     else:

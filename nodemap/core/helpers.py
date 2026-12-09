@@ -406,7 +406,9 @@ def _get_tree_snapshot(
     """Return ``(fingerprint, raw bounds, node count, selected_bounds, selected count)``.
 
     The fingerprint includes an order-independent link endpoint signature, so
-    rewires that keep the link count stable still invalidate the compile. The
+    rewires that keep the link count stable still invalidate the compile, and
+    an order-independent selection signature, so a different selected set with
+    the same count invalidates it as well. The
     counts cover every node in the tree, including frames and reroutes. The
     width and height slots carry the drawn dimensions, so an edit that resizes a
     node body without moving it (a collapsed node panel) recompiles as well.
@@ -427,6 +429,7 @@ def _get_tree_snapshot(
     mute_sum = 0
     hide_sum = 0
     select_sum = 0
+    select_sig = 0
     label_sum = 0
     color_sum = 0
 
@@ -476,6 +479,7 @@ def _get_tree_snapshot(
 
         if include_selection and node.select:
             select_sum += 1
+            select_sig += hash(node.name)
             if node_x < sel_min_x:
                 sel_min_x = node_x
             if node_x + bounds_w > sel_max_x:
@@ -535,6 +539,7 @@ def _get_tree_snapshot(
         label_sum,
         color_sum,
         link_sum,
+        select_sig,
     )
     bounds = (min_x, min_y, max_x, max_y) if min_x != float("inf") else (0.0, 0.0, 200.0, 200.0)
     selected_bounds = (sel_min_x, sel_min_y, sel_max_x, sel_max_y) if sel_min_x != float("inf") else None
