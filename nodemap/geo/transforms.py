@@ -484,6 +484,20 @@ def _get_minimap_transform(
     return map_anchor_x, map_anchor_y, scale, tree_center_x, tree_center_y
 
 
+def _viewport_map_rect(
+    visible: tuple[float, float, float, float],
+    transform: tuple[float, float, float, float, float],
+) -> tuple[int, int, int, int]:
+    """Project the editor viewport rect into minimap space."""
+    map_anchor_x, map_anchor_y, scale, tree_center_x, tree_center_y = transform
+    return (
+        round(map_anchor_x + (visible[0] - tree_center_x) * scale),
+        round(map_anchor_y + (visible[1] - tree_center_y) * scale),
+        round(max((visible[2] - visible[0]) * scale, 1.0)),
+        round(max((visible[3] - visible[1]) * scale, 1.0)),
+    )
+
+
 def _tree_from_region(
     region_x: int, region_y: int, transform: tuple[float, float, float, float, float]
 ) -> tuple[float, float] | None:

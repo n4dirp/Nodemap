@@ -61,6 +61,7 @@ from ..geo.transforms import (
     _map_settled_size,
     _min_map_height,
     _refit_framed_view,
+    _viewport_map_rect,
 )
 from . import content_draw
 from .batch_build import _ensure_minimap_batches
@@ -172,19 +173,10 @@ def _compute_minimap_rect(
     padding = CONTENT_PADDING * ui_scale
 
     if corner in CORNER_POSITIONS:
-        match corner:
-            case "TOP_RIGHT":
-                map_x = safe_x_max - map_w - x_margin
-                map_y = safe_y_max - map_h - y_margin
-            case "TOP_LEFT":
-                map_x = safe_x_min + x_margin
-                map_y = safe_y_max - map_h - y_margin
-            case "BOTTOM_RIGHT":
-                map_x = safe_x_max - map_w - x_margin
-                map_y = safe_y_min + y_margin
-            case "BOTTOM_LEFT":
-                map_x = safe_x_min + x_margin
-                map_y = safe_y_min + y_margin
+        right = corner in ("TOP_RIGHT", "BOTTOM_RIGHT")
+        top = corner in ("TOP_LEFT", "TOP_RIGHT")
+        map_x = safe_x_max - map_w - x_margin if right else safe_x_min + x_margin
+        map_y = safe_y_max - map_h - y_margin if top else safe_y_min + y_margin
     elif corner in BORDER_POSITIONS:
         map_x, map_y = _dock_to_border(
             corner, safe_x_min, safe_y_min, safe_x_max, safe_y_max, map_w, map_h, x_margin, y_margin, margin
@@ -234,77 +226,63 @@ def _compute_minimap_rect(
     return map_x, map_y, map_w, map_h, padding, y_margin
 
 
-# Map border sides facing each dock *position*: edges map to a single side,
-# corners to the two adjacent sides, and free positioning to no sides.
-_SNAP_SIDES: dict[str, frozenset[str]] = {
-    "TOP_LEFT": frozenset({"top", "left"}),
-    "TOP_RIGHT": frozenset({"top", "right"}),
-    "BOTTOM_LEFT": frozenset({"bottom", "left"}),
-    "BOTTOM_RIGHT": frozenset({"bottom", "right"}),
-    "TOP_BORDER": frozenset({"top"}),
-    "BOTTOM_BORDER": frozenset({"bottom"}),
-    "LEFT_BORDER": frozenset({"left"}),
-    "RIGHT_BORDER": frozenset({"right"}),
-}
+# Dock *positions* are named after the border side they face, so the sides a
+# position highlights fall out of its identifier: ``TOP_LEFT`` and ``TOP_BORDER``
+# share the ``top`` token, and ``FREE`` carries none. An unknown or renamed
+# position therefore degrades to no highlight instead of to a wrong one.
+_SIDE_TOKENS = ("TOP", "BOTTOM", "LEFT", "RIGHT")
 
 
 def _snap_sides_for(position: str) -> frozenset[str]:
     """Return the map border sides facing the given dock *position*."""
-    return _SNAP_SIDES.get(position, frozenset())
+    return frozenset(token.lower() for token in position.split("_") if token in _SIDE_TOKENS)
 
 
-def _setup_scissor(
-    map_x: float, map_y: float, map_w: float, map_h: float
-) -> tuple[bool, bool, tuple[int, int, int, int]]:
+def _setup_scissor(map_x: float, map_y: float, map_w: float, map_h: float) -> tuple[bool, tuple[int, ...]] | None:
     """Enable scissor test to clip content to the node content area.
 
     ``map_*`` is the content rect (the same one ``_draw_content_outline``
     strokes), not the whole panel, so nodes, wires, and the viewport marker
-    never bleed into the chrome zones. Return ``(success, was_active,
-    old_rect)`` for restoring later.
+    never bleed into the chrome zones. Return the previous test state for
+    ``_teardown_scissor``, or None when the test was left alone.
     """
     if map_w <= 2.0 or map_h <= 2.0:
         # Degenerate content rect: leave the test alone rather than clipping
         # everything away.
-        return False, False, (0, 0, 0, 0)
+        return None
 
-    scissor_saved = (False, (0, 0, 0, 0))
     try:
-        scissor_was_active = gpu.state.scissor_test_get()
-        scissor_saved = (scissor_was_active, gpu.state.scissor_get() if scissor_was_active else (0, 0, 0, 0))
+        was_active = bool(gpu.state.scissor_test_get())
+        old_rect = tuple(gpu.state.scissor_get()) if was_active else (0, 0, 0, 0)
     except Exception:
-        pass
+        # An unreadable prior state still allows clipping; teardown then just
+        # disables the test instead of restoring a rect.
+        was_active, old_rect = False, (0, 0, 0, 0)
 
     try:
         # Set rect first — scissor_set marks framebuffer dirty on OpenGL,
         # ensuring the subsequent scissor_test_set flush takes effect.
         gpu.state.scissor_set(int(map_x + 1), int(map_y + 1), int(map_w - 2), int(map_h - 2))
         gpu.state.scissor_test_set(True)
-        scissor_was_active, scissor_old_rect = scissor_saved
-        return True, scissor_was_active, scissor_old_rect
     except Exception:
-        return False, False, (0, 0, 0, 0)
+        return None
+    return was_active, old_rect
 
 
-def _teardown_scissor(saved_state: tuple[bool, bool, tuple[int, int, int, int]]) -> None:
+def _teardown_scissor(saved_state: tuple[bool, tuple[int, ...]] | None) -> None:
     """Restore scissor test to its original state before _setup_scissor.
 
     Workaround for Blender bugs #113310 / #139646: scissor_set marks the
     framebuffer dirty — call it *before* scissor_test_set so the state
     flush actually reaches the GL driver on OpenGL.
     """
-    scissor_success, scissor_was_active, scissor_old_rect = saved_state
-    if not scissor_success:
+    if saved_state is None:
         return
+    was_active, old_rect = saved_state
+    rect = old_rect if was_active else (0, 0, 65535, 65535)
     try:
-        if scissor_was_active:
-            gpu.state.scissor_set(
-                int(scissor_old_rect[0]), int(scissor_old_rect[1]), int(scissor_old_rect[2]), int(scissor_old_rect[3])
-            )
-            gpu.state.scissor_test_set(True)
-        else:
-            gpu.state.scissor_set(0, 0, 65535, 65535)
-            gpu.state.scissor_test_set(False)
+        gpu.state.scissor_set(int(rect[0]), int(rect[1]), int(rect[2]), int(rect[3]))
+        gpu.state.scissor_test_set(was_active)
     except Exception:
         try:
             gpu.state.scissor_set(0, 0, 65535, 65535)
@@ -597,35 +575,20 @@ def _draw_resize_handles(
 
 def _draw_viewport_overlay(
     settings,
-    space,
-    region,
     map_x: float,
     map_y: float,
     map_w: float,
     map_h: float,
-    map_anchor_x: float,
-    map_anchor_y: float,
-    scale: float,
-    tree_center_x: float,
-    tree_center_y: float,
+    view_rect: tuple[int, int, int, int],
     colors: dict,
     master_alpha: float,
     panel_roundness: float,
     ui_scale: float,
     scissor_active: bool,
-    visible: tuple[float, float, float, float] | None = None,
     mvp: Any = None,
 ) -> None:
     """Draw the viewport rect outline and optional darkened overlay."""
-    if visible is None:
-        visible = _get_visible_rect(space, region)
-    if not visible:
-        return
-
-    view_x = round(map_anchor_x + (visible[0] - tree_center_x) * scale)
-    view_y = round(map_anchor_y + (visible[1] - tree_center_y) * scale)
-    view_w = round(max((visible[2] - visible[0]) * scale, 1.0))
-    view_h = round(max((visible[3] - visible[1]) * scale, 1.0))
+    view_x, view_y, view_w, view_h = view_rect
 
     view_left = max(view_x, map_x)
     view_bottom = max(view_y, map_y)
@@ -1001,6 +964,10 @@ def draw_minimap() -> None:
     colors = _get_node_editor_theme_colors()
     master_alpha = settings.opacity
     corner = settings.current_position
+    try:
+        area_ptr = context.area.as_pointer()
+    except (AttributeError, ReferenceError):
+        area_ptr = None
 
     # An interaction that moved the view since the last frame becomes the new
     # framing target, then the type-list extent advances against the panel size
@@ -1034,10 +1001,6 @@ def draw_minimap() -> None:
     # Resolve button auto-hide before the content rect so the reserve and the
     # painted chrome agree on the same frame: hiding the buttons collapses the
     # reserved strip, and restoring them brings it back.
-    try:
-        area_ptr = context.area.as_pointer()
-    except (AttributeError, ReferenceError):
-        area_ptr = None
     _sync_button_auto_hide(settings, state, area_ptr)
 
     state.view.rect = (map_x, map_y, map_w, map_h)
@@ -1106,11 +1069,6 @@ def draw_minimap() -> None:
             # No saved framing — frame the whole tree for the new tree.
             from ..geo.framing import _compute_frame_all_rect
 
-            area_ptr = None
-            try:
-                area_ptr = bpy.context.area.as_pointer()
-            except (AttributeError, ReferenceError):
-                pass
             saved_rect = _compute_frame_all_rect(space, region, area_ptr)
             whole_tree = True
         else:
@@ -1142,25 +1100,25 @@ def draw_minimap() -> None:
     # timer holds and polls instead of firing, so no compile lands mid-drag.
     old_fingerprint = shared.fingerprint
     delay = settings.debounce_delay
+    # Built once per frame and shared by both arming branches below. The
+    # closure costs one object against the draws that follow it, and keeps the
+    # ten captured arguments in a single place.
+    settle_flush = _make_settle_flush(
+        shared,
+        node_tree,
+        colors,
+        settings,
+        master_alpha,
+        ui_scale,
+        include_selection,
+        include_labels,
+        include_color,
+    )
     if interaction_active:
         # Hold the refresh for the whole gesture. The poll re-reads the tree
         # once the modal ends, so the drag never pays for a compile.
         if shared.pending_timer is None:
-            _schedule_settle(
-                shared,
-                _make_settle_flush(
-                    shared,
-                    node_tree,
-                    colors,
-                    settings,
-                    master_alpha,
-                    ui_scale,
-                    include_selection,
-                    include_labels,
-                    include_color,
-                ),
-                delay,
-            )
+            _schedule_settle(shared, settle_flush, delay)
             shared.pending_fingerprint = current_fingerprint
             shared.pending_immediate = False
         shared.force_immediate = False
@@ -1191,22 +1149,7 @@ def draw_minimap() -> None:
                 # so the compile fires on the next event loop iteration.
                 rearm = True
         if rearm:
-            _schedule_settle(
-                shared,
-                _make_settle_flush(
-                    shared,
-                    node_tree,
-                    colors,
-                    settings,
-                    master_alpha,
-                    ui_scale,
-                    include_selection,
-                    include_labels,
-                    include_color,
-                ),
-                delay,
-                want_immediate,
-            )
+            _schedule_settle(shared, settle_flush, delay, want_immediate)
             shared.pending_immediate = want_immediate
             shared.pending_fingerprint = current_fingerprint
             shared.force_immediate = False
@@ -1221,6 +1164,11 @@ def draw_minimap() -> None:
         shared.position_version += 1
     map_anchor_x, map_anchor_y, scale, tree_center_x, tree_center_y = _get_minimap_transform(
         state, space, region, visible
+    )
+    view_rect = (
+        _viewport_map_rect(visible, (map_anchor_x, map_anchor_y, scale, tree_center_x, tree_center_y))
+        if visible is not None
+        else None
     )
     state.view.map_scale = scale
     highlight_border = (
@@ -1291,13 +1239,9 @@ def draw_minimap() -> None:
     # background instead.
     inner_x, inner_y, inner_w, inner_h = content_rect
     scissor_state = _setup_scissor(inner_x, inner_y, inner_w, inner_h)
-    scissor_was_active = scissor_state[0]
 
-    if visible:
-        view_x = round(map_anchor_x + (visible[0] - tree_center_x) * scale)
-        view_y = round(map_anchor_y + (visible[1] - tree_center_y) * scale)
-        view_w = round(max((visible[2] - visible[0]) * scale, 1.0))
-        view_h = round(max((visible[3] - visible[1]) * scale, 1.0))
+    if view_rect is not None:
+        view_x, view_y, view_w, view_h = view_rect
         tint_color = _alpha_mul(colors["active_view_color"], 0.075 * master_alpha)
         _draw_filled_rounded_rect(
             view_x, view_y, view_w, view_h, colors["node_roundness"] * ui_scale, tint_color, mvp=base_mvp
@@ -1317,27 +1261,21 @@ def draw_minimap() -> None:
         highlight_border,
     )
 
-    _draw_viewport_overlay(
-        settings,
-        space,
-        region,
-        map_x,
-        map_y,
-        map_w,
-        map_h,
-        map_anchor_x,
-        map_anchor_y,
-        scale,
-        tree_center_x,
-        tree_center_y,
-        colors,
-        master_alpha,
-        panel_roundness,
-        ui_scale,
-        scissor_was_active,
-        visible=visible,
-        mvp=base_mvp,
-    )
+    if view_rect is not None:
+        _draw_viewport_overlay(
+            settings,
+            map_x,
+            map_y,
+            map_w,
+            map_h,
+            view_rect,
+            colors,
+            master_alpha,
+            panel_roundness,
+            ui_scale,
+            scissor_state is not None and scissor_state[0],
+            mvp=base_mvp,
+        )
 
     _draw_marquee(
         state,
