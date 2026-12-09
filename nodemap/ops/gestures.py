@@ -35,9 +35,11 @@ class GestureKind(StrEnum):
     CONTEXT_BUTTON = "CONTEXT_BUTTON"
     # Right button armed on the search zone; the release opens the list menu.
     CONTEXT_SEARCH = "CONTEXT_SEARCH"
-    # Type-list header row: the selection runs on press, the release is consumed.
+    # Type-list header row: the release selects the type's nodes when the cursor
+    # is still over the row.
     LIST_ROW = "LIST_ROW"
-    # Type-list child row: the selection runs on press, the release is consumed.
+    # Type-list child row: the release selects its node when the cursor is still
+    # over the row.
     LIST_CHILD = "LIST_CHILD"
     # Type-list expand toggle: the release expands or collapses the group.
     LIST_TOGGLE = "LIST_TOGGLE"

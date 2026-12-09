@@ -1122,9 +1122,10 @@ class NODEMAP_OT_navigate(Operator):
                 self._redraw_ui()
                 return {"RUNNING_MODAL"}
             case GestureKind.LIST_CHILD:
-                # The selection already ran on press; just consume the release
-                # so it does not fall through to the map click handler.
-                logger.debug("LIST release: child row %s consumed", gesture.target)
+                # The selection runs on release, so dragging off the row cancels it.
+                child_row = _list_child_at(self._mouse_x, self._mouse_y, state) if state else None
+                if child_row is not None and child_row == gesture.target:
+                    self._select_list_child(context, state, child_row, event)
                 return {"RUNNING_MODAL"}
             case GestureKind.LIST_GROUP_EDIT:
                 # The group edit already ran on press; consume the release.
@@ -1146,8 +1147,10 @@ class NODEMAP_OT_navigate(Operator):
                     self._redraw_ui()
                 return {"RUNNING_MODAL"}
             case GestureKind.LIST_ROW:
-                # The selection already ran on press; consume the release.
-                logger.debug("LIST release: header row %s consumed", gesture.id)
+                # The selection runs on release, so dragging off the row cancels it.
+                row_label = _list_row_at(self._mouse_x, self._mouse_y, state) if state else None
+                if row_label is not None and row_label == gesture.id:
+                    self._select_list_row(context, state, row_label, event)
                 return {"RUNNING_MODAL"}
             case GestureKind.RESIZE:
                 self._end_resize_drag(context, state)
@@ -1305,21 +1308,9 @@ class NODEMAP_OT_navigate(Operator):
             return {"RUNNING_MODAL"}
         child_row = _list_child_at(self._mouse_x, self._mouse_y, state)
         if child_row:
-            # Claimed only so the release is consumed by the release
-            # handler instead of the map click.
+            # Claimed so the release runs the selection and is not handed to the
+            # map click handler.
             self._gesture.set(GestureTarget(kind=GestureKind.LIST_CHILD, target=child_row))
-            label, node_name = child_row
-            logger.debug("LIST press: child row %s (type %s)", node_name, label)
-            state.request_immediate_compile()
-            if event.shift:
-                selection.apply_list_range(self, context, state, ("child", label, node_name), self._list_last_row_index)
-            elif event.ctrl:
-                selection.select_single_node(self, context, node_name, toggle=True)
-            else:
-                selection.select_single_node(self, context, node_name)
-                key = ("child", label, node_name)
-                self._list_last_row_index = state.list.visible_row_index_map.get(key, -1)
-                state.list.arrow_key = key
             return {"RUNNING_MODAL"}
         row_label = _list_row_at(self._mouse_x, self._mouse_y, state)
         if row_label:
@@ -1327,21 +1318,56 @@ class NODEMAP_OT_navigate(Operator):
             if toggle_rect and _in_rect(self._mouse_x, self._mouse_y, toggle_rect):
                 self._gesture.set(GestureTarget(kind=GestureKind.LIST_TOGGLE, id=row_label))
             else:
-                # Claimed only so the release is consumed by the release
-                # handler instead of the map click.
+                # Claimed so the release runs the selection instead of the map click.
                 self._gesture.set(GestureTarget(kind=GestureKind.LIST_ROW, id=row_label))
-                logger.debug("LIST press: header row %s", row_label)
-                state.request_immediate_compile()
-                if event.shift:
-                    selection.apply_list_range(self, context, state, ("header", row_label), self._list_last_row_index)
-                elif event.ctrl:
-                    selection.select_type_nodes(self, context, row_label, toggle=True)
-                else:
-                    selection.select_type_nodes(self, context, row_label)
-                    key = ("header", row_label)
-                    self._list_last_row_index = state.list.visible_row_index_map.get(key, -1)
-                    state.list.arrow_key = key
         return {"RUNNING_MODAL"}
+
+    def _select_list_child(
+        self, context: Context, state: MinimapState, child_row: tuple[str, str], event: Event, frame_view: bool = False
+    ) -> None:
+        """Select the node of a type-list child row and optionally frame it in the editor."""
+        label, node_name = child_row
+        state.request_immediate_compile()
+        if event.shift:
+            selection.apply_list_range(self, context, state, ("child", label, node_name), self._list_last_row_index)
+        elif event.ctrl:
+            selection.select_single_node(self, context, node_name, toggle=True)
+        else:
+            selection.select_single_node(self, context, node_name)
+            key = ("child", label, node_name)
+            self._list_last_row_index = state.list.visible_row_index_map.get(key, -1)
+            state.list.arrow_key = key
+        if frame_view:
+            self._frame_list_selection(context, event)
+
+    def _select_list_row(
+        self, context: Context, state: MinimapState, row_label: str, event: Event, frame_view: bool = False
+    ) -> None:
+        """Select every node of a type-list type row and optionally frame them in the editor."""
+        state.request_immediate_compile()
+        if event.shift:
+            selection.apply_list_range(self, context, state, ("header", row_label), self._list_last_row_index)
+        elif event.ctrl:
+            selection.select_type_nodes(self, context, row_label, toggle=True)
+        else:
+            selection.select_type_nodes(self, context, row_label)
+            key = ("header", row_label)
+            self._list_last_row_index = state.list.visible_row_index_map.get(key, -1)
+            state.list.arrow_key = key
+        if frame_view:
+            self._frame_list_selection(context, event)
+
+    def _frame_list_selection(self, context: Context, event: Event) -> None:
+        """Frame the type-list selection in the editor, unless a modifier kept it in place."""
+        if event.shift or event.ctrl:
+            return
+        if self._anim.view_selected_animated(context):
+            return
+        try:
+            with self._override_ctx(context):
+                bpy.ops.node.view_selected()
+        except RuntimeError:
+            pass
 
     def _handle_right_mouse(self, context: Context, event: Event) -> set[str]:
         """Handle right-button press and release: context menus, group edit, and pan."""
@@ -1393,26 +1419,10 @@ class NODEMAP_OT_navigate(Operator):
                 return {"RUNNING_MODAL"}
             child_row = _list_child_at(self._mouse_x, self._mouse_y, state)
             if child_row:
-                child_label, node_name = child_row
-                state.request_immediate_compile()
-                if event.shift:
-                    selection.apply_list_range(
-                        self, context, state, ("child", child_label, node_name), self._list_last_row_index
-                    )
-                elif event.ctrl:
-                    selection.select_single_node(self, context, node_name, toggle=True)
-                else:
-                    selection.select_single_node(self, context, node_name)
-                    key = ("child", child_label, node_name)
-                    self._list_last_row_index = state.list.visible_row_index_map.get(key, -1)
-                    state.list.arrow_key = key
-                if not (event.shift or event.ctrl):
-                    if not self._anim.view_selected_animated(context):
-                        try:
-                            with self._override_ctx(context):
-                                bpy.ops.node.view_selected()
-                        except RuntimeError:
-                            pass
+                # Claimed so the release runs the selection instead of the map pan.
+                self._gesture.set(
+                    GestureTarget(kind=GestureKind.LIST_CHILD, button=GestureButton.RIGHT, target=child_row)
+                )
                 return {"RUNNING_MODAL"}
             row_label = _list_row_at(self._mouse_x, self._mouse_y, state)
             if row_label:
@@ -1426,23 +1436,8 @@ class NODEMAP_OT_navigate(Operator):
                     state.request_immediate_compile()
                     self._redraw_ui()
                     return {"RUNNING_MODAL"}
-                state.request_immediate_compile()
-                if event.shift:
-                    selection.apply_list_range(self, context, state, ("header", row_label), self._list_last_row_index)
-                elif event.ctrl:
-                    selection.select_type_nodes(self, context, row_label, toggle=True)
-                else:
-                    selection.select_type_nodes(self, context, row_label)
-                    key = ("header", row_label)
-                    self._list_last_row_index = state.list.visible_row_index_map.get(key, -1)
-                    state.list.arrow_key = key
-                if not (event.shift or event.ctrl):
-                    if not self._anim.view_selected_animated(context):
-                        try:
-                            with self._override_ctx(context):
-                                bpy.ops.node.view_selected()
-                        except RuntimeError:
-                            pass
+                # Claimed so the release runs the selection instead of the map pan.
+                self._gesture.set(GestureTarget(kind=GestureKind.LIST_ROW, button=GestureButton.RIGHT, id=row_label))
             return {"RUNNING_MODAL"}
         if addon:
             resize_handle = self._get_handle_at(context, event)
@@ -1479,6 +1474,17 @@ class NODEMAP_OT_navigate(Operator):
                     or _frame_button_at(self._mouse_x, self._mouse_y, state) == "LIST"
                 ):
                     self._open_button_context_menu(context)
+                return {"RUNNING_MODAL"}
+            case GestureKind.LIST_CHILD:
+                # The right click selects on release and frames the result.
+                child_row = _list_child_at(self._mouse_x, self._mouse_y, state) if state else None
+                if child_row is not None and child_row == gesture.target:
+                    self._select_list_child(context, state, child_row, event, frame_view=True)
+                return {"RUNNING_MODAL"}
+            case GestureKind.LIST_ROW:
+                row_label = _list_row_at(self._mouse_x, self._mouse_y, state) if state else None
+                if row_label is not None and row_label == gesture.id:
+                    self._select_list_row(context, state, row_label, event, frame_view=True)
                 return {"RUNNING_MODAL"}
             case GestureKind.LIST_WIDTH:
                 self._end_list_width_drag(context, state)
