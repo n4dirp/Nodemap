@@ -1355,6 +1355,10 @@ class NODEMAP_OT_navigate(Operator):
         row_label = _list_row_at(self._mouse_x, self._mouse_y, state)
         if row_label is not None:
             self._select_list_row(context, state, row_label, event)
+            self._redraw_ui()
+            return
+        # Empty list space clears the selection, like a click on empty editor space.
+        selection.deselect_all_nodes(self, context, state)
         self._redraw_ui()
 
     def _select_list_child(

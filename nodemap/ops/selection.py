@@ -965,6 +965,24 @@ def _set_node_selection(node_tree, names: set[str], selected: bool) -> None:
             node.select = selected
 
 
+def deselect_all_nodes(op: NODEMAP_OT_navigate, context: Context, state: MinimapState) -> None:
+    """Clear the node selection and the type list's range anchor.
+
+    The native pick keeps Blender's own deselect path, and the anchor goes with
+    it so a later Shift-click starts a fresh range instead of growing out of a
+    row that is no longer selected.
+    """
+    space = op._space
+    if not space or space.type != "NODE_EDITOR" or not space.edit_tree:
+        return
+    try:
+        with op._override_ctx(context):
+            bpy.ops.node.select_all(action="DESELECT")
+    except RuntimeError:
+        pass
+    state.list.arrow_key = None
+
+
 def select_list_marquee(
     op: NODEMAP_OT_navigate,
     context: Context,
@@ -993,10 +1011,6 @@ def select_list_marquee(
         op._redraw_ui()
         return
     if mode == _MARQUEE_REPLACE:
-        try:
-            with op._override_ctx(context):
-                bpy.ops.node.select_all(action="DESELECT")
-        except RuntimeError:
-            pass
+        deselect_all_nodes(op, context, state)
     _set_node_selection(node_tree, covered, True)
     op._redraw_ui()

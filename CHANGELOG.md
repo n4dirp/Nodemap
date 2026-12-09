@@ -4,6 +4,7 @@
 
 ### Added
 - Dragging in the node list draws a marquee box that selects the rows it covers; hold Shift to add to the selection and Ctrl to remove what the box covers
+- Clicking empty space in the node list deselects everything
 - Ctrl+Wheel over the type list scrolls the rows horizontally when node labels are wider than the list
 
 ### Fixed
