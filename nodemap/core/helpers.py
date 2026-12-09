@@ -244,6 +244,11 @@ def clamp_free_rect(
     return min(max(x, min_x), max_x), min(max(y, min_y), max_y)
 
 
+def marquee_rect(start: tuple[int, int], end: tuple[int, int]) -> tuple[float, float, float, float]:
+    """Return the drag box between two region-pixel points as an ``(x, y, w, h)`` rect."""
+    return (min(start[0], end[0]), min(start[1], end[1]), abs(end[0] - start[0]), abs(end[1] - start[1]))
+
+
 def _get_minimap_margins(space, corner: str, ui_scale: float) -> tuple[float, float, float]:
     """Return ``(x_margin, y_margin, margin_bottom)`` based on corner and visible UI elements.
 

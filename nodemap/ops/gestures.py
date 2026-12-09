@@ -35,11 +35,11 @@ class GestureKind(StrEnum):
     CONTEXT_BUTTON = "CONTEXT_BUTTON"
     # Right button armed on the search zone; the release opens the list menu.
     CONTEXT_SEARCH = "CONTEXT_SEARCH"
-    # Type-list header row: the release selects the type's nodes when the cursor
-    # is still over the row.
+    # Type-list header row: the right button selects the type's nodes on release
+    # when the cursor is still over the row.
     LIST_ROW = "LIST_ROW"
-    # Type-list child row: the release selects its node when the cursor is still
-    # over the row.
+    # Type-list child row: the right button selects its node on release when the
+    # cursor is still over the row.
     LIST_CHILD = "LIST_CHILD"
     # Type-list expand toggle: the release expands or collapses the group.
     LIST_TOGGLE = "LIST_TOGGLE"
@@ -55,6 +55,10 @@ class GestureKind(StrEnum):
     LIST_SEARCH_CLEAR = "LIST_SEARCH_CLEAR"
     # Type-list vertical scrollbar thumb drag.
     LIST_SCROLL = "LIST_SCROLL"
+    # Type-list row viewport: the press anchors a drag box that selects the rows
+    # it covers once the cursor passes the drag threshold, and stays a plain row
+    # click below it.
+    LIST_MARQUEE = "LIST_MARQUEE"
     # Type-list horizontal scrollbar thumb drag.
     LIST_H_SCROLL = "LIST_H_SCROLL"
     # Minimap vertical scrollbar thumb drag.
@@ -119,6 +123,19 @@ class MoveGrab:
 
 
 @dataclass
+class ListMarqueeGrab:
+    """Payload for a type-list marquee drag: its anchor and whether the box runs.
+
+    The drag only tracks the box; the selection is applied once on release. The
+    box stays a pending click until ``active`` flips past the drag threshold, so
+    a click on a row never turns into an accidental drag selection.
+    """
+
+    start_mouse: tuple[int, int] = (0, 0)
+    active: bool = False
+
+
+@dataclass
 class MiddleGrab:
     """Payload for a middle-drag pan or list scroll: the last cursor anchor."""
 
@@ -156,6 +173,7 @@ _MARQUEE_MODES: frozenset[str] = frozenset({"FRAME_RECT", "FRAME_RECT_EDITOR"})
 # cursor-left-the-editor cleanup that drops press-armed kinds.
 _HELD_KINDS: frozenset[GestureKind] = frozenset(
     {
+        GestureKind.LIST_MARQUEE,
         GestureKind.LIST_SCROLL,
         GestureKind.LIST_H_SCROLL,
         GestureKind.MAP_SCROLL,

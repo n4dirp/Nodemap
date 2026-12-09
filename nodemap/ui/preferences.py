@@ -685,10 +685,7 @@ class NODEMAP_PG_settings(PropertyGroup):
 
     show_type_list: BoolProperty(
         name="Type List",
-        description=(
-            "Show an interactive node-type list beside the map; "
-            "hovering a row highlights those nodes, clicking selects them"
-        ),
+        description=("Show an interactive node-type list beside the map"),
         default=False,
         update=_update_invalidate_all,
     )

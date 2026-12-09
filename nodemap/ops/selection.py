@@ -910,3 +910,93 @@ def focus_list_on_active_node(op: NODEMAP_OT_navigate, context: Context) -> None
 
     if changed:
         op._redraw_ui()
+
+
+# Marquee modes: what the box does to the selection it meets.
+_MARQUEE_REPLACE = "REPLACE"
+_MARQUEE_ADD = "ADD"
+_MARQUEE_SUBTRACT = "SUBTRACT"
+
+
+def list_marquee_mode(shift: bool, ctrl: bool) -> str:
+    """Return the marquee mode the click modifiers ask for.
+
+    A plain drag owns the selection, Shift adds to it, and Ctrl removes what the
+    box covers.
+    """
+    if ctrl:
+        return _MARQUEE_SUBTRACT
+    if shift:
+        return _MARQUEE_ADD
+    return _MARQUEE_REPLACE
+
+
+def _rects_overlap(ax: float, ay: float, aw: float, ah: float, bx: float, by: float, bw: float, bh: float) -> bool:
+    """Return True when two ``(x, y, w, h)`` rects share any area."""
+    return ax < bx + bw and bx < ax + aw and ay < by + bh and by < ay + ah
+
+
+def _marquee_node_names(state: MinimapState, rect: tuple[float, float, float, float], settings) -> set[str]:
+    """Return the node names of the type-list rows the region-pixel rect covers.
+
+    A header row contributes every node its type currently lists, so the box
+    selects the same set a click on that row would; a child row contributes its
+    own node.
+    """
+    rect_x, rect_y, rect_w, rect_h = rect
+    names: set[str] = set()
+    labels: list[str] = []
+    for row_x, row_y, row_w, row_h, label in state.list.row_rects:
+        if _rects_overlap(rect_x, rect_y, rect_w, rect_h, row_x, row_y, row_w, row_h):
+            labels.append(label)
+    for node_x, node_y, node_w, node_h, _label, node_name in state.list.node_rects:
+        if _rects_overlap(rect_x, rect_y, rect_w, rect_h, node_x, node_y, node_w, node_h):
+            names.add(node_name)
+    for label in labels:
+        names.update(_visible_type_names(state, label, settings))
+    return names
+
+
+def _set_node_selection(node_tree, names: set[str], selected: bool) -> None:
+    """Assign ``select`` on every listed node, skipping the ones that are gone."""
+    for name in names:
+        node = node_tree.nodes.get(name)
+        if node is not None and node.select != selected:
+            node.select = selected
+
+
+def select_list_marquee(
+    op: NODEMAP_OT_navigate,
+    context: Context,
+    state: MinimapState,
+    rect: tuple[float, float, float, float],
+    mode: str,
+) -> None:
+    """Select the type-list rows the marquee rect covers.
+
+    The replacing mode clears the selection first and keeps only the covered
+    rows, the adding mode grows it, and the subtracting mode removes the covered
+    rows from it.
+    """
+    space = op._space
+    node_tree = space.edit_tree if space else None
+    if not node_tree:
+        return
+    addon = get_addon_preferences(context)
+    settings = addon.settings if addon else None
+    if settings is None:
+        return
+
+    covered = _marquee_node_names(state, rect, settings)
+    if mode == _MARQUEE_SUBTRACT:
+        _set_node_selection(node_tree, covered, False)
+        op._redraw_ui()
+        return
+    if mode == _MARQUEE_REPLACE:
+        try:
+            with op._override_ctx(context):
+                bpy.ops.node.select_all(action="DESELECT")
+        except RuntimeError:
+            pass
+    _set_node_selection(node_tree, covered, True)
+    op._redraw_ui()

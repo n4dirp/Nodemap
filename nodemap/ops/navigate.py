@@ -18,6 +18,7 @@ from ..core.constants import (
     INERTIA_MIN_SPEED,
     INERTIA_PAN_MIN_SPEED,
     INERTIA_PAN_VELOCITY_SCALE,
+    LIST_MARQUEE_THRESHOLD,
     MAX_FRAME_ZOOM,
     SMOOTH_DAMP_STILL,
     TYPE_LIST_FONT_ID,
@@ -35,6 +36,7 @@ from ..core.helpers import (
     _type_list_size,
     clamp_free_rect,
     get_addon_preferences,
+    marquee_rect,
     redraw_ui,
     start_list_width_animation,
 )
@@ -76,6 +78,7 @@ from .gestures import (
     GestureKind,
     GestureTarget,
     GestureTracker,
+    ListMarqueeGrab,
     ListWidthGrab,
     MapPanGrab,
     MiddleGrab,
@@ -670,9 +673,12 @@ class NODEMAP_OT_navigate(Operator):
             or self._anim.inertia_active
             or self._anim.drag_active
         )
-        # The list's middle-drag row scroll is the gesture the cursor can pull out
-        # of the zone; its scrollbar and width drags already carry state flags.
-        list_gesture = bool(middle is not None and middle.kind is GestureKind.MMB_LIST_SCROLL)
+        # The list's middle-drag row scroll and marquee drag are the gestures the
+        # cursor can pull out of the zone; its scrollbar and width drags already
+        # carry state flags.
+        list_gesture = bool(
+            (middle is not None and middle.kind is GestureKind.MMB_LIST_SCROLL) or state.list.marquee_active
+        )
         if (
             state.interaction.hovered_map_content != in_map_content
             or state.list.hovered_list_zone != in_list_view
@@ -1121,11 +1127,8 @@ class NODEMAP_OT_navigate(Operator):
                 self._activate_armed_button(context, settings, gesture)
                 self._redraw_ui()
                 return {"RUNNING_MODAL"}
-            case GestureKind.LIST_CHILD:
-                # The selection runs on release, so dragging off the row cancels it.
-                child_row = _list_child_at(self._mouse_x, self._mouse_y, state) if state else None
-                if child_row is not None and child_row == gesture.target:
-                    self._select_list_child(context, state, child_row, event)
+            case GestureKind.LIST_MARQUEE:
+                self._end_list_marquee(context, state, gesture, event)
                 return {"RUNNING_MODAL"}
             case GestureKind.LIST_GROUP_EDIT:
                 # The group edit already ran on press; consume the release.
@@ -1145,12 +1148,6 @@ class NODEMAP_OT_navigate(Operator):
                     state.cache.list_key = None
                     state.request_immediate_compile()
                     self._redraw_ui()
-                return {"RUNNING_MODAL"}
-            case GestureKind.LIST_ROW:
-                # The selection runs on release, so dragging off the row cancels it.
-                row_label = _list_row_at(self._mouse_x, self._mouse_y, state) if state else None
-                if row_label is not None and row_label == gesture.id:
-                    self._select_list_row(context, state, row_label, event)
                 return {"RUNNING_MODAL"}
             case GestureKind.RESIZE:
                 self._end_resize_drag(context, state)
@@ -1243,7 +1240,7 @@ class NODEMAP_OT_navigate(Operator):
         return self._press_map_pan(context, event, state, settings, GestureButton.LEFT)
 
     def _press_left_list(self, context: Context, event: Event, state: MinimapState) -> set[str]:
-        """Claim the left press inside the type list: chip, search, scrollbar, row, or toggle."""
+        """Claim the left press inside the type list: chip, search, scrollbar, toggle, or marquee."""
         chip_id = _list_chip_at(self._mouse_x, self._mouse_y, state)
         if chip_id:
             self._gesture.set(GestureTarget(kind=GestureKind.LIST_CHIP, id=chip_id))
@@ -1306,21 +1303,59 @@ class NODEMAP_OT_navigate(Operator):
             self._gesture.set(GestureTarget(kind=GestureKind.LIST_GROUP_EDIT, target=group_target))
             self._edit_group_node(context, group_target[1])
             return {"RUNNING_MODAL"}
-        child_row = _list_child_at(self._mouse_x, self._mouse_y, state)
-        if child_row:
-            # Claimed so the release runs the selection and is not handed to the
-            # map click handler.
-            self._gesture.set(GestureTarget(kind=GestureKind.LIST_CHILD, target=child_row))
-            return {"RUNNING_MODAL"}
         row_label = _list_row_at(self._mouse_x, self._mouse_y, state)
         if row_label:
             toggle_rect = state.list.toggle_rects.get(row_label)
             if toggle_rect and _in_rect(self._mouse_x, self._mouse_y, toggle_rect):
                 self._gesture.set(GestureTarget(kind=GestureKind.LIST_TOGGLE, id=row_label))
-            else:
-                # Claimed so the release runs the selection instead of the map click.
-                self._gesture.set(GestureTarget(kind=GestureKind.LIST_ROW, id=row_label))
+                return {"RUNNING_MODAL"}
+        # The press anchors a marquee box over the rows: dragging one out selects
+        # what the box covers on release, and a press that never travels stays a
+        # row click.
+        grab = ListMarqueeGrab(start_mouse=(self._mouse_x, self._mouse_y))
+        self._gesture.set(GestureTarget(kind=GestureKind.LIST_MARQUEE, payload=grab))
         return {"RUNNING_MODAL"}
+
+    def _update_list_marquee(self, state: MinimapState, gesture: GestureTarget) -> None:
+        """Track the type-list marquee box, which starts drawing past the drag threshold.
+
+        Only the box follows the cursor; the selection is applied once on release.
+        """
+        grab: ListMarqueeGrab = gesture.payload
+        if not grab.active:
+            travel_x = abs(self._mouse_x - grab.start_mouse[0])
+            travel_y = abs(self._mouse_y - grab.start_mouse[1])
+            if travel_x <= LIST_MARQUEE_THRESHOLD and travel_y <= LIST_MARQUEE_THRESHOLD:
+                return
+            grab.active = True
+            state.list.marquee_active = True
+        state.list.marquee_start = grab.start_mouse
+        state.list.marquee_end = (self._mouse_x, self._mouse_y)
+
+    def _end_list_marquee(self, context: Context, state: MinimapState, gesture: GestureTarget, event: Event) -> None:
+        """Finish the type-list marquee: select what the box covered, or fall back to a row click."""
+        grab: ListMarqueeGrab = gesture.payload
+        marquee_active = state.list.marquee_active
+        rect = marquee_rect(grab.start_mouse, (self._mouse_x, self._mouse_y))
+        state.list.marquee_active = False
+        state.list.marquee_start = None
+        state.list.marquee_end = None
+        state.list.list_gesture_active = False
+        if marquee_active:
+            mode = selection.list_marquee_mode(event.shift, event.ctrl)
+            selection.select_list_marquee(self, context, state, rect, mode)
+            self._redraw_ui()
+            return
+        # The press never travelled far enough to draw a box, so it selects the
+        # row under the cursor instead.
+        child_row = _list_child_at(self._mouse_x, self._mouse_y, state)
+        if child_row is not None:
+            self._select_list_child(context, state, child_row, event)
+            return
+        row_label = _list_row_at(self._mouse_x, self._mouse_y, state)
+        if row_label is not None:
+            self._select_list_row(context, state, row_label, event)
+        self._redraw_ui()
 
     def _select_list_child(
         self, context: Context, state: MinimapState, child_row: tuple[str, str], event: Event, frame_view: bool = False
@@ -1730,6 +1765,11 @@ class NODEMAP_OT_navigate(Operator):
         list_h_scroll = self._first_gesture_of(GestureKind.LIST_H_SCROLL)
         if list_h_scroll is not None and state.list.h_scrollbar.dragging:
             _apply_list_scroll_drag(self._mouse_x, self._mouse_y, list_h_scroll.payload.grab, state, horizontal=True)
+            self._redraw_ui()
+            return {"RUNNING_MODAL"}
+        list_marquee = self._first_gesture_of(GestureKind.LIST_MARQUEE)
+        if list_marquee is not None:
+            self._update_list_marquee(state, list_marquee)
             self._redraw_ui()
             return {"RUNNING_MODAL"}
         map_scroll = self._first_gesture_of(GestureKind.MAP_SCROLL)
@@ -2477,6 +2517,10 @@ class NODEMAP_OT_navigate(Operator):
             state.view.snapped = False
             state.list.dragging_width = None
             state.list.width_clamped = False
+            state.list.marquee_active = False
+            state.list.marquee_start = None
+            state.list.marquee_end = None
+            state.list.list_gesture_active = False
             state.interaction.hovered_handle = None
             state.interaction.resize_active = None
             state.cache.invalidate_content_batches()

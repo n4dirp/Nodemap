@@ -38,6 +38,7 @@ from ..core.helpers import (
     _get_type_list_width,
     _schedule_list_anim_redraw,
     _text_cap_height,
+    marquee_rect,
 )
 from ..core.list_filter import (
     _ROW_CHILD,
@@ -66,7 +67,9 @@ from ..core.theme import (
 from .batch_build import _create_quad_indices
 from .filter_chips import _draw_filter_chips, _layout_filter_chips
 from .gpu_draw import (
+    _draw_dashes,
     _draw_filled_rounded_rect,
+    _draw_filled_rounded_rect_clipped,
     _draw_rounded_rect_border,
     _draw_tinted_image,
     _get_batch_rect_border_shader,
@@ -1425,6 +1428,54 @@ def _compute_zone_geometry(
     }
 
 
+def _draw_list_marquee(
+    state: MinimapState,
+    colors: dict,
+    master_alpha: float,
+    ui_scale: float,
+    mvp: Any = None,
+) -> None:
+    """Draw the type-list marquee box while a row drag selects across the rows."""
+    start = state.list.marquee_start
+    end = state.list.marquee_end
+    clip_rect = state.list.list_view_rect
+    if not state.list.marquee_active or start is None or end is None or clip_rect is None:
+        return
+    rect_x, rect_y, rect_w, rect_h = marquee_rect(start, end)
+    if rect_w < 1 or rect_h < 1:
+        return
+    clip_x, clip_y, clip_w, clip_h = clip_rect
+    # The active-node color, so the box reads like the node editor's own pick.
+    base_color = colors["node_active"]
+    fill_color = _alpha_mul(base_color, 0.05 * master_alpha)
+    border_color = _alpha_mul(base_color, master_alpha)
+    border_width = 0.5 * ui_scale
+    dash = 4.0 * ui_scale
+
+    _draw_filled_rounded_rect_clipped(
+        rect_x, rect_y, rect_w, rect_h, 0.0, fill_color, clip_x, clip_y, clip_w, clip_h, 0.0, mvp=mvp
+    )
+    # The dashed outline follows the box clipped to the row viewport, so a drag
+    # that travels over the toolbar or out of the list keeps its border inside
+    # the rows.
+    visible_x = max(rect_x, clip_x)
+    visible_y = max(rect_y, clip_y)
+    visible_w = min(rect_x + rect_w, clip_x + clip_w) - visible_x
+    visible_h = min(rect_y + rect_h, clip_y + clip_h) - visible_y
+    if visible_w < 1 or visible_h < 1:
+        return
+    right = visible_x + visible_w
+    top = visible_y + visible_h
+    points = [
+        (visible_x, visible_y, 0.0),
+        (right - 1, visible_y, 0.0),
+        (right - 1, top - 1, 0.0),
+        (visible_x, top - 1, 0.0),
+        (visible_x, visible_y, 0.0),
+    ]
+    _draw_dashes(points, dash, dash, border_color, line_width=border_width, mvp=mvp)
+
+
 def _draw_list_fills(
     state: MinimapState,
     settings,
@@ -2318,5 +2369,6 @@ def _draw_type_list(
         except Exception:
             pass
 
+    _draw_list_marquee(state, colors, master_alpha, ui_scale, mvp=mvp)
     _draw_list_scrollbar(state, colors, master_alpha, ui_scale, geo, mvp=mvp)
     _draw_list_h_scrollbar(state, colors, master_alpha, ui_scale, geo, mvp=mvp)

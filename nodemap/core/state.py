@@ -212,10 +212,15 @@ class ListState:
     # the toolbar or the filter chips above the rows leaves it False.
     hovered_list_zone: bool = False
     # True while a list gesture is running that the cursor can drag out of the
-    # zone mid-way (the middle-drag row scroll), so the outline stays lit until
-    # the gesture ends. The scrollbar and width drags carry their own flags
-    # above and are not repeated here.
+    # zone mid-way (the middle-drag row scroll, the marquee drag), so the outline
+    # stays lit until the gesture ends. The scrollbar and width drags carry their
+    # own flags above and are not repeated here.
     list_gesture_active: bool = False
+    # Marquee drag over the rows: True once the cursor travelled far enough to
+    # draw a box, with its two corners in region pixels. Cleared on release.
+    marquee_active: bool = False
+    marquee_start: tuple[int, int] | None = None
+    marquee_end: tuple[int, int] | None = None
     hovered_type_label: str | None = None
     hovered_list_row: tuple[str, str] | None = None
     scrollbar: ScrollbarState = field(default_factory=ScrollbarState)

@@ -176,6 +176,10 @@ TYPE_LIST_ANIM_AWAIT_TIMEOUT: float = 1.0
 TYPE_LIST_MIN_LABEL_W: float = 32.0
 TYPE_LIST_ROW_HEIGHT_OFFSET: float = 8.0
 
+# Cursor travel, in pixels, that turns a press over the type-list rows into a
+# marquee drag. Anything below it stays a click on the row under the cursor.
+LIST_MARQUEE_THRESHOLD: float = 3.0
+
 # The type list moves from the left edge to the top edge once the minimap
 # height exceeds width multiplied by this ratio (auto position only).
 TYPE_LIST_ASPECT_THRESHOLD: float = 1.0
