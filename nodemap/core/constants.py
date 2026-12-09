@@ -189,6 +189,12 @@ TYPE_LIST_ASPECT_THRESHOLD: float = 1.0
 # at the maximum width.
 SEARCH_BAR_MIN_WIDTH: float = 64.0
 SEARCH_BAR_MAX_WIDTH: float = 116.0
+# Inset of the magnifier glyph from the search pill's left edge, and gap between
+# the glyph and the query text, in ui_scale units. Mirrors Blender's own search
+# field: its icon is inset by 4px, then the text sits 2px past the icon slot
+# plus the 0.4 widget-unit text margin, which lands the glyph-to-text gap at 6px.
+SEARCH_ICON_INSET: float = 4.0
+SEARCH_ICON_GAP: float = 6.0
 
 # Width of the outline strokes around the chrome elements (minimap panel, node
 # content area, type-list panel and its selected rows, search pill, buttons and

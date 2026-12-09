@@ -27,6 +27,8 @@ from ..core.constants import (
     SCROLLBAR_THICKNESS_HOVER,
     SEARCH_BAR_MAX_WIDTH,
     SEARCH_BAR_MIN_WIDTH,
+    SEARCH_ICON_GAP,
+    SEARCH_ICON_INSET,
     TEXT_SHADOW_NONE,
     TYPE_LIST_ANIM_AWAIT_TIMEOUT,
     TYPE_LIST_FONT_ID,
@@ -1336,7 +1338,7 @@ def _compute_zone_geometry(
     else:
         state.list.search_rect = None
 
-    search_text_x = search_x + pad_x
+    search_text_x = search_x + SEARCH_ICON_INSET * ui_scale
 
     if state.list.search_query and search_w > 0:
         # The clear glyph uses the shared icon size and its own hit rect, so
@@ -1819,7 +1821,7 @@ def _draw_list_text(
         )
         icon_color = _alpha_mul(colors["search_text"], master_alpha)
         icon_size = BUTTON_ICON_SIZE * ui_scale
-        icon_margin = (BUTTON_ICON_SIZE + 5) * ui_scale
+        icon_margin = (BUTTON_ICON_SIZE + SEARCH_ICON_GAP) * ui_scale
         _draw_search_icon(
             search_text_x,
             search_pill_y + (search_draw_h - icon_size) / 2,
