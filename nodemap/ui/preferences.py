@@ -413,7 +413,7 @@ class NODEMAP_PG_settings(PropertyGroup):
     chrome_background_color: FloatVectorProperty(
         name="Panel Background Color",
         description="Color of the area around the node map",
-        default=(0.188, 0.188, 0.188, 0.85),
+        default=(0.188, 0.188, 0.188, 0.9),
         size=4,
         min=0.0,
         max=1.0,
