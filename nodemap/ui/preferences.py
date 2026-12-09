@@ -587,11 +587,12 @@ class NODEMAP_PG_settings(PropertyGroup):
     )
 
     compact_label_chars_per_word: IntProperty(
-        name="Compact Label Characters",
-        description="Number of characters compact node labels keep from each word",
-        default=2,
+        name="Characters per Word",
+        description="Number of leading characters every word keeps in compact labels",
+        default=3,
         min=1,
-        max=4,
+        soft_min=4,
+        max=10,
         update=_update_invalidate_all,
     )
 
@@ -803,7 +804,7 @@ class NODEMAP_PG_settings(PropertyGroup):
     debounce_delay: FloatProperty(
         name="Debounce Delay",
         description="Delay in seconds before the minimap updates after a change (0 = instant)",
-        default=0.1,
+        default=0.05,
         min=0.0,
         max=0.5,
         step=0.01,

@@ -6,6 +6,9 @@
 - Dragging in the node list draws a marquee box that selects the rows it covers; hold Shift to add to the selection and Ctrl to remove what the box covers
 - Ctrl+Wheel over the type list scrolls the rows horizontally when node labels are wider than the list
 
+### Fixed
+- Compact node labels now abbreviate non-Latin scripts correctly, keep emoji and accented characters intact, and split labels on full-width punctuation
+
 ## [2.4.0] - 2026-12-07
 
 ### Added

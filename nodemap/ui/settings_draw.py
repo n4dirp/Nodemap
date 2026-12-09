@@ -105,13 +105,11 @@ def _draw_node_settings(layout, settings, advanced: bool = False) -> None:
     if settings.show_frames:
         col.prop(settings, "show_frame_labels", text="Frame Labels")
 
-    sub = col.row()
+    sub = col.column()
     sub.active = settings.show_node_labels or settings.show_frame_labels
     sub.prop(settings, "compact_node_labels", text="Compact Labels")
-    if advanced:
-        sub = col.row()
-        sub.active = settings.compact_node_labels
-        sub.prop(settings, "compact_label_chars_per_word", text="Characters per Word", slider=True)
+    if advanced and settings.compact_node_labels:
+        sub.prop(settings, "compact_label_chars_per_word", text="Characters per Word")
 
     layout.separator()
     col = layout.column(heading="Layout")
